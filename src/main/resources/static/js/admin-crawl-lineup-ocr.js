@@ -66,11 +66,12 @@
         fetch(CrawlUrls.lineupOcr, { method: 'POST', headers: window.AdminUtils.getCsrfHeaders(), body: formData })
             .then(function (r) {
                 clearInterval(timer);
-                fill.style.width = '100%';
-                label.textContent = '완료!';
                 return window.AdminUtils.parseJsonOrThrow(r, '파싱 실패');
             })
             .then(function (data) {
+                // 실패 응답에서도 '완료!'가 잠깐 보이면 성공으로 오인하므로 파싱이 성공한 뒤에만 표시한다
+                fill.style.width = '100%';
+                label.textContent = '완료!';
                 setTimeout(function () { document.getElementById('lineupProgress').classList.remove('visible'); }, 500);
                 renderLineupResults(data.entries, data.truncated);
                 window.AdminCrawl.loadQuota();
