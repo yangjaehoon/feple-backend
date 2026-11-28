@@ -161,6 +161,7 @@
         .catch(function () {});
 
     /* ── 공용 토스트 (스크래핑/타임테이블 OCR/라인업 OCR 결과 안내, HTML 콘텐츠 허용) ── */
+    var TOAST_AUTO_HIDE_MS = 5000;
     var _toastTimer = null;
 
     function showApplyResult(type, msg) {
@@ -168,7 +169,8 @@
         document.getElementById('applyToastBody').innerHTML = msg;
         toast.className = type + ' visible';
         clearTimeout(_toastTimer);
-        _toastTimer = setTimeout(hideToast, 5000);
+        // 오류는 OCR처럼 오래 기다린 뒤 뜨는 경우가 많아 자동으로 닫으면 놓치기 쉽다 — 닫기 버튼으로만 닫는다
+        if (type !== 'error') _toastTimer = setTimeout(hideToast, TOAST_AUTO_HIDE_MS);
     }
 
     function hideToast() {
