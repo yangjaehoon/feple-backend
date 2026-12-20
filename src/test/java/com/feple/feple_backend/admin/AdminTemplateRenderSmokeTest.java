@@ -31,6 +31,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.core.convert.TypeDescriptor;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.expression.AccessException;
 import org.springframework.expression.EvaluationContext;
 import org.springframework.expression.MethodExecutor;
 import org.springframework.expression.MethodResolver;
@@ -436,7 +437,12 @@ class AdminTemplateRenderSmokeTest {
         @Override public boolean canRead(EvaluationContext ctx, Object target, String name) {
             return target instanceof Self;
         }
-        @Override public TypedValue read(EvaluationContext ctx, Object target, String name) {
+        // SpEL은 한 번 쓴 접근자를 표현식에 캐시해 두고 다음에는 canRead를 묻지 않고 read를 부른다.
+        // 다른 테스트가 같은 템플릿에 실제 객체를 넣었을 때 빈 값 대신 원래 접근자를 다시 찾도록 거부한다.
+        @Override public TypedValue read(EvaluationContext ctx, Object target, String name) throws AccessException {
+            if (!(target instanceof Self)) {
+                throw new AccessException("Self가 아닌 대상: " + name);
+            }
             return new TypedValue(memberValue(name));
         }
         @Override public boolean canWrite(EvaluationContext ctx, Object target, String name) {
