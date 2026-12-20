@@ -40,13 +40,13 @@
         document.getElementById('profile-image-input').click();
     });
 
-    /* 사진 삭제 버튼 — admin-confirm.js가 먼저 confirm을 처리 */
-    document.addEventListener('click', function (e) {
-        if (e.defaultPrevented) return;
-        var btn = e.target.closest('#delete-photo-btn');
-        if (!btn) return;
-        deletePhoto();
-    });
+    /* 사진 삭제 버튼 — 실제 삭제는 폼을 저장할 때 이뤄진다 */
+    var deletePhotoBtn = document.getElementById('delete-photo-btn');
+    if (deletePhotoBtn) {
+        deletePhotoBtn.addEventListener('click', function () {
+            AdminConfirm.show('프로필 사진을 삭제할까요?', deletePhoto);
+        });
+    }
 
     /* 역할 선택 change */
     document.getElementById('role-group').addEventListener('change', function (e) {

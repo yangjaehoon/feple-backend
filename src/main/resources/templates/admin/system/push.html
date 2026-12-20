@@ -18,19 +18,19 @@
             <div class="card-body">
                 <form id="broadcast-form" th:action="@{/admin/push}" method="post">
                     <div class="form-field">
-                        <label class="form-label">제목 *</label>
-                        <input type="text" name="title" required maxlength="100"
+                        <label class="form-label" for="broadcast-title">제목 *</label>
+                        <input type="text" id="broadcast-title" name="title" required maxlength="100"
                                placeholder="알림 제목 (최대 100자)"
                                class="form-input"/>
                     </div>
                     <div class="form-field-lg">
-                        <label class="form-label">내용 *</label>
-                        <textarea name="body" required maxlength="500" rows="4"
+                        <label class="form-label" for="broadcast-body">내용 *</label>
+                        <textarea id="broadcast-body" name="body" required maxlength="500" rows="4"
                                   placeholder="알림 내용 (최대 500자)"
                                   class="form-textarea"></textarea>
                     </div>
                     <div class="form-footer">
-                        <button type="submit" class="btn btn-primary">발송하기</button>
+                        <button type="submit" class="btn btn-primary" aria-label="전체 회원에게 발송하기">발송하기</button>
                         <span id="device-count" class="hint"
                               th:text="${deviceCount} + '명'"></span>
                         <span class="hint">의 기기로 발송됩니다.</span>
@@ -48,34 +48,34 @@
             <div class="card-body">
                 <form id="test-form" th:action="@{/admin/push/test}" method="post">
                     <div class="form-field">
-                        <label class="form-label">제목 *</label>
-                        <input type="text" name="title" required maxlength="100"
+                        <label class="form-label" for="test-title">제목 *</label>
+                        <input type="text" id="test-title" name="title" required maxlength="100"
                                placeholder="알림 제목 (최대 100자)"
                                class="form-input"/>
                     </div>
                     <div class="form-field-lg">
-                        <label class="form-label">내용 *</label>
-                        <textarea name="body" required maxlength="500" rows="3"
+                        <label class="form-label" for="test-body">내용 *</label>
+                        <textarea id="test-body" name="body" required maxlength="500" rows="3"
                                   placeholder="알림 내용 (최대 500자)"
                                   class="form-textarea"></textarea>
                     </div>
 
                     <!-- 닉네임 검색 -->
                     <div class="form-field">
-                        <label class="form-label-sub">닉네임으로 검색</label>
+                        <label class="form-label-sub" for="nickname-search">닉네임으로 검색</label>
                         <div class="input-flex">
                             <input type="text" id="nickname-search" placeholder="닉네임 일부만 입력해도 검색됩니다"
                                    class="form-input-sm w-200"/>
                             <button type="button" id="nickname-search-btn" class="btn btn-secondary btn-sm">검색</button>
                         </div>
-                        <div id="search-result" class="search-result"></div>
+                        <div id="search-result" class="search-result" role="status"></div>
                     </div>
 
                     <!-- 사용자 ID + 발송 -->
-                    <div id="push-test-error" class="alert alert-danger d-none"></div>
+                    <div id="push-test-error" class="alert alert-danger d-none" role="alert"></div>
                     <div class="form-footer-end">
                         <div>
-                            <label class="form-label-sub">앱 사용자 ID</label>
+                            <label class="form-label-sub" for="target-user-id">앱 사용자 ID</label>
                             <input type="number" name="targetUserId" id="target-user-id" min="1"
                                    placeholder="예) 42"
                                    class="form-input-sm w-130"/>
@@ -94,18 +94,18 @@
             </div>
             <div class="card-body stack-20">
                 <div class="form-field">
-                    <label class="form-label">제목 *</label>
+                    <label class="form-label" for="target-card-title">제목 *</label>
                     <input type="text" id="target-card-title" maxlength="100"
                            placeholder="알림 제목 (최대 100자)"
                            class="form-input"/>
                 </div>
                 <div class="form-field-lg">
-                    <label class="form-label">내용 *</label>
+                    <label class="form-label" for="target-card-body">내용 *</label>
                     <textarea id="target-card-body" maxlength="500" rows="3"
                               placeholder="알림 내용 (최대 500자)"
                               class="form-textarea"></textarea>
                 </div>
-                <div id="push-target-error" class="alert alert-danger d-none"></div>
+                <div id="push-target-error" class="alert alert-danger d-none" role="alert"></div>
                 <p class="hint">위 제목/내용을 먼저 입력한 후, 아래 버튼으로 원하는 그룹에 발송하세요.</p>
 
                 <!-- 아티스트 팔로워 -->
@@ -115,7 +115,7 @@
                           class="input-flex">
                         <input type="hidden" name="title" id="target-title-artist"/>
                         <input type="hidden" name="body"  id="target-body-artist"/>
-                        <select name="artistId" class="select-flex">
+                        <select name="artistId" aria-label="발송할 아티스트" class="select-flex">
                             <option value="">아티스트 선택</option>
                             <option th:each="a : ${artists}" th:value="${a.id}" th:text="${a.name}"></option>
                         </select>
@@ -132,7 +132,7 @@
                           class="input-flex">
                         <input type="hidden" name="title" id="target-title-festival"/>
                         <input type="hidden" name="body"  id="target-body-festival"/>
-                        <select name="festivalId" class="select-flex">
+                        <select name="festivalId" aria-label="발송할 페스티벌" class="select-flex">
                             <option value="">페스티벌 선택</option>
                             <option th:each="f : ${festivals}" th:value="${f.id}" th:text="${f.title}"></option>
                         </select>
@@ -188,6 +188,7 @@
                                         type="button"
                                         class="btn-link-inline broadcast-modal-btn"
                                         th:data-title="${broadcastEntry.title}"
+                                        th:aria-label="|${broadcastEntry.title} 전체보기|"
                                         th:data-body="${broadcastEntry.body}"
                                         th:data-created-at="${#temporals.format(broadcastEntry.createdAt, 'yyyy-MM-dd HH:mm')}">전체보기</button>
                             </td>
@@ -201,7 +202,7 @@
 </div>
 
 <!-- 공지 내용 전체보기 모달 -->
-<div id="broadcast-modal" class="modal-overlay">
+<div id="broadcast-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-box">
         <div class="modal-header">
             <div>
@@ -209,7 +210,7 @@
                 <div id="modal-date"  class="modal-date"></div>
             </div>
             <button type="button" id="modal-close-btn"
-                    class="modal-close">&times;</button>
+                    class="modal-close" aria-label="닫기">&times;</button>
         </div>
         <div id="modal-body" class="modal-body"></div>
         <div class="modal-footer">

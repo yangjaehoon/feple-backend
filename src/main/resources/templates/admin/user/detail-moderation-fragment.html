@@ -14,7 +14,7 @@
         <div class="card-body">
             <form th:action="@{/admin/users/{id}/role(id=${user.id})}" method="post"
                   class="role-form">
-                <select name="role" class="form-select select-auto">
+                <select name="role" aria-label="역할" class="form-select select-auto">
                     <option value="USER"   th:selected="${user.regularUser}">일반 사용자</option>
                     <option value="ARTIST" th:selected="${user.artist}">🎤 아티스트</option>
                     <option value="ADMIN"  th:selected="${user.admin}">🛡️ 관리자</option>
@@ -60,8 +60,8 @@
                 <form th:action="@{/admin/users/{id}/ban(id=${user.id})}" method="post">
                     <div class="ban-form-row">
                         <div>
-                            <div class="ban-label">정지 기간</div>
-                            <select name="days" class="form-select select-auto">
+                            <label class="ban-label" for="ban-days">정지 기간</label>
+                            <select id="ban-days" name="days" class="form-select select-auto">
                                 <option value="1">1일</option>
                                 <option value="3">3일</option>
                                 <option value="7" selected>7일</option>
@@ -71,8 +71,8 @@
                             </select>
                         </div>
                         <div class="ban-form-reason">
-                            <div class="ban-label">정지 사유 (선택)</div>
-                            <textarea name="reason" rows="2"
+                            <label class="ban-label" for="ban-reason">정지 사유 (선택)</label>
+                            <textarea id="ban-reason" name="reason" rows="2"
                                       placeholder="정지 사유를 입력하세요 (선택)"
                                       class="ban-textarea"
                                       maxlength="300"></textarea>

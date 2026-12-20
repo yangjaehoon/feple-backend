@@ -39,8 +39,9 @@
                         <td th:text="${post.deletedAt != null ? #temporals.format(post.deletedAt, 'yyyy-MM-dd HH:mm') : '-'}"></td>
                         <td>
                             <form th:action="@{/admin/posts/{id}/restore(id=${post.id})}" method="post"
-                                  data-confirm="이 게시글을 복구하시겠습니까?">
-                                <button type="submit" class="btn btn-primary btn-sm">복구</button>
+                                  th:attr="data-confirm=|'${post.title}' 게시글을 복구하시겠습니까?|">
+                                <button type="submit" class="btn btn-primary btn-sm"
+                                        th:aria-label="|${post.title} 복구|">복구</button>
                             </form>
                         </td>
                     </tr>

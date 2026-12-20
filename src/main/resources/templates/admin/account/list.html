@@ -65,12 +65,14 @@
                         <td>
                             <div class="cell-actions-wrap">
                                 <a th:href="@{/admin/accounts/{id}/edit(id=${acc.id})}"
+                                   th:aria-label="|${acc.username} 계정 수정|"
                                    class="btn btn-secondary btn-sm">수정</a>
 
                                 <form th:action="@{/admin/accounts/{id}/toggle-enabled(id=${acc.id})}"
                                       method="post"
                                       th:if="${acc.username != #authentication.name}">
                                     <button type="submit" class="btn btn-sm"
+                                            th:aria-label="|${acc.username} 계정 ${acc.enabled ? '비활성화' : '활성화'}|"
                                             th:class="${acc.enabled} ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm'"
                                             th:text="${acc.enabled} ? '비활성화' : '활성화'"
                                             th:attr="data-confirm=${acc.enabled}
@@ -83,6 +85,7 @@
                                       method="post"
                                       th:if="${acc.username != #authentication.name}">
                                     <button type="submit" class="btn btn-ghost-danger btn-sm"
+                                            th:aria-label="|${acc.username} 계정 삭제|"
                                             th:attr="data-confirm=|관리자 '${acc.username}' 계정을 삭제할까요?|">삭제</button>
                                 </form>
 

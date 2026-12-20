@@ -24,12 +24,12 @@
             <label>페스티벌</label>
             <div class="fest-combobox" id="selLineupFestival"></div>
         </div>
-        <p id="lineupFestivalError" class="select-field-error"></p>
+        <p id="lineupFestivalError" class="select-field-error" role="alert"></p>
         <div class="ocr-hint">
             &#8226; 라인업 포스터 이미지를 업로드하면 AI가 아티스트 이름을 추출합니다.<br>
             &#8226; DB에 등록된 아티스트와 자동 매칭하며, 매칭되지 않은 아티스트는 직접 확인 후 제외하세요.
         </div>
-        <input type="file" id="lineupFileInput" accept="image/*" style="display:none">
+        <input type="file" id="lineupFileInput" aria-label="라인업 포스터 이미지 파일" accept="image/*" style="display:none">
         <div class="ocr-upload-zone" id="lineupDropZone">
             <div class="upload-icon">👥</div>
             <div class="upload-title">라인업 포스터 이미지를 드래그하거나 클릭하여 업로드</div>
@@ -40,8 +40,8 @@
         </div>
 
         <div class="parse-start-row">
-            <span id="lineupSelectedFileName" class="hint"></span>
-            <span id="lineupStartError" class="parse-inline-error"></span>
+            <span id="lineupSelectedFileName" class="hint" role="status"></span>
+            <span id="lineupStartError" class="parse-inline-error" role="alert"></span>
             <button id="btnStartLineup" class="btn btn-primary">파싱 시작</button>
         </div>
 
@@ -49,7 +49,7 @@
             <div class="progress-bar-track">
                 <div class="progress-bar-fill" id="lineupProgressFill" style="width:0%"></div>
             </div>
-            <div class="progress-label" id="lineupProgressLabel">AI 분석 중...</div>
+            <div class="progress-label" id="lineupProgressLabel" role="status">AI 분석 중...</div>
         </div>
     </div>
 

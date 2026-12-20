@@ -12,7 +12,8 @@
         saved.innerHTML = memos.map(function (m) {
             return '<div class="memo-chip">' +
                 '<span class="memo-chip-text">' + window.AdminUtils.escapeHtml(m.text) + '</span>' +
-                '<button class="memo-chip-del" data-id="' + m.id + '" title="삭제">×</button>' +
+                '<button class="memo-chip-del" data-id="' + m.id + '" title="삭제"' +
+                ' aria-label="' + window.AdminUtils.escapeHtml(m.text) + ' 메모 삭제">×</button>' +
                 '</div>';
         }).join('');
     }
@@ -46,12 +47,8 @@
 
     document.getElementById('memo-add-btn').addEventListener('click', addMemo);
 
-    /* 전체 삭제 — admin-confirm.js가 먼저 confirm을 처리하므로 document 레벨에서 순서 보장 */
-    document.addEventListener('click', function (e) {
-        if (e.defaultPrevented) return;
-        var btn = e.target.closest('#memo-clear-btn');
-        if (!btn) return;
-        clearAllMemos();
+    document.getElementById('memo-clear-btn').addEventListener('click', function () {
+        AdminConfirm.show('메모를 모두 삭제할까요?', clearAllMemos);
     });
 
     /* 삭제 버튼 이벤트 위임 */

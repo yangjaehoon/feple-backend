@@ -28,7 +28,7 @@
                                  class="profile-preview-placeholder" alt="feple"/>
                         </div>
                         <div class="pt-4">
-                            <input type="file" name="profileImage" id="profile-image-input"
+                            <input type="file" name="profileImage" id="profile-image-input" aria-label="프로필 사진 파일"
                                    accept=".jpg,.jpeg,.png" class="d-none"/>
                             <input type="hidden" name="deleteProfileImage" id="delete-profile-image-flag" value="false"/>
                             <div class="cell-actions flex-wrap">
@@ -37,8 +37,7 @@
                                 </button>
                                 <button th:if="${account != null and account.profileImageUrl != null}"
                                         type="button" id="delete-photo-btn"
-                                        class="btn btn-ghost-danger btn-sm"
-                                        data-confirm="프로필 사진을 삭제할까요?">
+                                        class="btn btn-ghost-danger btn-sm">
                                     사진 삭제
                                 </button>
                             </div>
@@ -52,9 +51,9 @@
                     <div class="form-section-title">기본 정보</div>
                     <div class="form-row">
                         <div class="field-group">
-                            <label class="field-label">아이디<span class="required-star">*</span></label>
+                            <label class="field-label" for="account-username">아이디<span class="required-star">*</span></label>
                             <input class="form-input"
-                                   type="text" name="username"
+                                   type="text" id="account-username" name="username"
                                    th:value="${account != null} ? ${account.username} : ''"
                                    th:disabled="${account != null}"
                                    placeholder="로그인 아이디"
@@ -63,11 +62,11 @@
                             <div class="field-hint" th:if="${account != null}">아이디는 변경할 수 없습니다.</div>
                         </div>
                         <div class="field-group">
-                            <label class="field-label">
+                            <label class="field-label" for="account-displayName">
                                 이름 (표시명)
                             </label>
                             <input class="form-input"
-                                   type="text" name="displayName"
+                                   type="text" id="account-displayName" name="displayName"
                                    th:value="${account != null} ? ${account.displayName} : ''"
                                    placeholder="관리자 화면에 표시될 이름"
                                    maxlength="50"/>
@@ -75,7 +74,7 @@
                     </div>
                     <div class="form-row">
                         <div class="field-group">
-                            <label class="field-label">
+                            <label class="field-label" for="password-input">
                                 비밀번호
                                 <span class="required-star" th:if="${account == null}">*</span>
                             </label>
@@ -84,7 +83,7 @@
                                        type="password" name="password" id="password-input"
                                        th:attr="placeholder=${account != null} ? '새 비밀번호 (변경 시에만 입력)' : '비밀번호',required=${account == null ? 'required' : null}"
                                        autocomplete="new-password"/>
-                                <button type="button" id="pw-toggle-btn" class="pw-toggle">표시</button>
+                                <button type="button" id="pw-toggle-btn" class="pw-toggle" aria-label="비밀번호 표시/숨기기">표시</button>
                             </div>
                             <div class="field-hint" th:if="${account != null}">비워두면 기존 비밀번호가 유지됩니다.</div>
                         </div>
@@ -94,7 +93,7 @@
                 <!-- 역할 -->
                 <div class="form-section">
                     <div class="form-section-title">역할</div>
-                    <div class="radio-group" id="role-group">
+                    <div class="radio-group" id="role-group" role="radiogroup" aria-label="역할">
                         <label th:each="r : ${allRoles}" class="radio-card">
                             <input type="radio" name="role" th:value="${r.name()}"
                                    th:checked="${account != null} ? ${account.role == r} : ${r.name() == 'MANAGER'}"/>
@@ -118,11 +117,13 @@
                             <div class="perm-levels">
                                 <label class="perm-check">
                                     <input type="checkbox" name="readPermissions" th:value="${p.name()}"
+                                           th:aria-label="|${p.displayName} 읽기|"
                                            th:checked="${lvl != null}"/>
                                     <span>읽기</span>
                                 </label>
                                 <label class="perm-check">
                                     <input type="checkbox" name="writePermissions" th:value="${p.name()}"
+                                           th:aria-label="|${p.displayName} 쓰기|"
                                            th:checked="${lvl != null and lvl.name() == 'WRITE'}"/>
                                     <span>쓰기</span>
                                 </label>

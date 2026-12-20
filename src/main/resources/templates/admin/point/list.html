@@ -49,9 +49,11 @@
                         <td>
                             <a th:if="${log.linksToPost}"
                                th:href="@{/admin/posts/{id}(id=${log.refId})}"
+                               th:aria-label="|${log.userNickname} 게시글 ${log.refId} 보기|"
                                class="btn btn-secondary btn-sm">게시글 보기</a>
                             <a th:if="${log.linksToCertification}"
                                th:href="@{/admin/certifications/{id}(id=${log.refId})}"
+                               th:aria-label="|${log.userNickname} 인증 ${log.refId} 보기|"
                                class="btn btn-secondary btn-sm">인증 보기</a>
                             <span th:if="${!log.linksToPost and !log.linksToCertification}">-</span>
                         </td>

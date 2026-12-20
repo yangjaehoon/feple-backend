@@ -11,7 +11,7 @@
             <div class="search-bar">
                 <form th:action="@{/admin/search}" method="get">
                     <input type="text" name="keyword" th:value="${keyword}"
-                           placeholder="회원·게시글·아티스트·페스티벌 검색"
+                           placeholder="회원·게시글·아티스트·페스티벌 검색" aria-label="검색어"
                            autocomplete="off" class="search-input"/>
                     <button type="submit" class="btn btn-secondary btn-sm">검색</button>
                 </form>

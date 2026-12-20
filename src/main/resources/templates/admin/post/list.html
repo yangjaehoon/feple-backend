@@ -61,7 +61,7 @@
                 <span class="dropdown-filter-label">아티스트 선택</span>
                 <form th:action="@{/admin/posts}" method="get">
                     <input type="hidden" name="filter" value="ARTIST"/>
-                    <select name="artistId" data-autosubmit>
+                    <select name="artistId" aria-label="아티스트 선택 (고르면 바로 조회)" data-autosubmit>
                         <option value="" th:selected="${artistId == null}">전체 아티스트</option>
                         <option th:each="a : ${artists}"
                                 th:value="${a.id}"
@@ -76,7 +76,7 @@
                 <span class="dropdown-filter-label">페스티벌 선택</span>
                 <form th:action="@{/admin/posts}" method="get">
                     <input type="hidden" name="filter" value="FESTIVAL"/>
-                    <select name="festivalId" data-autosubmit>
+                    <select name="festivalId" aria-label="페스티벌 선택 (고르면 바로 조회)" data-autosubmit>
                         <option value="" th:selected="${festivalId == null}">전체 페스티벌</option>
                         <option th:each="f : ${festivals}"
                                 th:value="${f.id}"
@@ -124,7 +124,8 @@
                     <tr th:each="post : ${posts.content}">
                         <td class="cell-tight">
                             <input type="checkbox" name="ids" th:value="${post.id}"
-                                   form="bulk-form" class="row-check cb-input"/>
+                                   form="bulk-form" class="row-check cb-input"
+                                   th:aria-label="|${post.title} 선택|"/>
                         </td>
                         <td class="td-id" th:text="${post.id}"></td>
                         <td>
@@ -155,6 +156,7 @@
                                 <input type="hidden" name="festivalId" th:value="${festivalId}"/>
                                 <button type="submit"
                                         class="btn btn-ghost-danger btn-sm"
+                                        th:aria-label="|${post.title} 삭제|"
                                         th:attr="data-confirm=|'${post.title}' 게시글을 삭제할까요? 댓글도 모두 삭제됩니다.|">삭제</button>
                             </form>
                         </td>
