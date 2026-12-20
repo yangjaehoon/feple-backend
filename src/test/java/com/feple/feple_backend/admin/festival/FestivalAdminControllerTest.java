@@ -90,6 +90,18 @@ class FestivalAdminControllerTest {
                         "checklistMap", "activeFestivalCount"));
     }
 
+    @Test
+    void 목록_탭에서_페이지를_넘겨도_목록_탭이_유지된다() throws Exception {
+        given(festivalService.getFestivalsAdminPage(anyString(), anyInt(), anyInt()))
+                .willReturn(new PageImpl<>(List.of()));
+        given(festivalService.getAllActiveFestivalsForAdmin()).willReturn(List.of());
+        given(festivalChecklistService.getChecklistMap()).willReturn(Map.of());
+
+        mockMvc.perform(get("/admin/festivals").param("page", "1").param("tab", "list"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("activeTab", "list"));
+    }
+
     // ── GET /admin/festivals/{id} ─────────────────────────────────────────────
 
     @Test

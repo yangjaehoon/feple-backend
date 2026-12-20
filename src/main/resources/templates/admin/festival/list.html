@@ -9,10 +9,10 @@
         <div class="page-actions">
             <div class="header-tab-group">
                 <button class="header-tab-btn"
-                        th:classappend="${keyword != null and !#strings.isEmpty(keyword)} ? 'active'"
+                        th:classappend="${activeTab == 'list'} ? 'active'"
                         data-tab="list">페스티벌 목록</button>
                 <button class="header-tab-btn"
-                        th:classappend="${keyword == null or #strings.isEmpty(keyword)} ? 'active'"
+                        th:classappend="${activeTab == 'checklist'} ? 'active'"
                         data-tab="checklist">등록 체크리스트</button>
             </div>
             <a class="btn btn-primary" th:href="@{/admin/festivals/new}">+ 페스티벌 등록</a>
@@ -24,14 +24,15 @@
 
         <!-- ══ 탭 1: 페스티벌 목록 ══ -->
         <div id="tab-list" class="tab-panel"
-             th:classappend="${keyword != null and !#strings.isEmpty(keyword)} ? 'active'">
+             th:classappend="${activeTab == 'list'} ? 'active'">
             <div class="card">
                 <div class="card-header">
                     <div class="card-title">전체 페스티벌</div>
                 </div>
                 <div class="search-bar">
                     <form th:action="@{/admin/festivals}" method="get">
-                        <th:block th:replace="~{admin/fragments :: searchInputs(${keyword}, '페스티벌명 검색...', @{/admin/festivals})}"></th:block>
+                        <input type="hidden" name="tab" value="list"/>
+                        <th:block th:replace="~{admin/fragments :: searchInputs(${keyword}, '페스티벌명 검색...', @{/admin/festivals(tab='list')})}"></th:block>
                     </form>
                 </div>
                 <!-- CSV 내보내기 / 휴지통 -->
@@ -59,7 +60,7 @@
 
                             <tr th:classappend="${festival.ended} ? 'row-ended' : ''">
                                 <td>
-                                    <a th:href="@{/admin/festivals/{id}(id=${festival.id}, page=${festivalsPage.number}, keyword=${keyword})}"
+                                    <a th:href="@{/admin/festivals/{id}(id=${festival.id}, page=${festivalsPage.number}, keyword=${keyword}, tab='list')}"
                                        th:text="${festival.title}"
                                        class="table-title-link"></a>
                                     <div class="cell-secondary cell-row">
@@ -80,7 +81,7 @@
                                     <span class="cell-secondary" th:if="${festival.likeCount == 0}">0</span>
                                 </td>
                                 <td>
-                                    <a th:href="@{/admin/festivals/{id}(id=${festival.id}, page=${festivalsPage.number}, keyword=${keyword})}"
+                                    <a th:href="@{/admin/festivals/{id}(id=${festival.id}, page=${festivalsPage.number}, keyword=${keyword}, tab='list')}"
                                        class="btn btn-secondary btn-sm">상세</a>
                                 </td>
                             </tr>
@@ -97,13 +98,13 @@
                         </tbody>
                     </table>
                 </div>
-                <div th:insert="~{admin/fragments :: pagination(${festivalsPage}, '/admin/festivals', ${keyword != null and !#strings.isEmpty(keyword)} ? 'keyword=' + ${keyword} : '')}"></div>
+                <div th:insert="~{admin/fragments :: pagination(${festivalsPage}, '/admin/festivals', ${keyword != null and !#strings.isEmpty(keyword)} ? 'tab=list&amp;keyword=' + ${keyword} : 'tab=list')}"></div>
             </div>
         </div>
 
         <!-- ══ 탭 2: 등록 체크리스트 ══ -->
         <div id="tab-checklist" class="tab-panel"
-             th:classappend="${keyword == null or #strings.isEmpty(keyword)} ? 'active'">
+             th:classappend="${activeTab == 'checklist'} ? 'active'">
             <div class="card">
                 <div class="card-header">
                     <div class="card-title">등록 체크리스트</div>
@@ -128,7 +129,7 @@
                             <tr th:with="cl=${checklistMap[festival.id]}, timetableAuto=${timetableAutoCompleteMap[festival.id]}"
                                 th:classappend="${cl != null and cl.isAllCompleted(timetableAuto)} ? ' all-done'">
                                 <td class="left">
-                                    <a th:href="@{/admin/festivals/{id}(id=${festival.id})}"
+                                    <a th:href="@{/admin/festivals/{id}(id=${festival.id}, tab='checklist')}"
                                        th:text="${festival.title}"></a>
                                     <div class="cell-secondary"
                                          th:text="${festival.startDate != null ? #temporals.format(festival.startDate, 'yyyy.M.d') : '?'} + ' ~ ' + ${festival.endDate != null ? #temporals.format(festival.endDate, 'M.d') : '?'}"></div>
