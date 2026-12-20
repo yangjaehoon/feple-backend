@@ -31,6 +31,7 @@ public enum AdminAction {
     TIMETABLE_OCR_APPLY("타임테이블 OCR 적용"),
     LINEUP_OCR_APPLY("라인업 OCR 적용"),
     UNMATCHED_SUGGESTION_DELETE("미매칭 제안 삭제"),
+    REVIEW_UPDATE("출처·검수 정보 저장"),
 
     ARTIST_CREATE("아티스트 등록"),
     ARTIST_UPDATE("아티스트 수정"),

@@ -40,9 +40,10 @@ class FestivalSetlistAdminControllerTest {
     @Test
     void 셋리스트_일괄_입력_결과를_전달하고_로그를_남긴다() throws Exception {
         BulkResult result = new BulkResult(List.of(BulkResult.Row.skipped("아이유 - 좋은 날", "이미 있음")));
-        given(setlistBulkService.addSongs(7L, "아이유, 좋은 날")).willReturn(result);
+        given(setlistBulkService.addSongs(7L, "아이유, 좋은 날", "https://src.example")).willReturn(result);
 
-        mockMvc.perform(post("/admin/festivals/7/setlist/bulk").param("setlistText", "아이유, 좋은 날"))
+        mockMvc.perform(post("/admin/festivals/7/setlist/bulk").param("setlistText", "아이유, 좋은 날")
+                        .param("sourceUrl", "https://src.example"))
                 .andExpect(redirectedUrl("/admin/festivals/7#setlist"))
                 .andExpect(flash().attribute("bulkResult", result));
 
@@ -52,7 +53,7 @@ class FestivalSetlistAdminControllerTest {
 
     @Test
     void 예상치_못한_오류는_일반_메시지로_알린다() throws Exception {
-        given(setlistBulkService.addSongs(any(), any())).willThrow(new RuntimeException("내부 오류"));
+        given(setlistBulkService.addSongs(any(), any(), any())).willThrow(new RuntimeException("내부 오류"));
 
         mockMvc.perform(post("/admin/festivals/7/setlist/bulk").param("setlistText", "x"))
                 .andExpect(flash().attribute("errorMessage", "셋리스트 일괄 입력 중 오류가 발생했습니다."));

@@ -8,10 +8,14 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.feple.feple_backend.admin.review.AdminReviewService;
+import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.artist.dto.ArtistAdminListQuery;
+import com.feple.feple_backend.artist.dto.ArtistDataGap;
 import com.feple.feple_backend.artist.dto.ArtistRequestDto;
 import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.entity.Artist;
@@ -52,6 +56,7 @@ class ArtistServiceImplTest {
     @Mock SongRepository songRepository;
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock TimetableSyncService timetableSyncService;
+    @Mock AdminReviewService adminReviewService;
 
     @InjectMocks ArtistServiceImpl service;
 
@@ -235,6 +240,67 @@ class ArtistServiceImplTest {
         Page<ArtistResponseDto> result = service.getAdminArtistList(new ArtistAdminListQuery(null, null, MusicGenre.IDOL, 0));
 
         assertThat(result.getContent()).hasSize(1);
+    }
+
+    private List<String> namesWithGap(ArtistDataGap gap) {
+        return service.getAdminArtistList(new ArtistAdminListQuery(null, null, null, gap, 0)).getContent().stream()
+                .map(ArtistResponseDto::getName).toList();
+    }
+
+    @Test
+    void 관리자_목록_누락_정보_필터는_해당_아티스트만_포함() {
+        given(songRepository.countGroupedByArtist()).willReturn(List.<Object[]>of(new Object[]{1L, 5L}));
+        given(artistRepository.findAllByDeletedAtIsNull(any(Sort.class)))
+                .willReturn(List.of(artist(1L, "A"), artist(2L, "B"), artist(3L, "C")));
+        given(artistFestivalRepository.findArtistIdsWithoutSetlist()).willReturn(Set.of(3L));
+        given(adminReviewService.findTargetIdsNeedingReview(AdminReviewTarget.ARTIST)).willReturn(Set.of(1L));
+
+        assertThat(namesWithGap(ArtistDataGap.NO_SONGS)).containsExactly("B", "C");
+        assertThat(namesWithGap(ArtistDataGap.NO_SETLIST)).containsExactly("C");
+        assertThat(namesWithGap(ArtistDataGap.NEEDS_REVIEW)).containsExactly("A");
+    }
+
+    @Test
+    void 관리자_목록_필터_결과가_줄어_페이지를_넘으면_마지막_페이지를_준다() {
+        given(songRepository.countGroupedByArtist()).willReturn(List.of());
+        given(artistRepository.findAllByDeletedAtIsNull(any(Sort.class))).willReturn(List.of(artist(1L, "A")));
+
+        Page<ArtistResponseDto> result = service.getAdminArtistList(
+                new ArtistAdminListQuery(null, null, null, ArtistDataGap.NO_SONGS, 1));
+
+        assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getNumber()).isZero();
+    }
+
+    @Test
+    void 관리자_목록_이미지_없음_필터는_표시할_이미지가_없는_아티스트만_포함() {
+        Artist withImage = Artist.builder().id(1L).name("A").profileImageKey("a.jpg").followerCount(0).build();
+        given(songRepository.countGroupedByArtist()).willReturn(List.of());
+        given(artistRepository.findAllByDeletedAtIsNull(any(Sort.class)))
+                .willReturn(List.of(withImage, artist(2L, "B")));
+        lenient().when(fileStorageService.resolveProfileImageUrl("a.jpg")).thenReturn("https://cdn/a.jpg");
+
+        assertThat(namesWithGap(ArtistDataGap.NO_IMAGE)).containsExactly("B");
+    }
+
+    // ── findDuplicates ───────────────────────────────────────────────────
+
+    @Test
+    void 이름_영문명_별명_중_하나라도_겹치면_중복으로_알린다() {
+        given(artistRepository.findAllWithAliases()).willReturn(List.of(
+                Artist.builder().id(1L).name("아이유").nameEn("IU").aliases(List.of("이지은")).followerCount(0).build(),
+                artist(2L, "다른가수")));
+        ArtistRequestDto byAlias = new ArtistRequestDto();
+        byAlias.setName("이지은");
+        ArtistRequestDto byEnglishName = new ArtistRequestDto();
+        byEnglishName.setName("새가수");
+        byEnglishName.setNameEn("iu");
+        ArtistRequestDto unique = new ArtistRequestDto();
+        unique.setName("새가수");
+
+        assertThat(service.findDuplicates(byAlias)).extracting(ArtistResponseDto::getName).containsExactly("아이유");
+        assertThat(service.findDuplicates(byEnglishName)).extracting(ArtistResponseDto::getName).containsExactly("아이유");
+        assertThat(service.findDuplicates(unique)).isEmpty();
     }
 
     // ── getArtistById ────────────────────────────────────────────────────

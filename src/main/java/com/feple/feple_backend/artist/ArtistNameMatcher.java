@@ -19,6 +19,11 @@ public final class ArtistNameMatcher {
         return artists.stream().filter(artist -> matchesAlias(artist, normalized)).toList();
     }
 
+    /** 이름·영문명·별명 중 하나라도 names(정규화된 이름들)와 겹치는지 */
+    public static boolean hasAnyName(Artist artist, Collection<String> names) {
+        return names.stream().anyMatch(name -> matchesName(artist, name) || matchesAlias(artist, name));
+    }
+
     public static boolean matchesName(Artist artist, String normalizedName) {
         return equalsNormalized(artist.getName(), normalizedName)
                 || equalsNormalized(artist.getNameEn(), normalizedName);

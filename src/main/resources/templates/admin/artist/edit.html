@@ -20,6 +20,8 @@
                     <input type="hidden" name="page"    th:value="${page}"/>
                     <input type="hidden" name="keyword" th:value="${keyword}"/>
                     <input type="hidden" name="sort"    th:value="${sort}"/>
+                    <input type="hidden" name="genre" th:if="${genre != null}" th:value="${genre.name()}"/>
+                    <input type="hidden" name="gap" th:if="${gap != null}" th:value="${gap.name()}"/>
 
                     <div class="form-grid">
                         <div class="form-group">
@@ -64,11 +66,22 @@
                             <input type="file" id="artist-profileImageFile" name="profileImageFile" accept="image/*"/>
                             <span class="hint">선택하지 않으면 기존 이미지가 유지됩니다.</span>
                         </div>
+
+                        <div class="form-group">
+                            <label for="profileImageUrl">프로필 이미지 주소 <span class="label-optional">(파일 대신 입력)</span></label>
+                            <input type="url" th:field="*{profileImageUrl}" maxlength="2000"
+                                   placeholder="https://.../photo.jpg"/>
+                            <span class="hint">서버가 이미지를 내려받아 저장합니다. 파일을 함께 올리면 파일을 사용합니다.</span>
+                        </div>
+
+                        <div class="form-group" role="group" aria-label="출처·검수">
+                            <th:block th:replace="~{admin/fragments :: reviewFields('', ${review}, '예: 장르는 추정이라 확인 필요')}"></th:block>
+                        </div>
                     </div>
 
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary">수정 저장</button>
-                        <a th:href="@{/admin/artists(page=${page}, keyword=${keyword}, sort=${sort})}" class="btn btn-secondary">취소</a>
+                        <a th:href="@{/admin/artists(page=${page}, keyword=${keyword}, sort=${sort}, genre=${genre != null ? genre.name() : null}, gap=${gap != null ? gap.name() : null})}" class="btn btn-secondary">취소</a>
                     </div>
                 </form>
             </div>

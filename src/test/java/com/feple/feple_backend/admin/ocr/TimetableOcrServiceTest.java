@@ -6,6 +6,8 @@ import static org.mockito.BDDMockito.*;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 
+import com.feple.feple_backend.admin.review.AdminReviewService;
+import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.timetable.entity.TimetableEntry;
@@ -24,6 +26,7 @@ class TimetableOcrServiceTest {
 
     @Mock GeminiOcrClient geminiOcrClient;
     @Mock TimetableService timetableService;
+    @Mock AdminReviewService adminReviewService;
     @Mock Festival festival;
 
     @InjectMocks TimetableOcrService ocrService;
@@ -50,6 +53,7 @@ class TimetableOcrServiceTest {
         assertThat(result.savedCount()).isEqualTo(1);
         assertThat(result.failedCount()).isEqualTo(0);
         verify(timetableService).createEntriesBatch(eq(festival), any());
+        verify(adminReviewService).markNeedsReview(AdminReviewTarget.LINEUP, 1L, null);
     }
 
     @Test
@@ -64,6 +68,7 @@ class TimetableOcrServiceTest {
         assertThat(result.failures().get(0).reason()).isEqualTo("날짜 누락");
         // 형식 검증에서 걸러진 항목뿐이라 배치 생성에는 빈 리스트가 전달된다
         verify(timetableService).createEntriesBatch(eq(festival), eq(List.of()));
+        verifyNoInteractions(adminReviewService);
     }
 
     @Test

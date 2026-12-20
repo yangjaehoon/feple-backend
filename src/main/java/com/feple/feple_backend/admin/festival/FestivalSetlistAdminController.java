@@ -35,10 +35,11 @@ public class FestivalSetlistAdminController {
     @PostMapping("/bulk")
     public String addSetlistInBulk(@PathVariable Long festivalId,
                                    @RequestParam(defaultValue = "") String setlistText,
+                                   @RequestParam(required = false) String sourceUrl,
                                    RedirectAttributes ra) {
         AdminActionUtils.tryBulkAction(
                 () -> {
-                    BulkResult result = setlistBulkService.addSongs(festivalId, setlistText);
+                    BulkResult result = setlistBulkService.addSongs(festivalId, setlistText, sourceUrl);
                     adminLogService.log(AdminAction.ARTIST_SETLIST_SAVE, "FESTIVAL", festivalId,
                             "일괄 입력 " + result.getSummary());
                     return result;

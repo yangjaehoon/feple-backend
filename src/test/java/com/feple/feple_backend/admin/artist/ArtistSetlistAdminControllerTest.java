@@ -7,6 +7,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.feple.feple_backend.admin.log.AdminLogService;
+import com.feple.feple_backend.admin.review.AdminReviewDto;
+import com.feple.feple_backend.admin.review.AdminReviewService;
+import com.feple.feple_backend.admin.review.AdminReviewStatus;
+import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.service.ArtistService;
 import com.feple.feple_backend.artist.song.service.SetlistAdminService;
@@ -32,6 +36,7 @@ class ArtistSetlistAdminControllerTest {
     @Mock SetlistAdminService setlistAdminService;
     @Mock ArtistService artistService;
     @Mock ArtistFestivalService artistFestivalService;
+    @Mock AdminReviewService adminReviewService;
     @Mock AdminLogService adminLogService;
 
     @InjectMocks ArtistSetlistAdminController controller;
@@ -137,5 +142,19 @@ class ArtistSetlistAdminControllerTest {
         mockMvc.perform(post("/admin/artists/1/setlist/2")
                         .param("festivalId", "5"))
                 .andExpect(redirectedUrl("/admin/festivals/5#setlist"));
+    }
+
+    @Test
+    void 셋리스트와_검수_정보를_함께_저장한다() throws Exception {
+        given(artistFestivalService.existsByIdAndArtistId(2L, 1L)).willReturn(true);
+
+        mockMvc.perform(post("/admin/artists/1/setlist/2")
+                        .param("songIds", "10")
+                        .param("reviewStatus", "REVIEWED")
+                        .param("sourceUrl", "https://src.example"))
+                .andExpect(flash().attributeExists("successMessage"));
+
+        then(adminReviewService).should().saveReview(AdminReviewTarget.SETLIST, 2L,
+                new AdminReviewDto(AdminReviewStatus.REVIEWED, "https://src.example", null));
     }
 }

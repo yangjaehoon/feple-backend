@@ -12,6 +12,7 @@
         <!-- 섹션 빠른 이동 -->
         <nav class="detail-section-nav" aria-label="페이지 내 섹션">
             <a href="#info"      class="detail-nav-link">기본 정보</a>
+            <a href="#review"    class="detail-nav-link">출처·검수</a>
             <a href="#artists"   class="detail-nav-link">참여 아티스트</a>
             <a href="#timetable" class="detail-nav-link">타임테이블</a>
             <a href="#booths"    class="detail-nav-link">부스</a>
@@ -20,6 +21,7 @@
         </nav>
 
         <div th:replace="~{admin/festival/detail-info-fragment :: infoCard}"></div>
+        <div th:replace="~{admin/festival/detail-review-fragment :: reviewCard}"></div>
         <div th:replace="~{admin/festival/detail-artists-fragment :: artistsCard}"></div>
         <div th:replace="~{admin/festival/detail-timetable-fragment :: timetableCard}"></div>
         <div th:replace="~{admin/festival/detail-booths-fragment :: boothCard}"></div>

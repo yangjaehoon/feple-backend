@@ -10,6 +10,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
+import com.feple.feple_backend.admin.review.AdminReviewService;
+import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.artist.entity.Artist;
 import com.feple.feple_backend.artist.repository.ArtistRepository;
 import com.feple.feple_backend.artist.song.entity.ArtistFestivalSong;
@@ -35,6 +37,7 @@ class SetlistBulkServiceTest {
     @Mock ArtistFestivalRepository artistFestivalRepository;
     @Mock ArtistFestivalSongRepository artistFestivalSongRepository;
     @Mock SongRepository songRepository;
+    @Mock AdminReviewService adminReviewService;
 
     @InjectMocks SetlistBulkService service;
 
@@ -63,11 +66,13 @@ class SetlistBulkServiceTest {
     void 이름_영문명_별명으로_찾아_곡을_연결한다() {
         givenLineup(List.of(song(1L, "좋은 날", iu), song(2L, "밤편지", iu), song(3L, "팔레트", iu)), List.of());
 
-        BulkResult result = service.addSongs(7L, "아이유, 좋은날\niu, 밤편지\n이지은, 팔레트");
+        BulkResult result = service.addSongs(7L, "아이유, 좋은날\niu, 밤편지\n이지은, 팔레트", "https://src.example");
 
         assertThat(statuses(result)).containsOnly(Status.ADDED);
         then(artistFestivalSongRepository).should(times(3)).save(any());
         then(artistFestivalSongRepository).should(never()).deleteByArtistFestivalId(any());
+        then(adminReviewService).should(times(1))
+                .markNeedsReview(AdminReviewTarget.SETLIST, 5L, "https://src.example");
     }
 
     @Test
@@ -77,7 +82,7 @@ class SetlistBulkServiceTest {
         given(registered.getSongId()).willReturn(1L);
         givenLineup(List.of(song(1L, "좋은 날", iu), song(2L, "밤편지", iu)), List.of(registered));
 
-        BulkResult result = service.addSongs(7L, "아이유, 좋은 날, 밤편지, 밤편지");
+        BulkResult result = service.addSongs(7L, "아이유, 좋은 날, 밤편지, 밤편지", "https://src.example");
 
         assertThat(statuses(result)).containsExactly(Status.SKIPPED, Status.ADDED, Status.SKIPPED);
     }
@@ -86,7 +91,7 @@ class SetlistBulkServiceTest {
     void 찾지_못하거나_여러_곡이면_연결하지_않고_이유를_알린다() {
         givenLineup(List.of(song(1L, "좋은 날 MV", iu), song(2L, "[MV] 좋은 날", iu), song(3L, "Love Dive", iu)), List.of());
 
-        BulkResult result = service.addSongs(7L, "아이유, 좋은 날, 없는 곡, Love\n모르는 가수, 곡\n\t좋은 날");
+        BulkResult result = service.addSongs(7L, "아이유, 좋은 날, 없는 곡, Love\n모르는 가수, 곡\n\t좋은 날", "https://src.example");
 
         assertThat(result.rows()).extracting(BulkResult.Row::status).containsOnly(Status.FAILED);
         assertThat(result.rows().get(0).detail()).contains("좋은 날 MV / [MV] 좋은 날");
@@ -95,13 +100,14 @@ class SetlistBulkServiceTest {
         assertThat(result.rows().get(3).detail()).contains("참여 아티스트가 아닙니다");
         assertThat(result.rows().get(4).detail()).contains("형식으로 입력");
         then(artistFestivalSongRepository).should(never()).save(any());
+        then(adminReviewService).shouldHaveNoInteractions();
     }
 
     @Test
     void 라인업이_비어_있으면_먼저_등록하라고_알린다() {
         given(artistFestivalRepository.findByFestivalIdOrderByLineupOrderAsc(7L)).willReturn(List.of());
 
-        assertThatThrownBy(() -> service.addSongs(7L, "아이유, 좋은 날"))
+        assertThatThrownBy(() -> service.addSongs(7L, "아이유, 좋은 날", "https://src.example"))
                 .isInstanceOf(InvalidRequestException.class).hasMessageContaining("라인업");
     }
 }

@@ -1,5 +1,7 @@
 package com.feple.feple_backend.timetable.service;
 
+import com.feple.feple_backend.admin.review.AdminReviewService;
+import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.artist.ArtistNameMatcher;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
 import com.feple.feple_backend.festival.entity.Festival;
@@ -28,6 +30,7 @@ class TimetableBulkWriter {
     private final TimetableRepository timetableRepository;
     private final TimetableService timetableService;
     private final ArtistFestivalService artistFestivalService;
+    private final AdminReviewService adminReviewService;
 
     /** 저장할 공연과 저장됐을 때 보여줄 결과(row). 해석에 실패한 줄은 request가 없고 row가 실패 이유다. */
     record Draft(Long artistId, TimetableEntryRequestDto request, Row row) {
@@ -49,7 +52,7 @@ class TimetableBulkWriter {
     // 공연을 보고 건너뛴다.
     @Transactional
     @CacheEvict(value = "timetable", key = "#festivalId")
-    public List<Row> saveAll(Long festivalId, List<Draft> drafts) {
+    public List<Row> saveAll(Long festivalId, List<Draft> drafts, String sourceUrl) {
         Festival festival = EntityLoader.getOrThrow(festivalRepository::findByIdForUpdate, festivalId, "페스티벌");
         Set<PerformanceKey> registered = timetableRepository.findByFestivalIdWithStage(festivalId).stream()
                 .map(entry -> PerformanceKey.of(entry.getFestivalDate(), entry.getArtistName(), entry.getStartTime()))
@@ -66,7 +69,10 @@ class TimetableBulkWriter {
                 rows.add(draft.row());
             }
         }
-        save(festival, accepted);
+        if (!accepted.isEmpty()) {
+            save(festival, accepted);
+            adminReviewService.markNeedsReview(AdminReviewTarget.LINEUP, festivalId, sourceUrl);
+        }
         return rows;
     }
 
@@ -76,7 +82,6 @@ class TimetableBulkWriter {
 
     // 라인업에 먼저 넣어야 공연을 저장할 때 출연일·스테이지가 라인업에 함께 등록된다.
     private void save(Festival festival, List<Draft> drafts) {
-        if (drafts.isEmpty()) return;
         artistFestivalService.linkArtistsToFestival(festival.getId(),
                 drafts.stream().map(Draft::artistId).distinct().toList());
         drafts.forEach(draft -> timetableService.createEntry(festival, draft.request()));

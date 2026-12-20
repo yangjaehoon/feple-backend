@@ -1,5 +1,7 @@
 package com.feple.feple_backend.admin.ocr;
 
+import com.feple.feple_backend.admin.review.AdminReviewService;
+import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.artist.ArtistNameMatcher;
 import com.feple.feple_backend.artist.entity.Artist;
 import com.feple.feple_backend.artist.repository.ArtistRepository;
@@ -26,6 +28,7 @@ public class ArtistLineupOcrService {
     private final ArtistRepository artistRepository;
     private final ArtistFestivalService artistFestivalService;
     private final UnmatchedArtistSuggestionService suggestionService;
+    private final AdminReviewService adminReviewService;
 
     public boolean isConfigured() {
         return geminiOcrClient.isConfigured();
@@ -104,6 +107,10 @@ public class ArtistLineupOcrService {
         ArtistFestivalService.LinkArtistsResult result = artistIds.isEmpty()
                 ? new ArtistFestivalService.LinkArtistsResult(0, 0, 0)
                 : artistFestivalService.linkArtistsToFestival(request.festivalId(), artistIds, datesByArtistId);
+        // 이미 라인업에 있던 아티스트도 출연일이 추가됐을 수 있다
+        if (result.added() > 0 || !datesByArtistId.isEmpty()) {
+            adminReviewService.markNeedsReview(AdminReviewTarget.LINEUP, request.festivalId(), null);
+        }
         if (request.unmatchedNames() != null) {
             suggestionService.saveAll(request.unmatchedNames());
         }

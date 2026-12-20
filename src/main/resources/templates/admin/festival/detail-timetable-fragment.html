@@ -61,6 +61,12 @@
                     이미 등록된 공연은 건너뛰고, 실패한 줄은 이유를 알려줍니다.
                 </div>
             </div>
+            <div class="form-field">
+                <label class="form-label" for="timetableSourceUrl">출처 URL (선택)</label>
+                <input type="url" id="timetableSourceUrl" name="sourceUrl" maxlength="1000" class="compact-input"
+                       placeholder="https://"/>
+                <div class="hint">공연이 추가되면 라인업·타임테이블이 "검수 필요"로 표시됩니다.</div>
+            </div>
             <button type="submit" class="btn btn-primary" aria-label="타임테이블 한 번에 입력">한 번에 입력</button>
         </form>
 

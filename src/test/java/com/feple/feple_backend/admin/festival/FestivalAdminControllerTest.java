@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.feple.feple_backend.admin.checklist.FestivalChecklistService;
 import com.feple.feple_backend.admin.log.AdminLogService;
+import com.feple.feple_backend.admin.review.AdminReviewService;
 import com.feple.feple_backend.artist.service.ArtistAdminService;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
 import com.feple.feple_backend.booth.entity.BoothType;
@@ -36,6 +37,7 @@ class FestivalAdminControllerTest {
     @Mock FestivalDetailAggregationService festivalDetailAggregationService;
     @Mock FestivalChecklistService festivalChecklistService;
     @Mock FestivalSuggestionAdminService festivalSuggestionAdminService;
+    @Mock AdminReviewService adminReviewService;
     @Mock AdminLogService adminLogService;
 
     FestivalAdminController controller;
@@ -46,7 +48,7 @@ class FestivalAdminControllerTest {
     void setUp() {
         controller = new FestivalAdminController(festivalService, artistService, artistFestivalService,
                 festivalDetailAggregationService, festivalChecklistService, festivalSuggestionAdminService,
-                adminLogService, new KakaoMapsProperties(""));
+                adminReviewService, adminLogService, new KakaoMapsProperties(""));
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 

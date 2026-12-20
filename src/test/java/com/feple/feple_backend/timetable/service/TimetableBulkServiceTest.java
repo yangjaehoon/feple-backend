@@ -9,6 +9,8 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
+import com.feple.feple_backend.admin.review.AdminReviewService;
+import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.artist.entity.Artist;
 import com.feple.feple_backend.artist.repository.ArtistRepository;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
@@ -43,6 +45,7 @@ class TimetableBulkServiceTest {
     @Mock ArtistRepository artistRepository;
     @Mock FestivalRepository festivalRepository;
     @Mock TimetableRepository timetableRepository;
+    @Mock AdminReviewService adminReviewService;
     @Captor ArgumentCaptor<TimetableEntryRequestDto> requests;
 
     private TimetableBulkService service;
@@ -53,7 +56,8 @@ class TimetableBulkServiceTest {
     @BeforeEach
     void setUp() {
         service = new TimetableBulkService(timetableService, stageService, artistFestivalService, artistRepository,
-                new TimetableBulkWriter(festivalRepository, timetableRepository, timetableService, artistFestivalService));
+                new TimetableBulkWriter(festivalRepository, timetableRepository, timetableService, artistFestivalService,
+                        adminReviewService));
         given(timetableService.getFestivalOrThrow(7L)).willReturn(festival);
         given(festivalRepository.findByIdForUpdate(7L)).willReturn(Optional.of(festival));
         given(stageService.getStages(7L)).willReturn(List.of(
@@ -75,11 +79,12 @@ class TimetableBulkServiceTest {
     @Test
     void 이름_영문명_별명으로_찾고_라인업에_추가한_뒤_공연을_저장한다() {
         BulkResult result = service.addEntries(7L,
-                "날짜,스테이지,아티스트,시작,종료\n2026-08-07,main stage,iu,19:00,20:00\n2026.8.8\t\t이지은\t9:30");
+                "날짜,스테이지,아티스트,시작,종료\n2026-08-07,main stage,iu,19:00,20:00\n2026.8.8\t\t이지은\t9:30", "https://src.example");
 
         assertThat(statuses(result)).containsExactly(Status.ADDED, Status.ADDED);
         assertThat(result.rows().get(1).detail()).contains("09:30 ~ 10:10 (종료 추정)", "스테이지 미지정");
         then(artistFestivalService).should().linkArtistsToFestival(7L, List.of(1L));
+        then(adminReviewService).should().markNeedsReview(AdminReviewTarget.LINEUP, 7L, "https://src.example");
         then(timetableService).should(times(2)).createEntry(eq(festival), requests.capture());
         assertThat(requests.getAllValues()).extracting(TimetableEntryRequestDto::getArtistName).containsOnly("아이유");
         assertThat(requests.getAllValues().get(0).getStageName()).isEqualTo("Main Stage");
@@ -93,14 +98,14 @@ class TimetableBulkServiceTest {
                 .startTime(LocalTime.of(19, 0)).endTime(LocalTime.of(20, 0)).build()));
 
         BulkResult result = service.addEntries(7L,
-                "2026-08-07,,아이유,19:00\n2026-08-07,,아이유,22:00\n2026-08-07,,아이유,22:00");
+                "2026-08-07,,아이유,19:00\n2026-08-07,,아이유,22:00\n2026-08-07,,아이유,22:00", "https://src.example");
 
         assertThat(statuses(result)).containsExactly(Status.SKIPPED, Status.ADDED, Status.SKIPPED);
     }
 
     @Test
     void 이름이_같은_아티스트는_라인업에_있는_쪽으로_정한다() {
-        BulkResult result = service.addEntries(7L, "2026-08-07,,하루,19:00");
+        BulkResult result = service.addEntries(7L, "2026-08-07,,하루,19:00", "https://src.example");
 
         assertThat(statuses(result)).containsExactly(Status.ADDED);
         then(artistFestivalService).should().linkArtistsToFestival(7L, List.of(3L));
@@ -108,7 +113,7 @@ class TimetableBulkServiceTest {
 
     @Test
     void 영문명으로_찾은_아티스트와_이름이_같은_다른_사람이_라인업에_있으면_그_줄만_거부한다() {
-        BulkResult result = service.addEntries(7L, "2026-08-07,,Haru,19:00\n2026-08-07,,아이유,19:00");
+        BulkResult result = service.addEntries(7L, "2026-08-07,,Haru,19:00\n2026-08-07,,아이유,19:00", "https://src.example");
 
         assertThat(statuses(result)).containsExactly(Status.FAILED, Status.ADDED);
         assertThat(result.rows().get(0).detail()).contains("이름이 같은 아티스트");
@@ -116,7 +121,7 @@ class TimetableBulkServiceTest {
 
     @Test
     void 자정은_종료_시간으로만_24시로_적을_수_있다() {
-        BulkResult result = service.addEntries(7L, "2026-08-07,,아이유,23:00,24:00\n2026-08-07,,아이유,24:00");
+        BulkResult result = service.addEntries(7L, "2026-08-07,,아이유,23:00,24:00\n2026-08-07,,아이유,24:00", "https://src.example");
 
         assertThat(statuses(result)).containsExactly(Status.ADDED, Status.FAILED);
         assertThat(result.rows().get(0).detail()).contains("23:00 ~ 00:00");
@@ -131,7 +136,7 @@ class TimetableBulkServiceTest {
                 "2026-08-07,sub,아이유,19:00",
                 "2026-08-07,,모르는가수,19:00",
                 "2026-08-07,,아이유,저녁",
-                "2026-08-07,,아이유,11:00,10:00"));
+                "2026-08-07,,아이유,11:00,10:00"), "https://src.example");
 
         assertThat(statuses(result)).containsOnly(Status.FAILED);
         assertThat(result.rows()).extracting(BulkResult.Row::detail).satisfiesExactly(

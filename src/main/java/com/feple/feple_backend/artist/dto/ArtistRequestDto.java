@@ -31,6 +31,9 @@ public class ArtistRequestDto {
     @Builder.Default
     private List<MusicGenre> genres = new ArrayList<>();
     private String profileImageKey;
+    /** 파일 대신 이미지 주소를 적은 경우 서버가 내려받아 profileImageKey를 채운다 */
+    @Size(max = 2000, message = "이미지 주소는 2000자 이하여야 합니다.")
+    private String profileImageUrl;
     @Min(value = 0, message = "팔로워 수는 0 이상이어야 합니다.")
     private int followerCount;
 }
