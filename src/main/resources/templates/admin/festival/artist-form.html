@@ -32,16 +32,16 @@
                       method="post">
 
                     <div class="form-group">
-                        <label>아티스트 검색</label>
+                        <label for="artistSearch">아티스트 검색</label>
                         <input type="text" id="artistSearch" placeholder="이름으로 검색..."
                                class="search-input mb-8"/>
-                        <div class="hint mb-6">
+                        <div class="hint mb-6" role="status">
                             <span id="selectedCount">0</span>명 선택됨
                         </div>
                         <div class="hint mb-8">
                             <span class="artist-legend-dot"></span>이미 참여 중인 아티스트
                         </div>
-                        <div id="artistList" class="artist-list-box">
+                        <div id="artistList" class="artist-list-box" role="group" aria-label="아티스트 목록">
                             <div th:each="artist : ${allArtists}"
                                  class="artist-item"
                                  th:data-name="${#strings.toLowerCase(artist.name)}"
@@ -67,7 +67,7 @@
                 </form>
             </div>
         </div>
-        <div th:if="${errorMessage}" class="alert alert-danger mt-8" th:text="${errorMessage}"></div>
+        <div th:if="${errorMessage}" class="alert alert-danger mt-8" role="alert" th:text="${errorMessage}"></div>
     </div>
 </div>
 <script th:src="@{/js/admin-festival-artist-form.js}"></script>

@@ -41,8 +41,10 @@
                           th:action="@{/admin/artists/{id}/photo(id=${artist.id})}"
                           method="post"
                           enctype="multipart/form-data">
-                        <input type="file" name="profileImageFile" accept="image/*"/>
-                        <button type="submit" class="btn btn-primary btn-sm">사진 교체</button>
+                        <input type="file" name="profileImageFile" accept="image/*"
+                               th:aria-label="|${artist.name} 사진 파일|"/>
+                        <button type="submit" class="btn btn-primary btn-sm"
+                                th:aria-label="|${artist.name} 사진 교체|">사진 교체</button>
                     </form>
                 </div>
             </div>
@@ -69,8 +71,10 @@
                           th:action="@{/admin/artists/{id}/photo(id=${artist.id})}"
                           method="post"
                           enctype="multipart/form-data">
-                        <input type="file" name="profileImageFile" accept="image/*"/>
-                        <button type="submit" class="btn btn-primary btn-sm">사진 등록</button>
+                        <input type="file" name="profileImageFile" accept="image/*"
+                               th:aria-label="|${artist.name} 사진 파일|"/>
+                        <button type="submit" class="btn btn-primary btn-sm"
+                                th:aria-label="|${artist.name} 사진 등록|">사진 등록</button>
                     </form>
                 </div>
             </div>

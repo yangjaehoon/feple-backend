@@ -1928,7 +1928,8 @@ input[type=date]   { cursor: pointer; }
   cursor: pointer;
   transition: background .1s;
 }
-.fest-cb-item:hover   { background: var(--primary-lt); color: var(--primary-dk); }
+.fest-cb-item:hover,
+.fest-cb-item.active  { background: var(--primary-lt); color: var(--primary-dk); }
 .fest-cb-item.selected { background: var(--primary-lt); font-weight: 700; color: var(--primary-dk); }
 .fest-cb-empty { padding: 10px 14px; font-size: 12px; color: var(--text-2); }
 

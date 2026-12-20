@@ -311,13 +311,17 @@
         var customLabel = container.querySelector('.color-custom-label');
         var customInput = container.querySelector('.color-custom-input');
 
-        swatches.forEach(function (s) { s.classList.remove('active'); });
+        swatches.forEach(function (s) {
+            s.classList.remove('active');
+            s.setAttribute('aria-pressed', 'false');
+        });
         if (customLabel) customLabel.classList.remove('active');
 
         var matched = false;
         swatches.forEach(function (s) {
             if (s.getAttribute('data-color') === color) {
                 s.classList.add('active');
+                s.setAttribute('aria-pressed', 'true');
                 matched = true;
             }
         });
@@ -328,7 +332,10 @@
         if (!color) {
             // '없음' 스와치 활성화 (data-color="" 인 첫 번째 버튼)
             var none = container.querySelector('.color-swatch[data-color=""]');
-            if (none) none.classList.add('active');
+            if (none) {
+                none.classList.add('active');
+                none.setAttribute('aria-pressed', 'true');
+            }
         }
     }
 

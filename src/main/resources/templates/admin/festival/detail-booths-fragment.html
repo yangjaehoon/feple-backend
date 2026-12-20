@@ -21,37 +21,37 @@
             <input type="hidden" id="boothLat" name="latitude"/>
             <input type="hidden" id="boothLng" name="longitude"/>
             <div>
-                <label class="form-label-sm">부스명</label>
-                <input type="text" name="name" placeholder="예: 맥주존 A" required
+                <label class="form-label-sm" for="booth-name">부스명</label>
+                <input type="text" id="booth-name" name="name" placeholder="예: 맥주존 A" required
                        class="compact-input"/>
             </div>
             <div>
-                <label class="form-label-sm">종류</label>
-                <select name="boothType" required
+                <label class="form-label-sm" for="booth-boothType">종류</label>
+                <select id="booth-boothType" name="boothType" required
                         class="compact-input">
                     <option value="" disabled selected>선택</option>
                     <option th:each="bt : ${allBoothTypes}" th:value="${bt}" th:text="${bt.displayName}"></option>
                 </select>
             </div>
             <div>
-                <label class="form-label-sm">설명 (선택)</label>
-                <input type="text" name="description" placeholder="간단한 설명"
+                <label class="form-label-sm" for="booth-description">설명 (선택)</label>
+                <input type="text" id="booth-description" name="description" placeholder="간단한 설명"
                        class="compact-input"/>
             </div>
             <div>
-                <label class="form-label-sm">이미지 (선택)</label>
+                <label class="form-label-sm" for="boothImageFile">이미지 (선택)</label>
                 <input type="file" id="boothImageFile" name="boothImageFile" accept="image/*"
                        class="file-input-sm"/>
-                <span id="boothImageError" class="input-error"></span>
+                <span id="boothImageError" class="input-error" role="alert"></span>
             </div>
-            <button type="submit" class="btn btn-primary btn-nowrap">+ 추가</button>
+            <button type="submit" class="btn btn-primary btn-nowrap" aria-label="부스 추가">+ 추가</button>
         </form>
 
         <!-- 지도 -->
         <div id="boothMapWrap" class="map-wrap">
             <div id="boothMap" class="map-canvas"></div>
         </div>
-        <p id="boothPosLabel" class="card-hint">지도를 클릭하여 부스 위치를 선택하세요.</p>
+        <p id="boothPosLabel" class="card-hint" role="status">지도를 클릭하여 부스 위치를 선택하세요.</p>
 
         <!-- 부스 목록 -->
         <div class="table-wrap">
@@ -77,7 +77,7 @@
                     <td class="hint" th:text="${#numbers.formatDecimal(booth.latitude,1,5)} + ', ' + ${#numbers.formatDecimal(booth.longitude,1,5)}"></td>
                     <td>
                         <form th:action="@{/admin/festivals/{fId}/booths/{bId}/delete(fId=${festival.id},bId=${booth.id})}" method="post">
-                            <button type="submit" class="btn btn-ghost-danger btn-sm" th:attr="data-confirm=|'${booth.name}' 부스를 삭제할까요?|">삭제</button>
+                            <button type="submit" class="btn btn-ghost-danger btn-sm" th:aria-label="|${booth.name} 부스 삭제|" th:attr="data-confirm=|'${booth.name}' 부스를 삭제할까요?|">삭제</button>
                         </form>
                     </td>
                 </tr>

@@ -43,10 +43,12 @@
                             th:text="${#temporals.format(suggestion.createdAt, 'yyyy-MM-dd HH:mm')}"></td>
                         <td class="cell-actions">
                             <a th:href="@{/admin/artists/new(name=${suggestion.artistName}, suggestionId=${suggestion.id})}"
+                               th:aria-label="|${suggestion.artistName} 아티스트 등록|"
                                class="btn btn-success btn-sm">아티스트 등록</a>
                             <button type="button" class="btn btn-primary btn-sm open-dismiss-btn"
                                     th:data-id="${suggestion.id}"
-                                    th:data-artist="${suggestion.artistName}">처리하기</button>
+                                    th:data-artist="${suggestion.artistName}"
+                                    th:aria-label="|${suggestion.artistName} 신청 처리하기|">처리하기</button>
                         </td>
                     </tr>
                     </tbody>
@@ -146,6 +148,7 @@
                             <a th:href="@{/admin/artists(keyword=${keyword}, sort=${sort == 'name' ? 'name_desc' : 'name'}, genre=${genre != null ? genre.name() : null})}"
                                th:text="${sort == 'name'} ? '↑' : (${sort == 'name_desc'} ? '↓' : '↕')"
                                class="sort-btn"
+                               th:aria-label="${sort == 'name'} ? '이름 내림차순 정렬' : '이름 오름차순 정렬'"
                                th:classappend="${sort == 'name' or sort == 'name_desc'} ? ' active'"></a>
                         </th>
                         <th class="col-w140">영어 이름</th>
@@ -154,6 +157,7 @@
                             <a th:href="@{/admin/artists(keyword=${keyword}, sort=${sort == 'followers' ? 'followers_asc' : 'followers'}, genre=${genre != null ? genre.name() : null})}"
                                th:text="${sort == 'followers'} ? '↓' : (${sort == 'followers_asc'} ? '↑' : '↕')"
                                class="sort-btn"
+                               th:aria-label="${sort == 'followers'} ? '팔로워 적은 순 정렬' : '팔로워 많은 순 정렬'"
                                th:classappend="${sort == 'followers' or sort == 'followers_asc'} ? ' active'"></a>
                         </th>
                         <th class="col-w70">
@@ -161,6 +165,7 @@
                             <a th:href="@{/admin/artists(keyword=${keyword}, sort=${sort == 'songs' ? 'songs_asc' : 'songs'}, genre=${genre != null ? genre.name() : null})}"
                                th:text="${sort == 'songs'} ? '↓' : (${sort == 'songs_asc'} ? '↑' : '↕')"
                                class="sort-btn"
+                               th:aria-label="${sort == 'songs'} ? '곡 수 적은 순 정렬' : '곡 수 많은 순 정렬'"
                                th:classappend="${sort == 'songs' or sort == 'songs_asc'} ? ' active'"></a>
                         </th>
                         <th class="col-w160">관리</th>
@@ -190,12 +195,15 @@
                         <td>
                             <div class="cell-actions">
                                 <a th:href="@{/admin/artists/{id}/songs(id=${artist.id})}"
+                                   th:aria-label="|${artist.name} 곡 관리|"
                                    class="btn btn-secondary btn-sm">곡 관리</a>
                                 <a th:href="@{/admin/artists/{id}/edit(id=${artist.id}, page=${artistsPage.number}, keyword=${keyword}, sort=${sort})}"
+                                   th:aria-label="|${artist.name} 수정|"
                                    class="btn btn-warning btn-sm">수정</a>
                                 <form th:action="@{/admin/artists/{id}/delete(id=${artist.id})}" method="post">
                                     <button type="submit"
                                             class="btn btn-ghost-danger btn-sm"
+                                            th:aria-label="|${artist.name} 삭제|"
                                             th:attr="data-confirm=|'${artist.name}' 아티스트를 삭제할까요?|">삭제</button>
                                 </form>
                             </div>
@@ -221,10 +229,11 @@
     </div>
 </div>
 <!-- 처리완료 모달 -->
-<div id="dismiss-modal" class="modal-overlay">
+<div id="dismiss-modal" class="modal-overlay" role="dialog" aria-modal="true"
+     aria-labelledby="dismiss-title dismiss-artist-name">
     <div class="admin-modal-box">
         <div class="admin-modal-header">
-            <div class="admin-modal-title">신청 처리</div>
+            <div id="dismiss-title" class="admin-modal-title">신청 처리</div>
             <div id="dismiss-artist-name" class="admin-modal-subtitle"></div>
         </div>
         <div class="admin-modal-section">
@@ -236,7 +245,7 @@
                 <button type="button" class="reason-chip" data-reason="활동 이력이 없어서 등록이 어려워요.">비활동 아티스트</button>
                 <button type="button" class="reason-chip" data-reason="">직접 입력</button>
             </div>
-            <textarea id="dismiss-note" rows="3" class="admin-modal-textarea"
+            <textarea id="dismiss-note" rows="3" aria-label="처리 사유 (선택)" class="admin-modal-textarea"
                       placeholder="사용자에게 전달할 메시지를 입력하세요. (미입력 시 기본 메시지로 발송됩니다)"></textarea>
         </div>
         <form id="dismiss-form" method="post">

@@ -40,6 +40,7 @@
                     </td>
                     <td>
                         <a th:href="@{/admin/artists/{aId}/setlist/{afId}(aId=${af.artistId}, afId=${af.artistFestivalId}, festivalId=${festival.id})}"
+                           th:aria-label="|${af.artistName} 셋리스트 편집|"
                            class="btn btn-warning btn-sm">편집</a>
                     </td>
                 </tr>

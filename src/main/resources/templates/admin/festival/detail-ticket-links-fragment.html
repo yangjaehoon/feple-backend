@@ -17,16 +17,16 @@
         <form th:action="@{/admin/festivals/{id}/ticket-links(id=${festival.id})}" method="post"
               class="form-grid-5col">
             <div>
-                <label class="form-label-sm">링크 이름 (선택)</label>
-                <input type="text" name="label" placeholder="예: 인터파크"
+                <label class="form-label-sm" for="ticket-link-label">링크 이름 (선택)</label>
+                <input type="text" id="ticket-link-label" name="label" placeholder="예: 인터파크"
                        class="compact-input"/>
             </div>
             <div>
-                <label class="form-label-sm">예매 URL</label>
-                <input type="url" name="url" placeholder="https://..." required
+                <label class="form-label-sm" for="ticket-link-url">예매 URL</label>
+                <input type="url" id="ticket-link-url" name="url" placeholder="https://..." required
                        class="compact-input"/>
             </div>
-            <button type="submit" class="btn btn-primary btn-nowrap">+ 추가</button>
+            <button type="submit" class="btn btn-primary btn-nowrap" aria-label="예매 링크 추가">+ 추가</button>
         </form>
 
         <!-- 링크 목록 -->
@@ -45,7 +45,7 @@
                     <td class="td-sub td-muted" th:text="${link.url}"></td>
                     <td>
                         <form th:action="@{/admin/festivals/{fId}/ticket-links/{lId}/delete(fId=${festival.id},lId=${link.id})}" method="post">
-                            <button type="submit" class="btn btn-ghost-danger btn-sm" th:attr="data-confirm=|'${link.label ?: link.url}' 예매 링크를 삭제할까요?|">삭제</button>
+                            <button type="submit" class="btn btn-ghost-danger btn-sm" th:aria-label="|${link.label ?: link.url} 예매 링크 삭제|" th:attr="data-confirm=|'${link.label ?: link.url}' 예매 링크를 삭제할까요?|">삭제</button>
                         </form>
                     </td>
                 </tr>

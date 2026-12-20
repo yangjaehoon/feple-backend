@@ -11,8 +11,8 @@
         </div>
         <div class="page-actions">
             <button type="submit" form="batch-edit-form" class="btn btn-warning btn-sm"
-                    th:if="${!participatingArtists.isEmpty()}">💾 저장</button>
-            <a class="btn btn-primary btn-sm"
+                    th:if="${!participatingArtists.isEmpty()}" aria-label="참여 아티스트 출연일·스테이지 저장">💾 저장</button>
+            <a class="btn btn-primary btn-sm" aria-label="참여 아티스트 추가"
                th:href="@{/admin/festivals/{id}/artists/new(id=${festival.id})}">+ 추가</a>
         </div>
     </div>
@@ -41,18 +41,23 @@
                 <tr th:each="af : ${participatingArtistsByName}">
                     <td class="td-bold" th:text="${af.artistName}"></td>
                     <td><span class="badge badge-genre" th:text="${af.artistGenre}"></span></td>
-                    <td class="lineup-days" th:data-af-id="${af.artistFestivalId}">
-                        <!-- th:replace는 같은 태그의 th:each보다 먼저 처리되므로 반복은 바깥 블록에서 한다 -->
-                        <th:block th:each="day : ${af.editableDays}">
-                            <div th:replace="~{:: lineupDayRow(${af.artistFestivalId}, ${day}, ${timetableByArtist.get(af.artistName)})}"></div>
-                        </th:block>
-                        <!-- 하루짜리 페스티벌은 날짜를 더 추가할 수 없다 -->
-                        <button type="button" class="btn btn-secondary btn-sm lineup-day-add"
-                                th:if="${festival.startDate != festival.endDate}">+ 날짜</button>
+                    <td>
+                        <div class="lineup-days" th:data-af-id="${af.artistFestivalId}"
+                             role="group" th:aria-label="|${af.artistName} 출연 일정|">
+                            <!-- th:replace는 같은 태그의 th:each보다 먼저 처리되므로 반복은 바깥 블록에서 한다 -->
+                            <th:block th:each="day : ${af.editableDays}">
+                                <div th:replace="~{:: lineupDayRow(${af.artistFestivalId}, ${day}, ${timetableByArtist.get(af.artistName)})}"></div>
+                            </th:block>
+                            <!-- 하루짜리 페스티벌은 날짜를 더 추가할 수 없다 -->
+                            <button type="button" class="btn btn-secondary btn-sm lineup-day-add"
+                                    th:aria-label="|${af.artistName} 출연 날짜 추가|"
+                                    th:if="${festival.startDate != festival.endDate}">+ 날짜</button>
+                        </div>
                     </td>
                     <td>
                         <button type="submit"
                                 th:attr="form='delete-af-' + ${af.artistFestivalId}, data-confirm=|참여 아티스트 '${af.artistName}'을(를) 제외할까요?|"
+                                th:aria-label="|${af.artistName} 참여 삭제|"
                                 class="btn btn-ghost-danger btn-sm">삭제</button>
                     </td>
                 </tr>
