@@ -1,14 +1,18 @@
 package com.feple.feple_backend.artist.song.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.feple.feple_backend.artist.song.dto.YoutubeVideoDto;
+import com.feple.feple_backend.global.exception.InvalidRequestException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -194,5 +198,64 @@ class YoutubeSearchServiceTest {
         YoutubeSearchService service = new YoutubeSearchService(RestClient.builder().requestInterceptor(interceptor), new YoutubeProperties("key"));
 
         assertThat(service.fetchVideoByUrl("dQw4w9WgXcQ")).isEmpty();
+    }
+
+    // ── fetchVideos ──────────────────────────────────────────────────────
+
+    private YoutubeSearchService serviceWithStatuses(AtomicInteger calls, String body, HttpStatus... statuses) {
+        ClientHttpRequestInterceptor interceptor = (request, requestBody, execution) -> {
+            HttpStatus status = statuses[Math.min(calls.getAndIncrement(), statuses.length - 1)];
+            MockClientHttpResponse response =
+                    new MockClientHttpResponse(body.getBytes(StandardCharsets.UTF_8), status);
+            response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+            return response;
+        };
+        return new YoutubeSearchService(
+                RestClient.builder().requestInterceptor(interceptor), new YoutubeProperties("secret-key"));
+    }
+
+    @Test
+    void fetchVideos_50개씩_나눠_조회한다() {
+        AtomicInteger calls = new AtomicInteger();
+        YoutubeSearchService service = serviceWithStatuses(calls, "{\"items\":[]}", HttpStatus.OK);
+
+        service.fetchVideos(IntStream.range(0, 51).mapToObj(i -> "id" + i).toList());
+
+        assertThat(calls).hasValue(2);
+    }
+
+    @Test
+    void fetchVideos_서버오류는_한_번_더_시도한다() {
+        AtomicInteger calls = new AtomicInteger();
+        String json = "{\"items\":[{\"id\":\"dQw4w9WgXcQ\",\"snippet\":{\"title\":\"제목\",\"channelTitle\":\"채널\",\"thumbnails\":{}}}]}";
+        YoutubeSearchService service =
+                serviceWithStatuses(calls, json, HttpStatus.SERVICE_UNAVAILABLE, HttpStatus.OK);
+
+        assertThat(service.fetchVideos(List.of("dQw4w9WgXcQ"))).containsOnlyKeys("dQw4w9WgXcQ");
+        assertThat(calls).hasValue(2);
+    }
+
+    @Test
+    void fetchVideos_할당량_초과는_재시도하지_않고_이유를_알린다() {
+        AtomicInteger calls = new AtomicInteger();
+        YoutubeSearchService service = serviceWithStatuses(calls,
+                "{\"error\":{\"errors\":[{\"reason\":\"quotaExceeded\"}]}}", HttpStatus.FORBIDDEN);
+
+        assertThatThrownBy(() -> service.fetchVideos(List.of("dQw4w9WgXcQ")))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("한도")
+                .hasMessageNotContaining("secret-key");
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void fetchVideos_계속_실패하면_다시_시도하라고_알린다() {
+        AtomicInteger calls = new AtomicInteger();
+        YoutubeSearchService service = serviceWithStatuses(calls, "{}", HttpStatus.SERVICE_UNAVAILABLE);
+
+        assertThatThrownBy(() -> service.fetchVideos(List.of("dQw4w9WgXcQ")))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("다시 시도");
+        assertThat(calls).hasValue(2);
     }
 }

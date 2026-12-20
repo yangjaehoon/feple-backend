@@ -14,6 +14,7 @@ import com.feple.feple_backend.artist.song.dto.FestivalSetlistEntryDto;
 import com.feple.feple_backend.artist.song.dto.SaveSongDto;
 import com.feple.feple_backend.artist.song.dto.SongFestivalDto;
 import com.feple.feple_backend.artist.song.dto.SongResponseDto;
+import com.feple.feple_backend.artist.song.dto.YoutubeVideoDto;
 import com.feple.feple_backend.artist.song.entity.ArtistFestivalSong;
 import com.feple.feple_backend.artist.song.entity.Song;
 import com.feple.feple_backend.artist.song.repository.ArtistFestivalSongRepository;
@@ -21,7 +22,9 @@ import com.feple.feple_backend.artist.song.repository.SongRepository;
 import com.feple.feple_backend.artistfestival.entity.ArtistFestival;
 import com.feple.feple_backend.artistfestival.repository.ArtistFestivalRepository;
 import com.feple.feple_backend.file.service.FileStorageService;
+import com.feple.feple_backend.global.exception.InvalidRequestException;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
@@ -95,7 +98,7 @@ class SongServiceImplTest {
         assertThat(result.get(0).getStartDate()).isEqualTo("2026-08-01");
     }
 
-    // ── searchYoutube / fetchVideoByUrl (위임) ────────────────────────────
+    // ── searchYoutube / previewVideo ──────────────────────────────────────
 
     @Test
     void 유튜브_검색은_YoutubeSearchService에_위임() {
@@ -105,10 +108,28 @@ class SongServiceImplTest {
     }
 
     @Test
-    void 유튜브_URL로_영상조회는_YoutubeSearchService에_위임() {
-        service.fetchVideoByUrl("https://youtu.be/abc");
+    void 미리보기는_URL의_영상을_반환() {
+        YoutubeVideoDto video = YoutubeVideoDto.builder().videoId("dQw4w9WgXcQ").title("곡").build();
+        given(youtubeSearchService.fetchVideos(List.of("dQw4w9WgXcQ"))).willReturn(Map.of("dQw4w9WgXcQ", video));
 
-        then(youtubeSearchService).should().fetchVideoByUrl("https://youtu.be/abc");
+        assertThat(service.previewVideo("https://youtu.be/dQw4w9WgXcQ")).isEqualTo(video);
+    }
+
+    @Test
+    void 미리보기_URL이_아니면_이유를_알린다() {
+        assertThatThrownBy(() -> service.previewVideo("유튜브 아님"))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("YouTube URL이나 영상 ID가 아닙니다");
+        then(youtubeSearchService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void 미리보기_없는_영상이면_이유를_알린다() {
+        given(youtubeSearchService.fetchVideos(List.of("dQw4w9WgXcQ"))).willReturn(Map.of());
+
+        assertThatThrownBy(() -> service.previewVideo("dQw4w9WgXcQ"))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("YouTube에 없는 영상입니다");
     }
 
     // ── saveSong ──────────────────────────────────────────────────────────
@@ -116,7 +137,7 @@ class SongServiceImplTest {
     @Test
     void 곡_저장_성공() {
         Artist artist = artist(1L);
-        given(artistRepository.findById(1L)).willReturn(Optional.of(artist));
+        given(artistRepository.findByIdForUpdate(1L)).willReturn(Optional.of(artist));
         given(songRepository.existsByYoutubeVideoIdAndArtistId("yt1", 1L)).willReturn(false);
         given(songRepository.save(any())).willReturn(song(100L, "제목", artist));
 
@@ -131,7 +152,7 @@ class SongServiceImplTest {
 
     @Test
     void 곡_저장_이미_등록된_곡이면_예외() {
-        given(artistRepository.findById(1L)).willReturn(Optional.of(artist(1L)));
+        given(artistRepository.findByIdForUpdate(1L)).willReturn(Optional.of(artist(1L)));
         given(songRepository.existsByYoutubeVideoIdAndArtistId("yt1", 1L)).willReturn(true);
 
         SaveSongDto dto = new SaveSongDto();
@@ -145,7 +166,7 @@ class SongServiceImplTest {
 
     @Test
     void 곡_저장_아티스트_없으면_예외() {
-        given(artistRepository.findById(1L)).willReturn(Optional.empty());
+        given(artistRepository.findByIdForUpdate(1L)).willReturn(Optional.empty());
 
         SaveSongDto dto = new SaveSongDto();
         dto.setYoutubeVideoId("yt1");
@@ -160,7 +181,7 @@ class SongServiceImplTest {
     @Test
     void 곡_저장_중복없으면_값_반환() {
         Artist artist = artist(1L);
-        given(artistRepository.findById(1L)).willReturn(Optional.of(artist));
+        given(artistRepository.findByIdForUpdate(1L)).willReturn(Optional.of(artist));
         given(songRepository.existsByYoutubeVideoIdAndArtistId("yt1", 1L)).willReturn(false);
         given(songRepository.save(any())).willReturn(song(100L, "제목", artist));
 
@@ -176,7 +197,7 @@ class SongServiceImplTest {
 
     @Test
     void 곡_저장_이미_등록된_곡이면_예외없이_빈값_반환() {
-        given(artistRepository.findById(1L)).willReturn(Optional.of(artist(1L)));
+        given(artistRepository.findByIdForUpdate(1L)).willReturn(Optional.of(artist(1L)));
         given(songRepository.existsByYoutubeVideoIdAndArtistId("yt1", 1L)).willReturn(true);
 
         SaveSongDto dto = new SaveSongDto();
@@ -360,7 +381,7 @@ class SongServiceImplTest {
     void 셋리스트_저장_songIds_비어있으면_삭제만_수행() {
         ArtistFestival af = mock(ArtistFestival.class);
         given(af.getId()).willReturn(5L);
-        given(artistFestivalRepository.findById(5L)).willReturn(Optional.of(af));
+        given(artistFestivalRepository.findByIdForUpdate(5L)).willReturn(Optional.of(af));
 
         service.saveSetlist(5L, Set.of());
 
@@ -372,7 +393,7 @@ class SongServiceImplTest {
     void 셋리스트_저장_songIds_null이면_삭제만_수행() {
         ArtistFestival af = mock(ArtistFestival.class);
         given(af.getId()).willReturn(5L);
-        given(artistFestivalRepository.findById(5L)).willReturn(Optional.of(af));
+        given(artistFestivalRepository.findByIdForUpdate(5L)).willReturn(Optional.of(af));
 
         service.saveSetlist(5L, null);
 

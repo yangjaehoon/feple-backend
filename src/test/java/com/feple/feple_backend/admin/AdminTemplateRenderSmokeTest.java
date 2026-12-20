@@ -8,6 +8,7 @@ import com.feple.feple_backend.artist.dto.ArtistRequestDto;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
 import com.feple.feple_backend.artistfestival.dto.PerformanceDayDto;
 import com.feple.feple_backend.festival.dto.FestivalRequestDto;
+import com.feple.feple_backend.global.bulk.BulkResult;
 import com.feple.feple_backend.notice.dto.NoticeRequestDto;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -30,6 +31,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.core.convert.TypeDescriptor;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.expression.AccessException;
 import org.springframework.expression.EvaluationContext;
 import org.springframework.expression.MethodExecutor;
 import org.springframework.expression.MethodResolver;
@@ -264,6 +266,23 @@ class AdminTemplateRenderSmokeTest {
                 .containsPattern("name=\"originalDates\" value=\"2026-08-09\"");
     }
 
+    @Test
+    void 일괄_입력_결과가_줄마다_렌더된다() {
+        MockHttpServletRequest req = new MockHttpServletRequest(servletContext);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        Map<String, Object> model = model("admin/artist/songs", req, res);
+        model.put("bulkResult", new BulkResult(List.of(
+                BulkResult.Row.added("url-1", "좋은 날"),
+                BulkResult.Row.failed("url-2", "YouTube에 없는 영상입니다."))));
+
+        String html = engine.process("admin/artist/songs",
+                new WebContext(webApp.buildExchange(req, res), Locale.KOREAN, model));
+
+        assertThat(html)
+                .contains("추가 1건, 건너뜀 0건, 실패 1건")
+                .contains("badge-success", "badge-danger", "YouTube에 없는 영상입니다.");
+    }
+
     // ── 모델 ────────────────────────────────────────────────────────────
 
     private static Map<String, Object> model(
@@ -418,7 +437,12 @@ class AdminTemplateRenderSmokeTest {
         @Override public boolean canRead(EvaluationContext ctx, Object target, String name) {
             return target instanceof Self;
         }
-        @Override public TypedValue read(EvaluationContext ctx, Object target, String name) {
+        // SpEL은 한 번 쓴 접근자를 표현식에 캐시해 두고 다음에는 canRead를 묻지 않고 read를 부른다.
+        // 다른 테스트가 같은 템플릿에 실제 객체를 넣었을 때 빈 값 대신 원래 접근자를 다시 찾도록 거부한다.
+        @Override public TypedValue read(EvaluationContext ctx, Object target, String name) throws AccessException {
+            if (!(target instanceof Self)) {
+                throw new AccessException("Self가 아닌 대상: " + name);
+            }
             return new TypedValue(memberValue(name));
         }
         @Override public boolean canWrite(EvaluationContext ctx, Object target, String name) {

@@ -14,6 +14,19 @@
         <p class="card-hint">
             아티스트별로 이 페스티벌에서 부른 곡을 등록하세요. 순서는 라인업 순서를 따릅니다.
         </p>
+        <form th:action="@{/admin/festivals/{id}/setlist/bulk(id=${festival.id})}" method="post" class="card-mb">
+            <div class="form-field">
+                <label class="form-label" for="setlistText">셋리스트 한 번에 입력</label>
+                <textarea id="setlistText" name="setlistText" rows="6" required class="form-textarea"
+                          aria-describedby="setlistText-hint"
+                          placeholder="아이유, 좋은 날, 밤편지&#10;잔나비, 주저하는 연인들을 위해"></textarea>
+                <div id="setlistText-hint" class="hint">
+                    한 줄에 "아티스트, 곡명, 곡명" 형식으로 최대 300줄. 등록된 곡 중에서 제목이 같은 곡을 연결하고, 못 찾은 곡은 비슷한 후보나 이유를 알려줍니다.
+                    쉼표가 든 곡명은 큰따옴표로 감싸세요. 이미 있는 곡은 건너뛰고 기존 셋리스트는 지우지 않습니다.
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary" aria-label="셋리스트 한 번에 입력">한 번에 입력</button>
+        </form>
         <div class="table-wrap">
             <table>
                 <thead>

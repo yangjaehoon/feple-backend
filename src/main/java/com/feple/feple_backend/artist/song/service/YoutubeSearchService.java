@@ -2,15 +2,21 @@ package com.feple.feple_backend.artist.song.service;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.feple.feple_backend.artist.song.dto.YoutubeVideoDto;
+import com.feple.feple_backend.global.exception.InvalidRequestException;
 import java.net.URI;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.util.HtmlUtils;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -22,6 +28,9 @@ public class YoutubeSearchService {
     private static final String YOUTUBE_VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos";
     private static final int CONNECT_TIMEOUT_MS = 5_000;
     private static final int READ_TIMEOUT_MS = 10_000;
+    // videos API가 한 번에 받는 ID 상한 — 몇 개를 담아도 할당량은 호출당 1씩만 든다
+    private static final int MAX_VIDEO_IDS_PER_CALL = 50;
+    private static final String QUOTA_EXCEEDED_REASON = "quotaExceeded";
 
     private final String apiKey;
     private final RestClient restClient;
@@ -194,15 +203,19 @@ public class YoutubeSearchService {
         return null;
     }
 
+    /**
+     * 조회하지 못한 이유를 구분하지 않고 빈 값으로 돌려준다 — 곡 없이도 진행할 수 있는 노래 요청 승인용.
+     * 트랜잭션 안에서 호출되므로 DB 커넥션을 오래 붙잡지 않도록 재시도하지 않는다.
+     */
     public Optional<YoutubeVideoDto> fetchVideoByUrl(String videoUrlOrId) {
         if (isApiKeyMissing()) return Optional.empty();
-        String videoId = extractVideoId(videoUrlOrId);
-        if (videoId == null) {
+        Optional<String> videoId = YoutubeVideoId.extract(videoUrlOrId);
+        if (videoId.isEmpty()) {
             log.warn("[YT] fetchVideo: could not extract video ID from '{}'", videoUrlOrId);
             return Optional.empty();
         }
         try {
-            return callVideosApi(videoId);
+            return callVideosApi(List.of(videoId.get())).stream().findFirst();
         } catch (Exception e) {
             // API 키가 담긴 요청 URI가 예외 메시지에 포함될 수 있어 e.getMessage()는 로깅하지 않는다
             log.warn("[YT] fetchVideo 실패 - videoUrlOrId='{}', 원인={}", videoUrlOrId, e.getClass().getSimpleName());
@@ -210,58 +223,68 @@ public class YoutubeSearchService {
         }
     }
 
-    private Optional<YoutubeVideoDto> callVideosApi(String videoId) {
+    /**
+     * 여러 영상을 한 번에 조회한다(영상 ID → 정보). 삭제·비공개 영상은 결과에서 빠진다. YouTube에서 답을
+     * 받지 못하면 사용자가 다음 행동을 정할 수 있도록 원인별 안내를 담은 InvalidRequestException을 던진다.
+     */
+    public Map<String, YoutubeVideoDto> fetchVideos(List<String> videoIds) {
+        if (videoIds.isEmpty()) return Map.of();
+        if (isApiKeyMissing()) {
+            throw new InvalidRequestException("YouTube API 키가 설정되지 않아 영상을 조회할 수 없습니다. 서버 설정을 확인해주세요.");
+        }
+        Map<String, YoutubeVideoDto> videos = new HashMap<>();
+        for (int from = 0; from < videoIds.size(); from += MAX_VIDEO_IDS_PER_CALL) {
+            List<String> chunk = videoIds.subList(from, Math.min(from + MAX_VIDEO_IDS_PER_CALL, videoIds.size()));
+            callVideosApiWithRetry(chunk).forEach(video -> videos.put(video.getVideoId(), video));
+        }
+        return videos;
+    }
+
+    // 순간적인 네트워크 오류와 YouTube 서버 오류(5xx)만 한 번 더 시도한다.
+    private List<YoutubeVideoDto> callVideosApiWithRetry(List<String> videoIds) {
+        try {
+            return callVideosApi(videoIds);
+        } catch (ResourceAccessException | HttpServerErrorException e) {
+            log.warn("[YT] 영상 조회 재시도 - count={}, 원인={}", videoIds.size(), e.getClass().getSimpleName());
+        } catch (RestClientException e) {
+            throw toUserMessage(e);
+        }
+        try {
+            return callVideosApi(videoIds);
+        } catch (RestClientException e) {
+            throw toUserMessage(e);
+        }
+    }
+
+    // API 키가 담긴 요청 URI가 예외 메시지에 포함될 수 있어, 메시지·스택트레이스 대신 예외 종류만 로그에 남긴다.
+    private static InvalidRequestException toUserMessage(RestClientException e) {
+        log.warn("[YT] 영상 조회 실패 - 원인={}", e.getClass().getSimpleName());
+        if (e instanceof HttpClientErrorException clientError) {
+            boolean quotaExceeded = clientError.getResponseBodyAsString().contains(QUOTA_EXCEEDED_REASON);
+            return new InvalidRequestException(quotaExceeded
+                    ? "오늘 사용할 수 있는 YouTube 조회 한도를 모두 썼습니다. 한국 시간 오후 4~5시에 초기화된 뒤 다시 시도해주세요."
+                    : "YouTube가 조회를 거절했습니다. 잠시 후에도 계속되면 API 키 설정을 확인해주세요.");
+        }
+        return new InvalidRequestException("YouTube가 응답하지 않습니다. 저장된 내용은 없으니 잠시 후 그대로 다시 시도해주세요.");
+    }
+
+    private List<YoutubeVideoDto> callVideosApi(List<String> videoIds) {
         URI uri = apiRequest(YOUTUBE_VIDEOS_URL)
-                .queryParam("id", videoId)
+                .queryParam("id", String.join(",", videoIds))
                 .build().encode().toUri();
         YoutubeVideoListResponse response = restClient.get().uri(uri).retrieve()
                 .body(YoutubeVideoListResponse.class);
-        if (response == null || response.items() == null || response.items().isEmpty()) return Optional.empty();
-        YoutubeVideoItem item = response.items().get(0);
-        return Optional.of(YoutubeVideoDto.builder()
+        if (response == null || response.items() == null) return List.of();
+        return response.items().stream().map(this::toDto).toList();
+    }
+
+    private YoutubeVideoDto toDto(YoutubeVideoItem item) {
+        return YoutubeVideoDto.builder()
                 .videoId(item.id())
                 .title(HtmlUtils.htmlUnescape(item.snippet().title()))
                 .channelTitle(HtmlUtils.htmlUnescape(item.snippet().channelTitle()))
                 .thumbnailUrl(extractThumbnailUrl(item.snippet().thumbnails()))
-                .build());
-    }
-
-    private static final String VIDEO_ID_PATTERN = "[a-zA-Z0-9_\\-]{11}";
-
-    private String extractVideoId(String input) {
-        if (input == null || input.isBlank()) return null;
-        String trimmed = input.trim();
-        if (trimmed.matches(VIDEO_ID_PATTERN)) return trimmed;
-
-        try {
-            URI uri = new URI(trimmed);
-            String fromQuery = extractFromQueryParam(uri);
-            if (fromQuery != null) return fromQuery;
-            return extractFromPathSegment(uri);
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
-    // youtube.com/watch?v=ID, music.youtube.com/watch?v=ID
-    private String extractFromQueryParam(URI uri) {
-        String query = uri.getQuery();
-        if (query == null) return null;
-        for (String param : query.split("&")) {
-            if (param.startsWith("v=")) return param.substring(2);
-        }
-        return null;
-    }
-
-    // youtu.be/ID 형태
-    private String extractFromPathSegment(URI uri) {
-        String path = uri.getPath();
-        if (path == null) return null;
-        String[] parts = path.split("/");
-        for (int i = parts.length - 1; i >= 0; i--) {
-            if (parts[i].matches(VIDEO_ID_PATTERN)) return parts[i];
-        }
-        return null;
+                .build();
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

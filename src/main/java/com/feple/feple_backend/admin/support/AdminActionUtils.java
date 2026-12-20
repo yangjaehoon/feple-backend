@@ -1,12 +1,16 @@
 package com.feple.feple_backend.admin.support;
 
+import com.feple.feple_backend.global.bulk.BulkResult;
 import com.feple.feple_backend.global.exception.BadWordException;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.global.exception.ResourceNotFoundException;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.TransientDataAccessException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -16,6 +20,9 @@ public final class AdminActionUtils {
 
     private static final String OPTIMISTIC_LOCK_MESSAGE =
             "다른 관리자가 방금 먼저 수정했습니다. 새로고침 후 다시 시도해주세요.";
+
+    private static final String TEMPORARY_ERROR_MESSAGE =
+            "데이터베이스가 잠시 응답하지 않았습니다. 잠시 후 같은 내용으로 다시 시도해주세요.";
 
     @FunctionalInterface
     public interface AdminTask {
@@ -68,9 +75,21 @@ public final class AdminActionUtils {
     }
 
     /**
+     * 여러 줄을 한 번에 입력하는 작업 — 줄마다 다른 결과를 alerts 프래그먼트가 표로 보여주도록
+     * BulkResult를 flash attribute로 넘긴다. 작업 자체가 실패했을 때의 처리는 tryAction과 같다.
+     */
+    public static void tryBulkAction(AdminTaskWithResult<BulkResult> action,
+                                     Consumer<Exception> onError,
+                                     String failMsg,
+                                     RedirectAttributes ra) {
+        tryAction(() -> ra.addFlashAttribute("bulkResult", action.run()), null, onError, failMsg, ra);
+    }
+
+    /**
      * tryAction/tryActionWithResult/tryRender가 공유하는 예외→errorMessage 분류 로직:
      * - InvalidRequestException | BadWordException | ResourceNotFoundException: e.getMessage() 노출
      * - OptimisticLockingFailureException(@Version 충돌): 고정 안내 메시지 노출 (raw 메시지 미노출)
+     * - DB 연결·락 대기 실패: onError 콜백 호출 후, 다시 시도하면 되는 오류임을 알리는 고정 안내 메시지 노출
      * - 그 외 Exception: onError 콜백(log.error) 호출 후 failMsg 노출
      */
     private static void applyErrorMessage(Exception e, Consumer<Exception> onError, String failMsg, RedirectAttributes ra) {
@@ -78,10 +97,19 @@ public final class AdminActionUtils {
             ra.addFlashAttribute("errorMessage", e.getMessage());
         } else if (e instanceof OptimisticLockingFailureException) {
             ra.addFlashAttribute("errorMessage", OPTIMISTIC_LOCK_MESSAGE);
+        } else if (isTemporary(e)) {
+            onError.accept(e);
+            ra.addFlashAttribute("errorMessage", TEMPORARY_ERROR_MESSAGE);
         } else {
             onError.accept(e);
             ra.addFlashAttribute("errorMessage", failMsg);
         }
+    }
+
+    private static boolean isTemporary(Exception e) {
+        return e instanceof TransientDataAccessException
+                || e instanceof DataAccessResourceFailureException
+                || e instanceof CannotCreateTransactionException;
     }
 
     /**

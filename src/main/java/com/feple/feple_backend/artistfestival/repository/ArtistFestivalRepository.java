@@ -1,11 +1,13 @@
 package com.feple.feple_backend.artistfestival.repository;
 
 import com.feple.feple_backend.artistfestival.entity.ArtistFestival;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -16,6 +18,16 @@ public interface ArtistFestivalRepository extends JpaRepository<ArtistFestival, 
 
     @Query("SELECT af FROM ArtistFestival af WHERE af.festival.id = :festivalId")
     List<ArtistFestival> findByFestivalId(@Param("festivalId") Long festivalId);
+
+    /** 셋리스트 저장이 동시에 두 번 제출돼도 순서대로 처리되도록 참여 행을 잠근다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT af FROM ArtistFestival af WHERE af.id = :id")
+    Optional<ArtistFestival> findByIdForUpdate(@Param("id") Long id);
+
+    /** findByIdForUpdate의 페스티벌 전체 버전. 교착을 피하도록 항상 id 순으로 잠근다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT af FROM ArtistFestival af WHERE af.festival.id = :festivalId ORDER BY af.id ASC")
+    List<ArtistFestival> lockByFestivalId(@Param("festivalId") Long festivalId);
 
     // artist JOIN FETCH — getLineup()에서 af.getArtist() 접근 시 N+1 방지
     // 소프트 삭제된 아티스트/페스티벌은 라인업·일정 화면에서 제외 (연결 자체는 남아있어 복구 시 다시 노출됨)
