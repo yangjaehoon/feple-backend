@@ -4,12 +4,14 @@ import com.feple.feple_backend.festival.entity.AgeRestriction;
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.festival.entity.Region;
 import com.feple.feple_backend.global.MusicGenre;
+import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -21,6 +23,11 @@ public interface FestivalRepository extends JpaRepository<Festival, Long> {
     Page<Festival> findAllByDeletedAtIsNull(Pageable pageable);
     Optional<Festival> findByIdAndDeletedAtIsNull(Long id);
     long countByDeletedAtIsNull();
+
+    /** 타임테이블 일괄 등록처럼 같은 페스티벌에 대한 중복 제출을 순서대로 처리해야 할 때 쓴다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT f FROM Festival f WHERE f.id = :id")
+    Optional<Festival> findByIdForUpdate(@Param("id") Long id);
 
     // 소프트 삭제 행이 누적되면 휴지통 화면 로딩이 선형으로 느려지므로 상한을 둔다(게시글 휴지통과 동일).
     @Query(value = "SELECT * FROM festival WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT :limit", nativeQuery = true)

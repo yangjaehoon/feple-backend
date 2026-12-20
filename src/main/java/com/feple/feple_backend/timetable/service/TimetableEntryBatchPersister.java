@@ -4,6 +4,7 @@ import com.feple.feple_backend.artist.repository.ArtistRepository;
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.stage.entity.Stage;
 import com.feple.feple_backend.timetable.dto.TimetableEntryRequestDto;
+import com.feple.feple_backend.timetable.entity.PerformanceTime;
 import com.feple.feple_backend.timetable.entity.TimetableEntry;
 import com.feple.feple_backend.timetable.repository.TimetableRepository;
 import lombok.RequiredArgsConstructor;
@@ -33,14 +34,16 @@ class TimetableEntryBatchPersister {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public TimetableEntry saveIsolated(Festival festival, Stage stage, String stageName, TimetableEntryRequestDto req) {
         String color = (req.getColor() != null && !req.getColor().isBlank()) ? req.getColor().trim() : null;
+        PerformanceTime time = PerformanceTime.of(req.getStartTime(), req.getEndTime());
         TimetableEntry entry = TimetableEntry.builder()
                 .festival(festival)
                 .stage(stage)
                 .stageName(stage != null ? null : stageName)
                 .artistName(req.getArtistName() != null ? req.getArtistName().trim() : "")
                 .festivalDate(req.getFestivalDate())
-                .startTime(req.getStartTime())
-                .endTime(req.getEndTime())
+                .startTime(time.start())
+                .endTime(time.end())
+                .endTimeEstimated(time.estimated())
                 .color(color)
                 .build();
         TimetableEntry saved = timetableRepository.save(entry);

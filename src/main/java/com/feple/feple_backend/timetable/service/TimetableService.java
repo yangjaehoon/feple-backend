@@ -6,16 +6,15 @@ import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.festival.repository.FestivalRepository;
 import com.feple.feple_backend.global.EntityLoader;
-import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.stage.entity.Stage;
 import com.feple.feple_backend.stage.service.StageService;
 import com.feple.feple_backend.timetable.dto.TimetableEntryRequestDto;
 import com.feple.feple_backend.timetable.dto.TimetableEntryResponseDto;
+import com.feple.feple_backend.timetable.entity.PerformanceTime;
 import com.feple.feple_backend.timetable.entity.TimetableEntry;
 import com.feple.feple_backend.timetable.entity.TimetableEntryFields;
 import com.feple.feple_backend.timetable.repository.TimetableRepository;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -31,13 +30,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class TimetableService {
-
-    // 이 시간대에 걸친 start→end는 자정을 넘기는 심야 공연으로 간주해 허용한다
-    // (예: 23:30 시작 → 00:30 종료). TimetableEntry는 종료일 필드가 없어 festivalDate 하루 안에서
-    // wall-clock 시간만으로 심야 여부를 판단한다. 정오 이전에 시작해서 자정을 넘기는 공연은
-    // 사실상 없다고 보고, 이보다 이른 시각의 start/end 역전은 입력 실수로 간주해 그대로 거부한다.
-    private static final LocalTime OVERNIGHT_START_THRESHOLD = LocalTime.of(12, 0);
-    private static final LocalTime OVERNIGHT_END_THRESHOLD = LocalTime.of(6, 0);
 
     private final TimetableRepository timetableRepository;
     private final FestivalRepository festivalRepository;
@@ -72,7 +64,7 @@ public class TimetableService {
     @CacheEvict(value = "timetable", key = "#festival.id")
     public TimetableEntryResponseDto createEntry(Festival festival, TimetableEntryRequestDto req) {
         Long festivalId = festival.getId();
-        validateTimeRange(req);
+        PerformanceTime time = resolveTime(req);
         StageResolution stageResolution = resolveStage(festivalId, req.getStageName());
 
         String color = (req.getColor() != null && !req.getColor().isBlank()) ? req.getColor().trim() : null;
@@ -82,8 +74,9 @@ public class TimetableService {
                 .stageName(stageResolution.stageName())
                 .artistName(req.getArtistName() != null ? req.getArtistName().trim() : "")
                 .festivalDate(req.getFestivalDate())
-                .startTime(req.getStartTime())
-                .endTime(req.getEndTime())
+                .startTime(time.start())
+                .endTime(time.end())
+                .endTimeEstimated(time.estimated())
                 .color(color)
                 .build();
         TimetableEntry saved = timetableRepository.save(entry);
@@ -113,7 +106,7 @@ public class TimetableService {
         List<ArtistFestivalService.ArtistNameLineup> lineupUpdates = new ArrayList<>();
         for (TimetableEntryRequestDto req : reqs) {
             try {
-                validateTimeRange(req);
+                resolveTime(req); // 시간이 잘못된 항목은 저장을 시도하지 않는다
                 String stageName = (req.getStageName() == null || req.getStageName().isBlank())
                         ? "" : req.getStageName().trim();
                 Stage stage = stageName.isEmpty() ? null : stagesByName.get(stageName);
@@ -139,7 +132,7 @@ public class TimetableService {
     public void updateEntry(Long festivalId, Long entryId, TimetableEntryRequestDto req) {
         TimetableEntry entry = EntityLoader.getOrThrow(timetableRepository::findById, entryId, "타임테이블 항목");
         EntityLoader.requireBelongsToFestival(festivalId, entry.getFestivalId(), "항목이");
-        validateTimeRange(req);
+        PerformanceTime time = resolveTime(req);
         StageResolution stageResolution = resolveStage(festivalId, req.getStageName());
         LocalDate previousDate = entry.getFestivalDate();
         Set<String> previousPerformers = findPerformersOnlyIn(entry);
@@ -148,8 +141,7 @@ public class TimetableService {
                 stageResolution.stageName(),
                 stageResolution.stage(),
                 req.getFestivalDate(),
-                req.getStartTime(),
-                req.getEndTime(),
+                time,
                 req.getColor()));
         syncMembers(entry, req.getMemberArtistIds());
         LocalDate movedFrom = previousDate.equals(entry.getFestivalDate()) ? null : previousDate;
@@ -188,17 +180,8 @@ public class TimetableService {
         return new StageResolution(stage != null ? null : stageName, stage);
     }
 
-    private void validateTimeRange(TimetableEntryRequestDto req) {
-        LocalTime start = req.getStartTime();
-        LocalTime end = req.getEndTime();
-        if (isOvernight(start, end)) return;
-        if (!start.isBefore(end)) {
-            throw new InvalidRequestException("종료 시간은 시작 시간보다 늦어야 합니다.");
-        }
-    }
-
-    private boolean isOvernight(LocalTime start, LocalTime end) {
-        return !start.isBefore(OVERNIGHT_START_THRESHOLD) && !end.isAfter(OVERNIGHT_END_THRESHOLD);
+    private static PerformanceTime resolveTime(TimetableEntryRequestDto req) {
+        return PerformanceTime.of(req.getStartTime(), req.getEndTime());
     }
 
     private void broadcastLineupUpdate(Long festivalId, TimetableEntry entry) {

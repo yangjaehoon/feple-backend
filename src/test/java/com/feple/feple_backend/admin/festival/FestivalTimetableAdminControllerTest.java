@@ -7,7 +7,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.feple.feple_backend.admin.log.AdminLogService;
+import com.feple.feple_backend.global.bulk.BulkResult;
+import com.feple.feple_backend.timetable.service.TimetableBulkService;
 import com.feple.feple_backend.timetable.service.TimetableService;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,6 +24,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class FestivalTimetableAdminControllerTest {
 
     @Mock TimetableService timetableService;
+    @Mock TimetableBulkService timetableBulkService;
     @Mock AdminLogService adminLogService;
 
     @InjectMocks FestivalTimetableAdminController controller;
@@ -63,6 +67,27 @@ class FestivalTimetableAdminControllerTest {
                         .param("startTime", "10:00:00")
                         .param("endTime", "11:00:00"))
                 .andExpect(flash().attribute("errorMessage", "항목 추가 중 오류가 발생했습니다."));
+    }
+
+    @Test
+    void 종료시간을_비워도_추가된다() throws Exception {
+        mockMvc.perform(post("/admin/festivals/1/timetable")
+                        .param("festivalDate", "2026-06-01")
+                        .param("startTime", "10:00")
+                        .param("endTime", ""))
+                .andExpect(flash().attribute("successMessage", "타임테이블 항목이 추가되었습니다."));
+
+        verify(timetableService).createEntry(eq(1L), argThat(request -> request.getEndTime() == null));
+    }
+
+    @Test
+    void 타임테이블_일괄_입력_결과를_전달한다() throws Exception {
+        BulkResult result = new BulkResult(List.of(BulkResult.Row.failed("줄", "이유")));
+        given(timetableBulkService.addEntries(1L, "줄")).willReturn(result);
+
+        mockMvc.perform(post("/admin/festivals/1/timetable/bulk").param("timetableText", "줄"))
+                .andExpect(redirectedUrl("/admin/festivals/1#timetable"))
+                .andExpect(flash().attribute("bulkResult", result));
     }
 
     // ── POST /admin/festivals/{festivalId}/timetable/{entryId}/update ─────────

@@ -1,5 +1,5 @@
 (function () {
-    // 백엔드 TimetableService.isOvernight()과 동일한 판단 기준 — "HH:MM" 문자열은
+    // 백엔드 PerformanceTime.isOvernight()과 동일한 판단 기준 — "HH:MM" 문자열은
     // 24시간제 2자리 zero-pad 포맷이라 사전순 비교가 곧 시간 순서 비교와 같다.
     function isOvernight(start, end) {
         return start >= '12:00' && end <= '06:00';
