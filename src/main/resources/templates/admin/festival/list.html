@@ -82,6 +82,7 @@
                                 </td>
                                 <td>
                                     <a th:href="@{/admin/festivals/{id}(id=${festival.id}, page=${festivalsPage.number}, keyword=${keyword}, tab='list')}"
+                                       th:aria-label="|${festival.title} 상세|"
                                        class="btn btn-secondary btn-sm">상세</a>
                                 </td>
                             </tr>
@@ -138,28 +139,33 @@
                                     <input type="checkbox" class="cl-check"
                                            th:checked="${cl != null and cl.isChecked('lineup1')}"
                                            th:data-festival-id="${festival.id}"
-                                           data-field="lineup1" />
+                                           data-field="lineup1"
+                                           th:aria-label="|${festival.title} 1차 라인업|"/>
                                 </td>
                                 <td>
                                     <input type="checkbox" class="cl-check"
                                            th:checked="${cl != null and cl.isChecked('lineup2')}"
                                            th:data-festival-id="${festival.id}"
-                                           data-field="lineup2" />
+                                           data-field="lineup2"
+                                           th:aria-label="|${festival.title} 2차 라인업|"/>
                                 </td>
                                 <td>
                                     <input type="checkbox" class="cl-check"
                                            th:checked="${cl != null and cl.isChecked('lineup3')}"
                                            th:data-festival-id="${festival.id}"
-                                           data-field="lineup3" />
+                                           data-field="lineup3"
+                                           th:aria-label="|${festival.title} 3차 라인업|"/>
                                 </td>
                                 <td>
                                     <input type="checkbox" class="cl-check"
                                            th:checked="${cl != null and cl.isChecked('boothMap')}"
                                            th:data-festival-id="${festival.id}"
-                                           data-field="boothMap" />
+                                           data-field="boothMap"
+                                           th:aria-label="|${festival.title} 부스 지도|"/>
                                 </td>
                                 <td>
                                     <input type="checkbox" class="cl-check-auto" disabled="disabled"
+                                           th:aria-label="|${festival.title} 타임테이블 (자동 계산)|"
                                            th:checked="${timetableAuto}"
                                            title="자동 계산: 참여 아티스트 전원의 참여날짜+공연시간이 모두 등록되면 자동으로 체크됩니다" />
                                 </td>
@@ -171,6 +177,7 @@
                                     <textarea class="memo-textarea"
                                               th:data-festival-id="${festival.id}"
                                               placeholder="메모 입력 (자동 저장)"
+                                              th:aria-label="|${festival.title} 메모|"
                                               th:text="${cl != null ? cl.memo : ''}"></textarea>
                                 </td>
                             </tr>

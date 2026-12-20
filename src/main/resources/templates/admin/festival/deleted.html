@@ -35,8 +35,9 @@
                         <td th:text="${festival.region != null ? festival.region.displayName : '-'}"></td>
                         <td>
                             <form th:action="@{/admin/festivals/{id}/restore(id=${festival.id})}" method="post"
-                                  data-confirm="이 페스티벌을 복구하시겠습니까?">
-                                <button type="submit" class="btn btn-primary btn-sm">복구</button>
+                                  th:attr="data-confirm=|'${festival.title}' 페스티벌을 복구하시겠습니까?|">
+                                <button type="submit" class="btn btn-primary btn-sm"
+                                        th:aria-label="|${festival.title} 복구|">복구</button>
                             </form>
                         </td>
                     </tr>

@@ -7,6 +7,7 @@
         if (window.AdminProgress) window.AdminProgress.start();
         if (!btn) return;
         btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
         btn.classList.add('btn-submitting');
         btn.dataset.origText = btn.textContent;
         btn.textContent = '처리 중...';

@@ -48,6 +48,7 @@
                              th:text="'스테이지: ' + ${af.stageName}"></div>
                     </div>
                     <a th:href="@{/admin/artists/{aId}/setlist/{afId}(aId=${artist.id}, afId=${af.id})}"
+                       th:aria-label="|${af.festival.title} 셋리스트 수정|"
                        class="btn btn-primary btn-sm">셋리스트 수정</a>
                 </div>
             </div>

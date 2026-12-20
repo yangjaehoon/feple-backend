@@ -1,4 +1,4 @@
-/* ── 전역: Alert 자동 닫기 ── */
+/* ── 전역: Alert 닫기 버튼 — 처리 결과를 놓치지 않도록 자동으로 닫지 않는다 ── */
 (function() {
     function dismissAlert(el) {
         el.style.opacity = '0';
@@ -9,13 +9,12 @@
     document.addEventListener('DOMContentLoaded', function() {
         document.querySelectorAll('.alert-success, .alert-danger').forEach(function(el) {
             var btn = document.createElement('button');
+            btn.type = 'button';
             btn.className = 'alert-close';
+            btn.setAttribute('aria-label', '알림 닫기');
             btn.innerHTML = '&times;';
             btn.addEventListener('click', function() { dismissAlert(el); });
             el.appendChild(btn);
-        });
-        document.querySelectorAll('.alert-success').forEach(function(el) {
-            setTimeout(function() { dismissAlert(el); }, 4000);
         });
     });
 })();

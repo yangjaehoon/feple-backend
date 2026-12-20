@@ -1,13 +1,35 @@
 (function () {
+    var TOAST_AUTO_HIDE_MS = 4000;
+    var toastTimer = null;
+
+    /** 탭 버튼과 패널의 관계·선택 상태를 화면 낭독기와 AI 브라우저가 읽을 수 있게 표시한다. */
+    function describeTab(btn) {
+        var panel = document.getElementById('tab-' + btn.dataset.tab);
+        btn.id = btn.id || 'tab-btn-' + btn.dataset.tab;
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', String(btn.classList.contains('active')));
+        btn.parentElement.setAttribute('role', 'tablist');
+        if (!panel) return;
+        btn.setAttribute('aria-controls', panel.id);
+        panel.setAttribute('role', 'tabpanel');
+        panel.setAttribute('aria-labelledby', btn.id);
+    }
+
     window.AdminUtils = {
         initTabs: function (hashKeys) {
             var validHashes = hashKeys || [];
 
             function activate(tabName) {
-                document.querySelectorAll('.header-tab-btn').forEach(function (b) { b.classList.remove('active'); });
+                document.querySelectorAll('.header-tab-btn').forEach(function (b) {
+                    b.classList.remove('active');
+                    b.setAttribute('aria-selected', 'false');
+                });
                 document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.remove('active'); });
                 var btn = document.querySelector('.header-tab-btn[data-tab="' + tabName + '"]');
-                if (btn) btn.classList.add('active');
+                if (btn) {
+                    btn.classList.add('active');
+                    btn.setAttribute('aria-selected', 'true');
+                }
                 var panel = document.getElementById('tab-' + tabName);
                 if (panel) panel.classList.add('active');
                 if (validHashes.length > 0) {
@@ -16,6 +38,7 @@
             }
 
             document.querySelectorAll('.header-tab-btn').forEach(function (btn) {
+                describeTab(btn);
                 btn.addEventListener('click', function () { activate(btn.dataset.tab); });
             });
 
@@ -98,6 +121,7 @@
         },
         /**
          * 전역 토스트 알림 표시. type: 'success' | 'error' | 'partial'
+         * 오류는 놓치지 않도록 닫기 버튼으로만 닫는다.
          */
         showToast: function (msg, type) {
             var toast = document.getElementById('applyToast');
@@ -106,17 +130,22 @@
             if (!toast || !body) return;
             body.textContent = msg;
             toast.className = (type || 'success') + ' visible';
-            var timer = setTimeout(function () {
+            function hide() {
+                clearTimeout(toastTimer);
                 toast.classList.remove('visible');
-            }, 4000);
-            if (closeBtn) {
-                closeBtn.onclick = function () {
-                    clearTimeout(timer);
-                    toast.classList.remove('visible');
-                };
             }
+            clearTimeout(toastTimer);
+            if (type !== 'error') toastTimer = setTimeout(hide, TOAST_AUTO_HIDE_MS);
+            if (closeBtn) closeBtn.onclick = hide;
         }
     };
+
+    // 'active' 클래스(색상)로만 구분되던 현재 메뉴·필터를 보조 기술과 AI 브라우저도 알 수 있게 표시한다
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('a.sb-link.active, a.type-tab.active').forEach(function (link) {
+            link.setAttribute('aria-current', 'page');
+        });
+    });
 
     // Mobile sidebar toggle
     document.addEventListener('DOMContentLoaded', function () {

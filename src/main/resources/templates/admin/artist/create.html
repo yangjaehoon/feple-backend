@@ -23,23 +23,23 @@
 
                     <div class="form-grid">
                         <div class="form-group">
-                            <label>이름</label>
+                            <label for="name">이름</label>
                             <input type="text" th:field="*{name}" placeholder="아티스트 이름" required/>
                         </div>
 
                         <div class="form-group">
-                            <label>영어 이름</label>
+                            <label for="nameEn">영어 이름</label>
                             <input type="text" th:field="*{nameEn}" placeholder="English Name (선택)"/>
                         </div>
 
                         <div class="form-group">
-                            <label>별명 <span class="label-optional">(선택)</span> <span class="hint">쉼표(,)로 구분하여 여러 개 입력 가능 (예: 쌈디, SD)</span></label>
+                            <label for="aliases">별명 <span class="label-optional">(선택)</span> <span class="hint">쉼표(,)로 구분하여 여러 개 입력 가능 (예: 쌈디, SD)</span></label>
                             <input type="text" th:field="*{aliases}" placeholder="예: 쌈디, SD"/>
                         </div>
 
                         <div class="form-group">
-                            <label>카테고리 <span class="required-star">*</span></label>
-                            <div class="genre-check-group">
+                            <label id="genres-label">카테고리 <span class="required-star">*</span></label>
+                            <div class="genre-check-group" role="group" aria-labelledby="genres-label">
                                 <label th:each="g : ${allGenres}"
                                        class="genre-check-label">
                                     <input type="checkbox" th:field="*{genres}" th:value="${g}"/>
@@ -49,7 +49,7 @@
                         </div>
 
                         <div class="form-group">
-                            <label>프로필 이미지 <span class="required-star">*</span></label>
+                            <label for="profile-img-input">프로필 이미지 <span class="required-star">*</span></label>
                             <div class="img-upload-row">
                                 <div id="img-preview" class="artist-preview-circle">
                                     <img id="preview-img" class="d-none" alt="미리보기"/>
@@ -58,7 +58,7 @@
                                 <div>
                                     <input type="file" name="profileImageFile" id="profile-img-input"
                                            accept=".jpg,.jpeg,.png,.webp" required/>
-                                    <span id="img-size-error" class="field-error">파일 크기가 5MB를 초과합니다.</span>
+                                    <span id="img-size-error" class="field-error" role="alert">파일 크기가 5MB를 초과합니다.</span>
                                     <div class="upload-hint">jpg, jpeg, png, webp · 최대 5MB</div>
                                 </div>
                             </div>

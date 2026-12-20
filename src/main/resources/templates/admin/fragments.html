@@ -36,11 +36,12 @@
     <!-- 전역 검색 -->
     <form th:action="@{/admin/search}" method="get" class="sb-search-form">
         <input type="text" name="keyword" placeholder="회원·게시글·아티스트·페스티벌 검색"
+               aria-label="전체 검색 (회원·게시글·아티스트·페스티벌)"
                autocomplete="off" class="sb-search-input"/>
     </form>
 
     <!-- 메뉴 -->
-    <nav class="sb-nav">
+    <nav class="sb-nav" aria-label="관리자 메뉴">
 
         <div class="sb-section-label">대시보드</div>
         <a th:href="@{/admin}" class="sb-link"
@@ -181,20 +182,21 @@
 </aside>
 
 <!-- ── 전역 확인 다이얼로그 모달 ── -->
-<div id="adminConfirmModal" class="modal-overlay" role="dialog" aria-modal="true" style="display:none">
+<div id="adminConfirmModal" class="modal-overlay" role="dialog" aria-modal="true"
+     aria-labelledby="adminConfirmMsg" style="display:none">
     <div class="modal-box modal-box-sm">
         <p id="adminConfirmMsg" class="confirm-msg"></p>
         <div class="modal-footer-actions">
-            <button id="adminConfirmCancel" class="btn btn-secondary">취소</button>
-            <button id="adminConfirmOk" class="btn btn-danger">확인</button>
+            <button type="button" id="adminConfirmCancel" class="btn btn-secondary">취소</button>
+            <button type="button" id="adminConfirmOk" class="btn btn-danger">확인</button>
         </div>
     </div>
 </div>
 
 <!-- ── 전역 토스트 알림 ── -->
-<div id="applyToast">
+<div id="applyToast" role="status" aria-live="polite">
     <div class="toast-body" id="applyToastBody"></div>
-    <button class="toast-close" id="applyToastClose">&#x2715;</button>
+    <button type="button" class="toast-close" id="applyToastClose" aria-label="알림 닫기">&#x2715;</button>
 </div>
 
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
@@ -205,14 +207,14 @@
 </th:block>
 
 <!-- ── 폼 유효성 오류 목록 ── -->
-<div th:fragment="formErrors" th:if="${errors}" class="alert alert-danger card-form">
+<div th:fragment="formErrors" th:if="${errors}" class="alert alert-danger card-form" role="alert">
     <p th:each="err : ${errors}" class="form-error-item" th:text="${err}"></p>
 </div>
 
 <!-- ── 알림 메시지 ── -->
 <div th:fragment="alerts">
-    <div th:if="${successMessage}" class="alert alert-success" th:text="${successMessage}"></div>
-    <div th:if="${errorMessage}"   class="alert alert-danger"  th:text="${errorMessage}"></div>
+    <div th:if="${successMessage}" class="alert alert-success" role="status" th:text="${successMessage}"></div>
+    <div th:if="${errorMessage}"   class="alert alert-danger"  role="alert"  th:text="${errorMessage}"></div>
 </div>
 
 <!-- ── 페이지 헤더 (1단계 브레드크럼) ── -->
@@ -267,6 +269,7 @@
 <th:block th:fragment="searchInputs(keyword, placeholder, resetHref)">
     <input type="text" name="keyword" th:value="${keyword}"
            th:placeholder="${placeholder}"
+           th:aria-label="${placeholder}"
            autocomplete="off"
            class="search-input"/>
     <button type="submit" class="btn btn-secondary btn-sm">검색</button>
@@ -291,7 +294,7 @@
 <!-- ── 페이지네이션 프래그먼트 ── -->
 <div th:fragment="pagination(page, baseUrl, extraParams)" class="table-footer">
     <span class="page-info" th:text="'총 ' + ${page.totalElements} + '건'"></span>
-    <div class="pagination ml-auto"
+    <div class="pagination ml-auto" role="navigation" aria-label="페이지 이동"
          th:with="ep=${extraParams != null ? '&' + extraParams : ''},
                   cur=${page.number},
                   tot=${page.totalPages},
@@ -299,18 +302,20 @@
                   e=${cur + 2 < tot ? cur + 2 : tot - 1}">
         <a th:if="${tot > 1 and cur > 0}"
            th:href="${baseUrl + '?page=0' + ep}"
-           class="pg-edge" title="처음 페이지">«</a>
+           class="pg-edge" title="처음 페이지" aria-label="처음 페이지">«</a>
         <a th:if="${page.hasPrevious()}"
            th:href="${baseUrl + '?page=' + (cur - 1) + ep}">← 이전</a>
         <a th:if="${tot > 0}" th:each="i : ${#numbers.sequence(s, e >= s ? e : s)}"
            th:href="${baseUrl + '?page=' + i + ep}"
            th:text="${i + 1}"
+           th:aria-label="${i + 1} + '페이지'"
+           th:aria-current="${i == cur} ? 'page'"
            th:classappend="${i == cur} ? 'pg-num current' : 'pg-num'"></a>
         <a th:if="${page.hasNext()}"
            th:href="${baseUrl + '?page=' + (cur + 1) + ep}">다음 →</a>
         <a th:if="${tot > 1 and cur < tot - 1}"
            th:href="${baseUrl + '?page=' + (tot - 1) + ep}"
-           class="pg-edge" title="마지막 페이지">»</a>
+           class="pg-edge" title="마지막 페이지" aria-label="마지막 페이지">»</a>
     </div>
 </div>
 
@@ -325,28 +330,28 @@
 </div>
 
 <!-- ── 색상 피커 (운영 항목 추가 폼 / 타임테이블 수정 모달 공통) ── -->
-<div th:fragment="colorPicker(targetId, noneActive)" class="color-picker-row">
+<div th:fragment="colorPicker(targetId, noneActive)" class="color-picker-row" role="group" aria-label="색상">
     <button type="button" class="color-swatch swatch-none" th:classappend="${noneActive} ? 'active' : ''"
-            data-color="" th:attr="data-target=${targetId}" title="없음">없음</button>
+            data-color="" th:attr="data-target=${targetId}" th:aria-pressed="${noneActive ? 'true' : 'false'}" title="없음">없음</button>
     <button type="button" class="color-swatch" style="background:#EF4444"
-            data-color="#EF4444" th:attr="data-target=${targetId}" title="빨강"></button>
+            data-color="#EF4444" th:attr="data-target=${targetId}" aria-pressed="false" title="빨강"></button>
     <button type="button" class="color-swatch" style="background:#F97316"
-            data-color="#F97316" th:attr="data-target=${targetId}" title="주황"></button>
+            data-color="#F97316" th:attr="data-target=${targetId}" aria-pressed="false" title="주황"></button>
     <button type="button" class="color-swatch" style="background:#F59E0B"
-            data-color="#F59E0B" th:attr="data-target=${targetId}" title="노랑"></button>
+            data-color="#F59E0B" th:attr="data-target=${targetId}" aria-pressed="false" title="노랑"></button>
     <button type="button" class="color-swatch" style="background:#22C55E"
-            data-color="#22C55E" th:attr="data-target=${targetId}" title="초록"></button>
+            data-color="#22C55E" th:attr="data-target=${targetId}" aria-pressed="false" title="초록"></button>
     <button type="button" class="color-swatch" style="background:#3B82F6"
-            data-color="#3B82F6" th:attr="data-target=${targetId}" title="파랑"></button>
+            data-color="#3B82F6" th:attr="data-target=${targetId}" aria-pressed="false" title="파랑"></button>
     <button type="button" class="color-swatch" style="background:#8B5CF6"
-            data-color="#8B5CF6" th:attr="data-target=${targetId}" title="보라"></button>
+            data-color="#8B5CF6" th:attr="data-target=${targetId}" aria-pressed="false" title="보라"></button>
     <button type="button" class="color-swatch" style="background:#EC4899"
-            data-color="#EC4899" th:attr="data-target=${targetId}" title="핑크"></button>
+            data-color="#EC4899" th:attr="data-target=${targetId}" aria-pressed="false" title="핑크"></button>
     <button type="button" class="color-swatch" style="background:#6B7280"
-            data-color="#6B7280" th:attr="data-target=${targetId}" title="회색"></button>
+            data-color="#6B7280" th:attr="data-target=${targetId}" aria-pressed="false" title="회색"></button>
     <label class="color-custom-label" title="직접 선택">
         <span>직접</span>
-        <input type="color" class="color-custom-input" th:attr="data-target=${targetId}" value="#000000"/>
+        <input type="color" class="color-custom-input" aria-label="색상 직접 선택" th:attr="data-target=${targetId}" value="#000000"/>
     </label>
 </div>
 

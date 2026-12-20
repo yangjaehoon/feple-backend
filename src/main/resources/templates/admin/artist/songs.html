@@ -59,15 +59,19 @@
                         <input type="text" name="youtubeUrl"
                                th:value="${request.youtubeUrl != null ? request.youtubeUrl : ''}"
                                placeholder="YouTube URL (선택)"
+                               th:aria-label="|${request.songTitle} YouTube URL (선택)|"
                                class="request-url-input"/>
-                        <button type="submit" class="btn btn-primary btn-sm">승인</button>
+                        <button type="submit" class="btn btn-primary btn-sm"
+                                th:aria-label="|${request.songTitle} 요청 승인|">승인</button>
                     </form>
                     <form th:action="@{/admin/artists/{aId}/songs/song-requests/{rId}/reject(aId=${artist.id}, rId=${request.id})}"
                           method="post" class="request-form">
                         <input type="text" name="reason"
                                placeholder="거절 사유 (선택)"
+                               th:aria-label="|${request.songTitle} 거절 사유 (선택)|"
                                class="request-reason-input"/>
                         <button type="submit" class="btn btn-danger btn-sm"
+                                th:aria-label="|${request.songTitle} 요청 거절|"
                                 th:attr="data-confirm=|'${request.songTitle}' 노래 요청을 거절할까요?|">거절</button>
                     </form>
                 </div>
@@ -83,6 +87,7 @@
                 <form th:action="@{/admin/artists/{id}/songs(id=${artist.id})}" method="get"
                       class="yt-url-form">
                     <input type="text" name="videoUrl" th:value="${videoUrl}"
+                           aria-label="YouTube URL 또는 영상 ID"
                            placeholder="YouTube URL 또는 영상 ID (예: https://youtu.be/xxxxx 또는 dQw4w9WgXcQ)"
                            class="yt-url-input"/>
                     <button type="submit" class="btn btn-secondary">불러오기</button>
@@ -104,12 +109,13 @@
                         <input type="hidden" name="youtubeVideoId" th:value="${previewVideo.videoId}"/>
                         <input type="hidden" name="title" th:value="${previewVideo.title}"/>
                         <input type="hidden" name="thumbnailUrl" th:value="${previewVideo.thumbnailUrl}"/>
-                        <button type="submit" class="btn btn-primary btn-sm">+ 추가</button>
+                        <button type="submit" class="btn btn-primary btn-sm"
+                                th:aria-label="|${previewVideo.title} 곡 추가|">+ 추가</button>
                     </form>
                 </div>
 
                 <div th:if="${videoUrl != null and !videoUrl.isBlank() and previewVideo == null}"
-                     class="yt-error">
+                     class="yt-error" role="alert">
                     영상을 불러오지 못했습니다. URL을 확인해주세요.
                 </div>
             </div>
@@ -136,12 +142,14 @@
                          class="song-thumb" alt="thumbnail"/>
                     <div class="item-body">
                         <div class="song-title-text" th:text="${song.title}"></div>
-                        <a th:href="${song.youtubeUrl}" target="_blank" class="song-yt-link">YouTube Music에서 보기</a>
+                        <a th:href="${song.youtubeUrl}" target="_blank" class="song-yt-link"
+                           th:aria-label="|${song.title} YouTube Music에서 보기|">YouTube Music에서 보기</a>
                     </div>
                     <form th:action="@{/admin/artists/{aId}/songs/{sId}/delete(aId=${artist.id}, sId=${song.id})}"
                           method="post" class="flex-shrink-0"
                           th:attr="data-confirm=|'${song.title}' 곡을 삭제할까요?|">
-                        <button type="submit" class="btn btn-ghost-danger btn-sm">삭제</button>
+                        <button type="submit" class="btn btn-ghost-danger btn-sm"
+                                th:aria-label="|${song.title} 곡 삭제|">삭제</button>
                     </form>
                 </div>
             </div>
