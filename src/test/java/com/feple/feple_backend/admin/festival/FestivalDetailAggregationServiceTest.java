@@ -2,7 +2,6 @@ package com.feple.feple_backend.admin.festival;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -25,7 +24,6 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -57,7 +55,7 @@ class FestivalDetailAggregationServiceTest {
                           List<ArtistFestivalResponseDto> artists) {
         given(festivalService.getFestival(festivalId)).willReturn(mock(FestivalResponseDto.class));
         given(timetableService.getEntries(festivalId)).willReturn(entries);
-        given(artistFestivalService.getArtistFestivalsWithStageFallback(eq(festivalId), any(), any())).willReturn(artists);
+        given(artistFestivalService.getArtistFestivals(festivalId)).willReturn(artists);
         given(stageService.getStages(festivalId)).willReturn(List.of());
         given(boothService.getBooths(festivalId)).willReturn(List.of());
         given(ticketLinkService.getTicketLinks(festivalId)).willReturn(List.of());
@@ -126,75 +124,6 @@ class FestivalDetailAggregationServiceTest {
         assertThat(result.ratingStats().averageRating()).isEqualTo(4.5);
         assertThat(result.ratingStats().ratingCount()).isEqualTo(10);
         assertThat(result.ratingStats().distribution()).containsEntry(5, 8L);
-    }
-
-    // ── buildDatesByArtistName ───────────────────────────────────────────────
-
-    @Test
-    void 아티스트명_null_항목은_날짜맵에서_제외() {
-        Long festivalId = 1L;
-        stubBase(festivalId, List.of(
-                entry(null, "Main", "2025-06-22"),
-                entry("Artist1", "Main", "2025-06-22")
-        ), List.of());
-
-        service.getDetail(festivalId);
-
-        ArgumentCaptor<Map<String, List<String>>> datesCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(artistFestivalService).getArtistFestivalsWithStageFallback(eq(festivalId), datesCaptor.capture(), any());
-        assertThat(datesCaptor.getValue())
-                .containsKey("Artist1")
-                .doesNotContainKey(null);
-    }
-
-    @Test
-    void 같은_아티스트의_여러_날짜가_모두_수집됨() {
-        Long festivalId = 1L;
-        stubBase(festivalId, List.of(
-                entry("Artist1", "Main", "2025-06-21"),
-                entry("Artist1", "Main", "2025-06-22")
-        ), List.of());
-
-        service.getDetail(festivalId);
-
-        ArgumentCaptor<Map<String, List<String>>> datesCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(artistFestivalService).getArtistFestivalsWithStageFallback(eq(festivalId), datesCaptor.capture(), any());
-        assertThat(datesCaptor.getValue().get("Artist1"))
-                .containsExactlyInAnyOrder("2025-06-21", "2025-06-22");
-    }
-
-    // ── buildStageByArtistName ───────────────────────────────────────────────
-
-    @Test
-    void 스테이지명_null_항목은_스테이지맵에서_제외() {
-        Long festivalId = 1L;
-        stubBase(festivalId, List.of(
-                entry("Artist1", null, "2025-06-22"),
-                entry("Artist2", "Sub", "2025-06-22")
-        ), List.of());
-
-        service.getDetail(festivalId);
-
-        ArgumentCaptor<Map<String, String>> stageCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(artistFestivalService).getArtistFestivalsWithStageFallback(eq(festivalId), any(), stageCaptor.capture());
-        assertThat(stageCaptor.getValue())
-                .containsEntry("Artist2", "Sub")
-                .doesNotContainKey("Artist1");
-    }
-
-    @Test
-    void 중복_아티스트의_스테이지는_첫번째_항목이_유지됨() {
-        Long festivalId = 1L;
-        stubBase(festivalId, List.of(
-                entry("Artist1", "Main", "2025-06-21"),
-                entry("Artist1", "Sub", "2025-06-22")
-        ), List.of());
-
-        service.getDetail(festivalId);
-
-        ArgumentCaptor<Map<String, String>> stageCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(artistFestivalService).getArtistFestivalsWithStageFallback(eq(festivalId), any(), stageCaptor.capture());
-        assertThat(stageCaptor.getValue().get("Artist1")).isEqualTo("Main");
     }
 
     // ── buildTimetableByArtist ───────────────────────────────────────────────

@@ -26,74 +26,64 @@ class TimetableSyncServiceTest {
 
     @InjectMocks TimetableSyncService service;
 
-    // ── syncStage ────────────────────────────────────────────────────────
+    // ── syncDays ─────────────────────────────────────────────────────────
+
+    private static final LocalDate DAY1 = LocalDate.of(2026, 8, 1);
+    private static final LocalDate DAY2 = LocalDate.of(2026, 8, 2);
+    private static final LocalDate DAY3 = LocalDate.of(2026, 8, 3);
+
+    private TimetableEntry entryOn(LocalDate date) {
+        return TimetableEntry.builder().artistName("아이유").stageName("서브").festivalDate(date).build();
+    }
 
     @Test
-    void 스테이지_변경시_타임테이블_동기화() {
+    void 날짜를_바꾸면_그_날짜의_항목만_옮긴다() {
+        TimetableEntry moved = entryOn(DAY1);
+        TimetableEntry untouched = entryOn(DAY2);
+        given(timetableRepository.findByFestivalIdAndArtistName(100L, "아이유")).willReturn(List.of(moved, untouched));
+
+        service.syncDays(100L, "아이유", List.of(new LineupDayChange(DAY1, DAY3, null)));
+
+        assertThat(moved.getFestivalDate()).isEqualTo(DAY3);
+        assertThat(moved.getStageName()).isEqualTo("서브");
+        assertThat(untouched.getFestivalDate()).isEqualTo(DAY2);
+    }
+
+    @Test
+    void 두_날짜를_맞바꿔도_공연이_한쪽으로_합쳐지지_않는다() {
+        TimetableEntry first = entryOn(DAY1);
+        TimetableEntry second = entryOn(DAY2);
+        given(timetableRepository.findByFestivalIdAndArtistName(100L, "아이유")).willReturn(List.of(first, second));
+
+        service.syncDays(100L, "아이유",
+                List.of(new LineupDayChange(DAY1, DAY2, null), new LineupDayChange(DAY2, DAY1, null)));
+
+        assertThat(first.getFestivalDate()).isEqualTo(DAY2);
+        assertThat(second.getFestivalDate()).isEqualTo(DAY1);
+    }
+
+    @Test
+    void 스테이지를_바꾸면_그_날짜의_항목만_바뀐다() {
         Stage newStage = mock(Stage.class);
-        given(newStage.getName()).willReturn("메인스테이지");
-        given(stageRepository.findByFestivalIdAndName(100L, "메인스테이지")).willReturn(Optional.of(newStage));
+        given(newStage.getName()).willReturn("메인");
+        given(stageRepository.findByFestivalIdAndName(100L, "메인")).willReturn(Optional.of(newStage));
+        TimetableEntry changed = entryOn(DAY1);
+        TimetableEntry untouched = entryOn(DAY2);
+        given(timetableRepository.findByFestivalIdAndArtistName(100L, "아이유")).willReturn(List.of(changed, untouched));
 
-        TimetableEntry entry = TimetableEntry.builder()
-                .artistName("아이유").festivalDate(LocalDate.of(2026, 8, 1)).build();
-        given(timetableRepository.findByFestivalIdAndArtistName(100L, "아이유")).willReturn(List.of(entry));
+        service.syncDays(100L, "아이유", List.of(new LineupDayChange(DAY1, DAY1, "메인")));
 
-        service.syncStage(100L, "아이유", "메인스테이지", "서브스테이지");
-
-        assertThat(entry.getStageName()).isEqualTo("메인스테이지");
+        assertThat(changed.getStageName()).isEqualTo("메인");
+        assertThat(untouched.getStageName()).isEqualTo("서브");
     }
 
     @Test
-    void 새_스테이지가_없으면_동기화_안함() {
-        service.syncStage(100L, "아이유", null, "서브스테이지");
+    void 해당_날짜에_항목이_없으면_스테이지도_조회하지_않는다() {
+        given(timetableRepository.findByFestivalIdAndArtistName(100L, "아이유")).willReturn(List.of());
 
-        then(timetableRepository).shouldHaveNoInteractions();
+        service.syncDays(100L, "아이유", List.of(new LineupDayChange(DAY1, DAY1, "메인")));
+
         then(stageRepository).shouldHaveNoInteractions();
-    }
-
-    @Test
-    void 스테이지가_기존값과_같으면_동기화_안함() {
-        service.syncStage(100L, "아이유", "메인스테이지", "메인스테이지");
-
-        then(timetableRepository).shouldHaveNoInteractions();
-        then(stageRepository).shouldHaveNoInteractions();
-    }
-
-    // ── syncDate ─────────────────────────────────────────────────────────
-
-    @Test
-    void 날짜_변경시_기존날짜_있으면_해당날짜_항목만_동기화() {
-        TimetableEntry sameDate = TimetableEntry.builder()
-                .artistName("아이유").festivalDate(LocalDate.of(2026, 8, 1)).build();
-        TimetableEntry otherDate = TimetableEntry.builder()
-                .artistName("아이유").festivalDate(LocalDate.of(2026, 8, 2)).build();
-        given(timetableRepository.findByFestivalIdAndArtistName(100L, "아이유"))
-                .willReturn(List.of(sameDate, otherDate));
-
-        service.syncDate(100L, "아이유", LocalDate.of(2026, 8, 3), LocalDate.of(2026, 8, 1));
-
-        assertThat(sameDate.getFestivalDate()).isEqualTo(LocalDate.of(2026, 8, 3));
-        assertThat(otherDate.getFestivalDate()).isEqualTo(LocalDate.of(2026, 8, 2));
-    }
-
-    @Test
-    void 날짜_변경시_기존날짜_없으면_전체_동기화() {
-        TimetableEntry entry1 = TimetableEntry.builder().artistName("아이유").festivalDate(LocalDate.of(2026, 8, 1)).build();
-        TimetableEntry entry2 = TimetableEntry.builder().artistName("아이유").festivalDate(LocalDate.of(2026, 8, 2)).build();
-        given(timetableRepository.findByFestivalIdAndArtistName(100L, "아이유"))
-                .willReturn(List.of(entry1, entry2));
-
-        service.syncDate(100L, "아이유", LocalDate.of(2026, 8, 3), null);
-
-        assertThat(entry1.getFestivalDate()).isEqualTo(LocalDate.of(2026, 8, 3));
-        assertThat(entry2.getFestivalDate()).isEqualTo(LocalDate.of(2026, 8, 3));
-    }
-
-    @Test
-    void 새_날짜가_없으면_동기화_안함() {
-        service.syncDate(100L, "아이유", null, LocalDate.of(2026, 8, 1));
-
-        then(timetableRepository).shouldHaveNoInteractions();
     }
 
     // ── syncArtistName ───────────────────────────────────────────────────

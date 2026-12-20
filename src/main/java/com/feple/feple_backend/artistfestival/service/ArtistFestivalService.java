@@ -6,7 +6,9 @@ import com.feple.feple_backend.artist.song.repository.ArtistFestivalSongReposito
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalCreateRequestDto;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
 import com.feple.feple_backend.artistfestival.dto.ArtistNameOption;
+import com.feple.feple_backend.artistfestival.dto.PerformanceDayDto;
 import com.feple.feple_backend.artistfestival.entity.ArtistFestival;
+import com.feple.feple_backend.artistfestival.entity.ArtistFestivalDay;
 import com.feple.feple_backend.artistfestival.entity.LineupUpdate;
 import com.feple.feple_backend.artistfestival.event.ArtistAddedToFestivalEvent;
 import com.feple.feple_backend.artistfestival.repository.ArtistFestivalRepository;
@@ -19,13 +21,18 @@ import com.feple.feple_backend.global.exception.ConflictException;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.timetable.entity.TimetableEntry;
 import com.feple.feple_backend.timetable.repository.TimetableRepository;
+import com.feple.feple_backend.timetable.service.LineupDayChange;
 import com.feple.feple_backend.timetable.service.TimetableSyncService;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,41 +56,42 @@ public class ArtistFestivalService {
     private final TimetableSyncService timetableSyncService;
     private final ApplicationEventPublisher eventPublisher;
 
+    // 앱의 참여 아티스트 목록과 관리자 라인업 그리드가 함께 쓴다. 그리드 저장(updateArtistFestivalsBatch)이
+    // 같은 effectiveDays를 "수정 전 상태"로 비교하므로, 화면에 보인 값과 비교 기준이 어긋나지 않는다.
     public List<ArtistFestivalResponseDto> getArtistFestivals(Long festivalId) {
-        List<ArtistFestival> artistFestivals =
-                artistFestivalRepository.findByFestivalIdOrderByLineupOrderAsc(festivalId);
-
-        // 타임테이블에서 artistName → performanceDates 맵 빌드 (N+1 방지)
-        Map<String, List<String>> datesByArtistName = timetableRepository
-                .findByFestivalIdWithStage(festivalId)
-                .stream()
-                .collect(Collectors.groupingBy(
-                        TimetableEntry::getArtistName,
-                        Collectors.mapping(
-                                e -> e.getFestivalDate().toString(),
-                                Collectors.toList()
-                        )
-                ));
-
-        return toResponseList(artistFestivals, datesByArtistName);
-    }
-
-    // 관리자 상세 페이지 전용 — 타임테이블 기반 스테이지/날짜 폴백 적용
-    public List<ArtistFestivalResponseDto> getArtistFestivalsWithStageFallback(Long festivalId,
-                                                           Map<String, List<String>> datesByArtistName,
-                                                           Map<String, String> stageByArtistName) {
+        Map<String, Map<LocalDate, String>> timetableDays = loadTimetableDays(festivalId);
         return artistFestivalRepository.findByFestivalIdOrderByLineupOrderAsc(festivalId).stream()
-                .map(af -> toResponse(af,
-                        datesByArtistName.getOrDefault(af.getArtistName(), List.of()),
-                        stageByArtistName.getOrDefault(af.getArtistName(), null)))
+                .map(af -> toResponse(af, timetableDays.getOrDefault(af.getArtistName(), Map.of())))
                 .toList();
     }
 
-    private List<ArtistFestivalResponseDto> toResponseList(List<ArtistFestival> artistFestivals,
-                                                             Map<String, List<String>> datesByArtistName) {
-        return artistFestivals.stream()
-                .map(af -> toResponse(af, datesByArtistName.getOrDefault(af.getArtistName(), List.of())))
-                .toList();
+    // 타임테이블을 한 번만 조회해 artistName → (날짜 → 그날 첫 스테이지명) 맵을 만든다 (N+1 방지).
+    // 스테이지가 없는 날짜는 값이 null이다.
+    private Map<String, Map<LocalDate, String>> loadTimetableDays(Long festivalId) {
+        Map<String, Map<LocalDate, String>> daysByArtistName = new HashMap<>();
+        for (TimetableEntry entry : timetableRepository.findByFestivalIdWithStage(festivalId)) {
+            if (TimetableEntry.ANNOUNCEMENT_SENTINEL.equals(entry.getStageName())) continue;
+            // putIfAbsent는 값이 null인 키를 채워 주므로, 스테이지가 있는 첫 항목의 이름이 남는다
+            daysByArtistName.computeIfAbsent(entry.getArtistName(), name -> new TreeMap<>())
+                    .putIfAbsent(entry.getFestivalDate(), normalizeStage(entry.getStageName()));
+        }
+        return daysByArtistName;
+    }
+
+    // 등록된 출연일과 타임테이블 날짜를 합친, 화면에 보이는 출연일(날짜 → 스테이지).
+    // 출연일에 스테이지가 없으면 타임테이블의 스테이지를 보여준다.
+    private static SortedMap<LocalDate, String> effectiveDays(ArtistFestival af, Map<LocalDate, String> timetableDays) {
+        SortedMap<LocalDate, String> days = new TreeMap<>(timetableDays);
+        for (ArtistFestivalDay day : af.getDays()) {
+            if (day.getStageName() != null || !days.containsKey(day.getPerformanceDate())) {
+                days.put(day.getPerformanceDate(), day.getStageName());
+            }
+        }
+        return days;
+    }
+
+    private static String normalizeStage(String stageName) {
+        return (stageName != null && !stageName.isBlank()) ? stageName : null;
     }
 
     @Transactional
@@ -121,19 +129,22 @@ public class ArtistFestivalService {
 
     // 라인업 OCR처럼 아티스트별 출연일을 함께 등록해야 하는 경우 사용 (performanceDatesByArtistId에
     // 없는 아티스트는 날짜 없이 등록되며, 이후 타임테이블 등록 시 자동으로 보충된다).
+    // 이미 참여 중인 아티스트는 새로 등록하지 않되, 아직 없는 출연일만 추가한다 —
+    // DAY1/DAY2 포스터를 따로 올려도 두 날짜가 모두 남는다.
     @Transactional
     public LinkArtistsResult linkArtistsToFestival(Long festivalId, List<Long> artistIds,
-                                                     Map<Long, LocalDate> performanceDatesByArtistId) {
+                                                     Map<Long, List<LocalDate>> performanceDatesByArtistId) {
         if (artistIds == null || artistIds.isEmpty()) return new LinkArtistsResult(0, 0, 0);
 
         Festival festival = EntityLoader.getOrThrow(festivalRepository::findById, festivalId, "페스티벌");
-        Set<Long> existingArtistIds = artistFestivalRepository.findByFestivalIdOrderByLineupOrderAsc(festivalId)
-                .stream().map(ArtistFestival::getArtistId).collect(Collectors.toSet());
+        Map<Long, ArtistFestival> existingByArtistId = artistFestivalRepository
+                .findByFestivalIdOrderByLineupOrderAsc(festivalId).stream()
+                .collect(Collectors.toMap(ArtistFestival::getArtistId, af -> af));
         Map<Long, Artist> artistsById = artistRepository.findAllById(artistIds).stream()
                 .collect(Collectors.toMap(Artist::getId, a -> a));
 
         ArtistLinkBatch batch = classifyArtistsToLink(artistIds,
-                new ArtistLinkContext(artistsById, existingArtistIds, festival, performanceDatesByArtistId));
+                new ArtistLinkContext(artistsById, existingByArtistId, festival, performanceDatesByArtistId));
         artistFestivalRepository.saveAll(batch.toSave());
 
         // 트랜잭션 커밋 후에만 알림 발송 — 아직 시작 전인 페스티벌에만 발송
@@ -147,8 +158,8 @@ public class ArtistFestivalService {
                                     int duplicates, int errors) {}
 
     // classifyArtistsToLink가 파라미터 4개 이상을 받지 않도록 묶은 배치 처리 컨텍스트
-    private record ArtistLinkContext(Map<Long, Artist> artistsById, Set<Long> existingArtistIds,
-                                      Festival festival, Map<Long, LocalDate> performanceDatesByArtistId) {}
+    private record ArtistLinkContext(Map<Long, Artist> artistsById, Map<Long, ArtistFestival> existingByArtistId,
+                                      Festival festival, Map<Long, List<LocalDate>> performanceDatesByArtistId) {}
 
     private ArtistLinkBatch classifyArtistsToLink(List<Long> artistIds, ArtistLinkContext context) {
         int duplicates = 0, errors = 0;
@@ -162,13 +173,17 @@ public class ArtistFestivalService {
                 errors++;
                 continue;
             }
-            if (!context.existingArtistIds().add(artistId)) {
+            List<LocalDate> dates = context.performanceDatesByArtistId().getOrDefault(artistId, List.of());
+            ArtistFestival existing = context.existingByArtistId().get(artistId);
+            if (existing != null) {
+                existing.addMissingDays(dates);
                 duplicates++;
                 continue;
             }
-            toSave.add(ArtistFestival.builder().festival(context.festival()).artist(artist)
-                    .performanceDate(context.performanceDatesByArtistId().get(artistId))
-                    .build());
+            ArtistFestival artistFestival = ArtistFestival.builder().festival(context.festival()).artist(artist).build();
+            artistFestival.addMissingDays(dates);
+            context.existingByArtistId().put(artistId, artistFestival);
+            toSave.add(artistFestival);
             addedArtists.add(artist);
         }
         return new ArtistLinkBatch(toSave, addedArtists, duplicates, errors);
@@ -187,14 +202,7 @@ public class ArtistFestivalService {
                 festival.getId(), festival.getTitle(), festival.getTitleEn()));
     }
 
-    @Transactional
-    public void updateArtistFestival(Long festivalId, Long artistFestivalId, LineupUpdate lineup) {
-        ArtistFestival af = EntityLoader.getOrThrow(artistFestivalRepository::findById, artistFestivalId, "참여 정보");
-        assertBelongsToFestival(af, festivalId);
-        applyLineupUpdate(festivalId, af, lineup);
-    }
-
-    // updateArtistFestival/updateArtistFestivalsBatch/removeArtistFromFestival 공통 —
+    // updateArtistFestivalsBatch/removeArtistFromFestival 공통 —
     // 다른 페스티벌 소속 참여 정보에 접근/수정하는 것을 막는다.
     private static boolean belongsToFestival(ArtistFestival af, Long festivalId) {
         return af.getFestivalId().equals(festivalId);
@@ -206,58 +214,107 @@ public class ArtistFestivalService {
         }
     }
 
-    // 라인업 그리드 일괄 수정 — 행마다 findById를 반복하지 않고 한 번에 조회한다.
+    // 라인업 그리드 일괄 수정 — 행마다 조회를 반복하지 않고 참여 정보와 타임테이블을 한 번씩만 조회한다.
+    // updates의 값은 그 아티스트의 출연일 전체이며, 목록에 없는 기존 출연일은 삭제된다.
     @Transactional
-    public BatchUpdateResult updateArtistFestivalsBatch(Long festivalId, Map<Long, LineupUpdate> updates) {
+    public BatchUpdateResult updateArtistFestivalsBatch(Long festivalId, Map<Long, List<LineupUpdate>> updates) {
         if (updates.isEmpty()) return new BatchUpdateResult(0, 0);
 
         Map<Long, ArtistFestival> byId = artistFestivalRepository.findAllById(updates.keySet()).stream()
                 .collect(Collectors.toMap(ArtistFestival::getId, af -> af));
+        Map<String, Map<LocalDate, String>> timetableDays = loadTimetableDays(festivalId);
 
         int success = 0, errors = 0;
-        for (Map.Entry<Long, LineupUpdate> entry : updates.entrySet()) {
+        for (Map.Entry<Long, List<LineupUpdate>> entry : updates.entrySet()) {
             ArtistFestival af = byId.get(entry.getKey());
-            LineupUpdate lineup = entry.getValue();
             if (af == null || !belongsToFestival(af, festivalId)) {
                 errors++;
                 continue;
             }
-            // 건너뛸 행은 아무것도 건드리기 전에 걸러낸다. applyLineupUpdate까지 들어가면
-            // syncStage(별도 빈의 @Transactional)가 미등록 스테이지명에 예외를 던지고, 그 시점에
+            LineupEdit edit = new LineupEdit(af, entry.getValue(),
+                    timetableDays.getOrDefault(af.getArtistName(), Map.of()));
+            // 건너뛸 아티스트는 아무것도 건드리기 전에 걸러낸다. 적용 단계까지 들어가면
+            // syncDays(별도 빈의 @Transactional)가 미등록 스테이지명에 예외를 던지고, 그 시점에
             // 트랜잭션이 rollback-only로 마킹돼 catch로 삼켜도 성공한 행까지 전부 롤백된다.
             // (OCR 타임테이블은 Stage 행 없이 자유문자열 무대명을 남기므로 실제로 도달하는 경로다)
-            if (!timetableSyncService.canSyncStage(festivalId, resolveStage(lineup.stageName()), af.getStageName())) {
-                log.warn("batchUpdateLineup 건너뜀 — 등록되지 않은 스테이지: festivalId={}, afId={}, stage={}",
-                        festivalId, entry.getKey(), lineup.stageName());
+            if (edit.hasDuplicateDates() || edit.dropsTimetabledDate() || !hasOnlySyncableStages(festivalId, edit)) {
+                log.warn("라인업 수정 건너뜀 — 날짜 중복, 타임테이블이 있는 날짜 삭제 또는 미등록 스테이지: festivalId={}, afId={}",
+                        festivalId, entry.getKey());
                 errors++;
                 continue;
             }
-            applyLineupUpdate(festivalId, af, lineup);
+            applyLineupEdit(festivalId, edit);
             success++;
         }
         return new BatchUpdateResult(success, errors);
     }
 
-    public record BatchUpdateResult(int success, int errors) {}
+    // 한 아티스트의 라인업 수정 요청과 비교 기준(수정 전 출연일)
+    private record LineupEdit(ArtistFestival artistFestival, List<LineupUpdate> lineups,
+                               Map<LocalDate, String> timetableDays) {
 
-    // 라인업(스테이지/날짜) 수정 + 타임테이블 역방향 동기화 — updateArtistFestival/updateArtistFestivalsBatch 공통
-    private void applyLineupUpdate(Long festivalId, ArtistFestival af, LineupUpdate lineup) {
-        String resolvedStage = resolveStage(lineup.stageName());
-        String oldStage = af.getStageName();
-        LocalDate oldDate = af.getPerformanceDate();
-        af.updateLineup(resolvedStage, lineup.date());
+        List<LineupUpdate> dated() {
+            return lineups.stream().filter(lineup -> lineup.date() != null).toList();
+        }
 
-        String artistName = af.getArtistName();
-        timetableSyncService.syncStage(festivalId, artistName, resolvedStage, oldStage);
-        timetableSyncService.syncDate(festivalId, artistName, lineup.date(), oldDate);
+        boolean hasDuplicateDates() {
+            return dated().stream().map(LineupUpdate::date).distinct().count() != dated().size();
+        }
+
+        // 타임테이블이 남아 있는 날짜는 지워도 타임테이블 때문에 다시 나타나므로, 조용히 무시하지 않고 거부한다.
+        boolean dropsTimetabledDate() {
+            Set<LocalDate> keptDates = dated().stream().map(LineupUpdate::previousDate)
+                    .filter(Objects::nonNull).collect(Collectors.toSet());
+            return !keptDates.containsAll(timetableDays.keySet());
+        }
+
+        String previousStage(LineupUpdate lineup) {
+            return lineup.previousDate() != null
+                    ? effectiveDays(artistFestival, timetableDays).get(lineup.previousDate())
+                    : artistFestival.getStageName();
+        }
+
+        // 새로 추가한 날짜는 옮길 타임테이블 항목이 없으므로, 기존 날짜를 수정한 행만 추린다.
+        List<LineupDayChange> timetableChanges() {
+            return dated().stream()
+                    .filter(lineup -> lineup.previousDate() != null)
+                    .map(lineup -> new LineupDayChange(lineup.previousDate(), lineup.date(),
+                            Objects.equals(lineup.stageName(), previousStage(lineup)) ? null : lineup.stageName()))
+                    .filter(change -> change.newStage() != null || !change.newDate().equals(change.previousDate()))
+                    .toList();
+        }
     }
+
+    private boolean hasOnlySyncableStages(Long festivalId, LineupEdit edit) {
+        return edit.lineups().stream().allMatch(lineup ->
+                timetableSyncService.canSyncStage(festivalId, lineup.stageName(), edit.previousStage(lineup)));
+    }
+
+    // 출연일 교체 + 타임테이블 역방향 동기화. 변경분은 엔티티를 바꾸기 전 상태와 비교해 먼저 계산한다.
+    private void applyLineupEdit(Long festivalId, LineupEdit edit) {
+        List<LineupDayChange> changes = edit.timetableChanges();
+        edit.artistFestival().replaceDays(edit.lineups());
+        if (!changes.isEmpty()) {
+            timetableSyncService.syncDays(festivalId, edit.artistFestival().getArtistName(), changes);
+        }
+    }
+
+    public record BatchUpdateResult(int success, int errors) {}
 
     // 타임테이블 항목 저장 후 ArtistFestival 날짜·스테이지 역방향 동기화
     @Transactional
     public void syncFromTimetableEntry(Long festivalId, String artistName, LineupUpdate lineup) {
         if (artistName == null || artistName.isBlank()) return;
         artistFestivalRepository.findByFestivalIdAndArtistName(festivalId, artistName)
-                .ifPresent(af -> af.updateLineup(resolveStage(lineup.stageName()), lineup.date()));
+                .ifPresent(af -> af.registerDay(lineup));
+    }
+
+    // 타임테이블 항목이 지워지거나 옮겨져 그 날짜에 공연이 없어졌을 때, 자동 등록됐던 출연일을 정리한다
+    @Transactional
+    public void unregisterTimetableDay(Long festivalId, String artistName, LocalDate date) {
+        if (artistName == null || artistName.isBlank()) return;
+        artistFestivalRepository.findByFestivalIdAndArtistName(festivalId, artistName)
+                .ifPresent(af -> af.unregisterTimetableDay(date));
     }
 
     public record ArtistNameLineup(String artistName, LineupUpdate lineup) {}
@@ -274,13 +331,8 @@ public class ArtistFestivalService {
         for (ArtistNameLineup update : updates) {
             if (update.artistName() == null || update.artistName().isBlank()) continue;
             ArtistFestival af = byArtistName.get(update.artistName());
-            if (af != null) af.updateLineup(resolveStage(update.lineup().stageName()), update.lineup().date());
+            if (af != null) af.registerDay(update.lineup());
         }
-    }
-
-    // 빈 문자열("미지정" 선택)은 null로 정규화
-    private String resolveStage(String stageName) {
-        return (stageName != null && !stageName.isBlank()) ? stageName : null;
     }
 
     // festivalId별로 "참여 아티스트 전원이 참여날짜+공연시간을 모두 등록했는지" 계산한다.
@@ -292,14 +344,16 @@ public class ArtistFestivalService {
         Map<Long, List<ArtistFestival>> artistFestivalsByFestivalId =
                 artistFestivalRepository.findByFestivalIdInGroupedByFestivalId(festivalIds);
 
-        // artistName → 그 아티스트의 타임테이블 항목들이 실제로 걸린 날짜 집합. 이름만으로 매칭하면
-        // 참여날짜(performanceDate)와 다른 날짜에 잘못 등록된 타임테이블도 "등록 완료"로 오판하므로,
+        // 출연자 이름(크루 멤버 포함) → 실제로 타임테이블이 걸린 날짜 집합. 이름만으로 매칭하면
+        // 출연일과 다른 날짜에 잘못 등록된 타임테이블도 "등록 완료"로 오판하므로,
         // 아래 isTimetableComplete()에서 날짜까지 정확히 일치하는지 확인한다.
-        Map<Long, Map<String, Set<LocalDate>>> timetableDatesByFestivalAndArtist = timetableRepository
-                .findByFestivalIdInWithArtist(festivalIds).stream()
-                .collect(Collectors.groupingBy(TimetableEntry::getFestivalId,
-                        Collectors.groupingBy(TimetableEntry::getArtistName,
-                                Collectors.mapping(TimetableEntry::getFestivalDate, Collectors.toSet()))));
+        Map<Long, Map<String, Set<LocalDate>>> timetableDatesByFestivalAndArtist = new HashMap<>();
+        for (TimetableEntry entry : timetableRepository.findByFestivalIdInWithArtist(festivalIds)) {
+            Map<String, Set<LocalDate>> datesByPerformer = timetableDatesByFestivalAndArtist
+                    .computeIfAbsent(entry.getFestivalId(), id -> new HashMap<>());
+            entry.getPerformerNames().forEach(performer ->
+                    datesByPerformer.computeIfAbsent(performer, name -> new HashSet<>()).add(entry.getFestivalDate()));
+        }
 
         Map<Long, Boolean> result = new HashMap<>();
         for (Long festivalId : festivalIds) {
@@ -311,14 +365,14 @@ public class ArtistFestivalService {
     }
 
     // 참여 아티스트가 한 명도 없으면 "등록 완료"로 보지 않는다(빈 목록에 대한 공허한 참 방지).
-    // 참여날짜와 타임테이블 항목의 날짜가 정확히 일치해야 완료로 인정한다.
+    // 여러 날 출연하면 모든 출연일에 타임테이블 항목이 있어야 완료로 인정한다.
     private boolean isTimetableComplete(List<ArtistFestival> artistFestivals,
                                          Map<String, Set<LocalDate>> timetableDatesByArtist) {
         if (artistFestivals.isEmpty()) return false;
         return artistFestivals.stream().allMatch(af ->
-                af.getPerformanceDate() != null
+                !af.getDays().isEmpty()
                         && timetableDatesByArtist.getOrDefault(af.getArtistName(), Set.of())
-                                .contains(af.getPerformanceDate()));
+                                .containsAll(af.getPerformanceDates()));
     }
 
     public List<ArtistNameOption> getArtistFestivalsWithEnName(Long festivalId) {
@@ -350,15 +404,12 @@ public class ArtistFestivalService {
         artistFestivalRepository.delete(artistFestival);
     }
 
-    private ArtistFestivalResponseDto toResponse(ArtistFestival af, List<String> dates) {
-        return toResponse(af, dates, null);
-    }
-
-    private ArtistFestivalResponseDto toResponse(ArtistFestival af, List<String> dates, String stageFallback) {
-        String stage = af.getStageName() != null ? af.getStageName() : stageFallback;
-        String date = af.getPerformanceDate() != null
-                ? af.getPerformanceDate().toString()
-                : (dates.isEmpty() ? null : dates.get(0));
+    private ArtistFestivalResponseDto toResponse(ArtistFestival af, Map<LocalDate, String> timetableDays) {
+        List<PerformanceDayDto> days = effectiveDays(af, timetableDays).entrySet().stream()
+                .map(day -> new PerformanceDayDto(day.getKey().toString(), day.getValue(),
+                        timetableDays.containsKey(day.getKey())))
+                .toList();
+        PerformanceDayDto firstDay = days.isEmpty() ? new PerformanceDayDto(null, af.getStageName(), false) : days.get(0);
         return ArtistFestivalResponseDto.builder()
                 .artistFestivalId(af.getId())
                 .artistId(af.getArtistId())
@@ -367,9 +418,10 @@ public class ArtistFestivalService {
                 .artistGenre(af.getArtistGenreDisplayName())
                 .profileImageUrl(fileStorageService.buildUrl(af.getArtistProfileImageKey()))
                 .lineupOrder(af.getLineupOrder())
-                .stageName(stage)
-                .performanceDate(date)
-                .performanceDates(dates)
+                .stageName(firstDay.stageName())
+                .performanceDate(firstDay.date())
+                .performanceDates(days.stream().map(PerformanceDayDto::date).toList())
+                .days(days)
                 .build();
     }
 }

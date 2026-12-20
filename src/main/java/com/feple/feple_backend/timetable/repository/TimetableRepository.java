@@ -15,8 +15,8 @@ public interface TimetableRepository extends JpaRepository<TimetableEntry, Long>
     @Query("SELECT t FROM TimetableEntry t WHERE t.festival.id = :festivalId AND t.artistName = :artistName")
     List<TimetableEntry> findByFestivalIdAndArtistName(@Param("festivalId") Long festivalId, @Param("artistName") String artistName);
 
-    // artist JOIN FETCH — getArtistName()에서 artist FK 접근 시 N+1 방지
-    @Query("SELECT DISTINCT t FROM TimetableEntry t LEFT JOIN FETCH t.artist WHERE t.festival.id IN :festivalIds")
+    // stage + artist + members JOIN FETCH — getPerformerNames()에서 연관 접근 시 N+1 방지
+    @Query("SELECT DISTINCT t FROM TimetableEntry t LEFT JOIN FETCH t.stage LEFT JOIN FETCH t.artist LEFT JOIN FETCH t.members m LEFT JOIN FETCH m.artist WHERE t.festival.id IN :festivalIds")
     List<TimetableEntry> findByFestivalIdInWithArtist(@Param("festivalIds") List<Long> festivalIds);
 
     // 스테이지 삭제 시: FK를 끊기 전에 삭제될 스테이지 이름을 stage_name에 스냅샷해

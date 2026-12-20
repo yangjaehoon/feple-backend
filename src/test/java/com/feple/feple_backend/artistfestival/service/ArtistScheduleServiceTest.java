@@ -42,8 +42,10 @@ class ArtistScheduleServiceTest {
                 .posterKey("poster.jpg").eventType(EventType.FESTIVAL).build();
     }
 
-    private ArtistFestival artistFestival(Artist artist, Festival festival, LocalDate performanceDate) {
-        return ArtistFestival.builder().artist(artist).festival(festival).performanceDate(performanceDate).build();
+    private ArtistFestival artistFestival(Artist artist, Festival festival, LocalDate... performanceDates) {
+        ArtistFestival af = ArtistFestival.builder().artist(artist).festival(festival).build();
+        af.addMissingDays(List.of(performanceDates));
+        return af;
     }
 
     @Test
@@ -71,10 +73,37 @@ class ArtistScheduleServiceTest {
     }
 
     @Test
+    void 여러_날_출연하면_첫날과_마지막날이_기간이고_실제_출연일을_모두_내려준다() {
+        Festival fest = festival(10L);
+        ArtistFestival af = artistFestival(artist(1L, "나"), fest, LocalDate.of(2026, 8, 3), LocalDate.of(2026, 8, 1));
+        given(artistFestivalRepository.findByArtistIdOrderByFestivalStartDateAsc(1L)).willReturn(List.of(af));
+        given(artistFestivalRepository.findByFestivalIdInWithArtist(List.of(10L))).willReturn(List.of(af));
+
+        ArtistScheduleResponseDto result = service.getArtistSchedule(1L).get(0);
+
+        assertThat(result.getStartDate()).isEqualTo(LocalDate.of(2026, 8, 1));
+        assertThat(result.getEndDate()).isEqualTo(LocalDate.of(2026, 8, 3));
+        assertThat(result.getPerformanceDates())
+                .containsExactly(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 3));
+    }
+
+    @Test
+    void 페스티벌_기간이_겹치면_첫_출연일_순서로_정렬() {
+        Artist me = artist(1L, "나");
+        ArtistFestival later = artistFestival(me, festival(10L), LocalDate.of(2026, 8, 3));
+        ArtistFestival earlier = artistFestival(me, festival(20L), LocalDate.of(2026, 8, 2));
+        given(artistFestivalRepository.findByArtistIdOrderByFestivalStartDateAsc(1L)).willReturn(List.of(later, earlier));
+        given(artistFestivalRepository.findByFestivalIdInWithArtist(List.of(10L, 20L))).willReturn(List.of(later, earlier));
+
+        assertThat(service.getArtistSchedule(1L))
+                .extracting(ArtistScheduleResponseDto::getFestivalId).containsExactly(20L, 10L);
+    }
+
+    @Test
     void performanceDate_없으면_페스티벌_기간_사용() {
         Artist me = artist(1L, "나");
         Festival fest = festival(10L);
-        ArtistFestival af = artistFestival(me, fest, null);
+        ArtistFestival af = artistFestival(me, fest);
         given(artistFestivalRepository.findByArtistIdOrderByFestivalStartDateAsc(1L)).willReturn(List.of(af));
         given(artistFestivalRepository.findByFestivalIdInWithArtist(List.of(10L))).willReturn(List.of(af));
 
@@ -89,8 +118,8 @@ class ArtistScheduleServiceTest {
         Artist me = artist(1L, "나");
         Artist other = artist(2L, "동반출연자");
         Festival fest = festival(10L);
-        ArtistFestival myEntry = artistFestival(me, fest, null);
-        ArtistFestival otherEntry = artistFestival(other, fest, null);
+        ArtistFestival myEntry = artistFestival(me, fest);
+        ArtistFestival otherEntry = artistFestival(other, fest);
         given(artistFestivalRepository.findByArtistIdOrderByFestivalStartDateAsc(1L)).willReturn(List.of(myEntry));
         given(artistFestivalRepository.findByFestivalIdInWithArtist(List.of(10L)))
                 .willReturn(List.of(myEntry, otherEntry));
@@ -107,7 +136,7 @@ class ArtistScheduleServiceTest {
     void 단독출연이면_공동출연자_없음() {
         Artist me = artist(1L, "나");
         Festival fest = festival(10L);
-        ArtistFestival myEntry = artistFestival(me, fest, null);
+        ArtistFestival myEntry = artistFestival(me, fest);
         given(artistFestivalRepository.findByArtistIdOrderByFestivalStartDateAsc(1L)).willReturn(List.of(myEntry));
         given(artistFestivalRepository.findByFestivalIdInWithArtist(List.of(10L))).willReturn(List.of(myEntry));
 

@@ -15,7 +15,9 @@ import com.feple.feple_backend.artist.repository.ArtistRepository;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalCreateRequestDto;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
 import com.feple.feple_backend.artistfestival.dto.ArtistNameOption;
+import com.feple.feple_backend.artistfestival.dto.PerformanceDayDto;
 import com.feple.feple_backend.artistfestival.entity.ArtistFestival;
+import com.feple.feple_backend.artistfestival.entity.ArtistFestivalDay;
 import com.feple.feple_backend.artistfestival.entity.LineupUpdate;
 import com.feple.feple_backend.artistfestival.event.ArtistAddedToFestivalEvent;
 import com.feple.feple_backend.artistfestival.repository.ArtistFestivalRepository;
@@ -25,7 +27,9 @@ import com.feple.feple_backend.file.service.FileStorageService;
 import com.feple.feple_backend.global.KoreaClock;
 import com.feple.feple_backend.global.exception.ConflictException;
 import com.feple.feple_backend.timetable.entity.TimetableEntry;
+import com.feple.feple_backend.timetable.entity.TimetableEntryMember;
 import com.feple.feple_backend.timetable.repository.TimetableRepository;
+import com.feple.feple_backend.timetable.service.LineupDayChange;
 import com.feple.feple_backend.timetable.service.TimetableSyncService;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -62,6 +66,10 @@ class ArtistFestivalServiceTest {
 
     @InjectMocks ArtistFestivalService service;
 
+    private static final LocalDate DAY1 = LocalDate.of(2026, 8, 7);
+    private static final LocalDate DAY2 = LocalDate.of(2026, 8, 8);
+    private static final LocalDate DAY3 = LocalDate.of(2026, 8, 9);
+
     @BeforeEach
     void stubClock() {
         lenient().when(koreaClock.today()).thenReturn(LocalDate.now(KoreaClock.ZONE));
@@ -75,8 +83,20 @@ class ArtistFestivalServiceTest {
         return Festival.builder().id(id).title("펜타포트").titleEn("Pentaport").startDate(startDate).build();
     }
 
-    private ArtistFestival artistFestival(Artist artist, Festival festival) {
-        return ArtistFestival.builder().artist(artist).festival(festival).build();
+    private ArtistFestival artistFestival(Artist artist, Festival festival, LocalDate... performanceDates) {
+        ArtistFestival af = ArtistFestival.builder().artist(artist).festival(festival).build();
+        af.addMissingDays(List.of(performanceDates));
+        return af;
+    }
+
+    private ArtistFestival artistFestivalWithId(Long id, String artistName, LocalDate... performanceDates) {
+        ArtistFestival af = artistFestival(artist(id, artistName), festival(100L, null), performanceDates);
+        ReflectionTestUtils.setField(af, "id", id);
+        return af;
+    }
+
+    private TimetableEntry timetableEntry(String artistName, String stageName, LocalDate date) {
+        return TimetableEntry.builder().artistName(artistName).stageName(stageName).festivalDate(date).build();
     }
 
     // ── getArtistFestivals ──────────────────────────────────────────────────
@@ -98,15 +118,36 @@ class ArtistFestivalServiceTest {
     }
 
     @Test
-    void 아티스트_목록_조회_관리자용은_스테이지_폴백_적용() {
-        Artist artist = artist(1L, "아이유");
-        ArtistFestival af = artistFestival(artist, festival(100L, null));
+    void 아티스트_목록_조회_출연일과_타임테이블_날짜를_중복없이_합친다() {
+        ArtistFestival af = artistFestival(artist(1L, "아이유"), festival(100L, null), DAY1, DAY3);
+        given(artistFestivalRepository.findByFestivalIdOrderByLineupOrderAsc(100L)).willReturn(List.of(af));
+        given(timetableRepository.findByFestivalIdWithStage(100L)).willReturn(List.of(
+                timetableEntry("아이유", "메인", DAY1),
+                timetableEntry("아이유", "서브", DAY1),
+                timetableEntry("아이유", "메인", DAY2)));
+
+        ArtistFestivalResponseDto result = service.getArtistFestivals(100L).get(0);
+
+        assertThat(result.getPerformanceDates())
+                .containsExactly(DAY1.toString(), DAY2.toString(), DAY3.toString());
+        assertThat(result.getPerformanceDate()).isEqualTo(DAY1.toString());
+        assertThat(result.getDays()).containsExactly(
+                new PerformanceDayDto(DAY1.toString(), "메인", true),
+                new PerformanceDayDto(DAY2.toString(), "메인", true),
+                new PerformanceDayDto(DAY3.toString(), null, false));
+    }
+
+    @Test
+    void 아티스트_목록_조회_날짜_미정이면_편집용_빈_행_하나() {
+        ArtistFestival af = ArtistFestival.builder().artist(artist(1L, "아이유")).festival(festival(100L, null))
+                .stageName("메인").build();
         given(artistFestivalRepository.findByFestivalIdOrderByLineupOrderAsc(100L)).willReturn(List.of(af));
 
-        List<ArtistFestivalResponseDto> result = service.getArtistFestivalsWithStageFallback(
-                100L, Map.of(), Map.of("아이유", "메인스테이지"));
+        ArtistFestivalResponseDto result = service.getArtistFestivals(100L).get(0);
 
-        assertThat(result.get(0).getStageName()).isEqualTo("메인스테이지");
+        assertThat(result.getPerformanceDates()).isEmpty();
+        assertThat(result.getStageName()).isEqualTo("메인");
+        assertThat(result.getEditableDays()).containsExactly(new PerformanceDayDto(null, "메인", false));
     }
 
     // ── computeTimetableCompleteMap ──────────────────────────────────────────
@@ -123,10 +164,8 @@ class ArtistFestivalServiceTest {
         Artist iu = artist(1L, "아이유");
         Artist psy = artist(2L, "싸이");
         Festival festival = festival(100L, null);
-        ArtistFestival af1 = ArtistFestival.builder().artist(iu).festival(festival)
-                .performanceDate(LocalDate.of(2026, 8, 1)).build();
-        ArtistFestival af2 = ArtistFestival.builder().artist(psy).festival(festival)
-                .performanceDate(LocalDate.of(2026, 8, 2)).build();
+        ArtistFestival af1 = artistFestival(iu, festival, LocalDate.of(2026, 8, 1));
+        ArtistFestival af2 = artistFestival(psy, festival, LocalDate.of(2026, 8, 2));
         given(artistFestivalRepository.findByFestivalIdInWithArtist(List.of(100L)))
                 .willReturn(List.of(af1, af2));
         given(timetableRepository.findByFestivalIdInWithArtist(List.of(100L))).willReturn(List.of(
@@ -144,8 +183,7 @@ class ArtistFestivalServiceTest {
     void 참여날짜와_타임테이블_날짜가_다르면_false() {
         Artist iu = artist(1L, "아이유");
         Festival festival = festival(100L, null);
-        ArtistFestival af = ArtistFestival.builder().artist(iu).festival(festival)
-                .performanceDate(LocalDate.of(2026, 8, 1)).build();
+        ArtistFestival af = artistFestival(iu, festival, LocalDate.of(2026, 8, 1));
         given(artistFestivalRepository.findByFestivalIdInWithArtist(List.of(100L)))
                 .willReturn(List.of(af));
         // 참여날짜는 8/1인데 타임테이블 항목은 8/2에 등록된 경우
@@ -156,6 +194,29 @@ class ArtistFestivalServiceTest {
         Map<Long, Boolean> result = service.computeTimetableCompleteMap(List.of(100L));
 
         assertThat(result).containsEntry(100L, false);
+    }
+
+    @Test
+    void 여러_날_출연자는_모든_출연일에_타임테이블이_있어야_완료() {
+        Festival festival = festival(100L, null);
+        given(artistFestivalRepository.findByFestivalIdInWithArtist(List.of(100L)))
+                .willReturn(List.of(artistFestival(artist(1L, "아이유"), festival, DAY1, DAY3)));
+        given(timetableRepository.findByFestivalIdInWithArtist(List.of(100L))).willReturn(List.of(
+                TimetableEntry.builder().festival(festival).artistName("아이유").festivalDate(DAY1).build()));
+
+        assertThat(service.computeTimetableCompleteMap(List.of(100L))).containsEntry(100L, false);
+    }
+
+    @Test
+    void 크루_멤버로_출연하는_날짜는_크루_공연이_있으면_완료() {
+        Festival festival = festival(100L, null);
+        TimetableEntry crew = TimetableEntry.builder().festival(festival).artistName("크루").festivalDate(DAY1).build();
+        crew.replaceMembers(List.of(TimetableEntryMember.builder().entry(crew).artistName("아이유").build()));
+        given(artistFestivalRepository.findByFestivalIdInWithArtist(List.of(100L)))
+                .willReturn(List.of(artistFestival(artist(1L, "아이유"), festival, DAY1)));
+        given(timetableRepository.findByFestivalIdInWithArtist(List.of(100L))).willReturn(List.of(crew));
+
+        assertThat(service.computeTimetableCompleteMap(List.of(100L))).containsEntry(100L, true);
     }
 
     @Test
@@ -178,10 +239,8 @@ class ArtistFestivalServiceTest {
         Artist iu = artist(1L, "아이유");
         Artist psy = artist(2L, "싸이");
         Festival festival = festival(100L, null);
-        ArtistFestival af1 = ArtistFestival.builder().artist(iu).festival(festival)
-                .performanceDate(LocalDate.of(2026, 8, 1)).build();
-        ArtistFestival af2 = ArtistFestival.builder().artist(psy).festival(festival)
-                .performanceDate(LocalDate.of(2026, 8, 2)).build();
+        ArtistFestival af1 = artistFestival(iu, festival, LocalDate.of(2026, 8, 1));
+        ArtistFestival af2 = artistFestival(psy, festival, LocalDate.of(2026, 8, 2));
         given(artistFestivalRepository.findByFestivalIdInWithArtist(List.of(100L)))
                 .willReturn(List.of(af1, af2));
         // 싸이는 타임테이블 항목이 없음
@@ -208,8 +267,7 @@ class ArtistFestivalServiceTest {
         Artist iu = artist(1L, "아이유");
         Festival festival100 = festival(100L, null);
         Festival festival200 = festival(200L, null);
-        ArtistFestival completeAf = ArtistFestival.builder().artist(iu).festival(festival100)
-                .performanceDate(LocalDate.of(2026, 8, 1)).build();
+        ArtistFestival completeAf = artistFestival(iu, festival100, LocalDate.of(2026, 8, 1));
         ArtistFestival incompleteAf = ArtistFestival.builder().artist(iu).festival(festival200).build();
         given(artistFestivalRepository.findByFestivalIdInWithArtist(List.of(100L, 200L)))
                 .willReturn(List.of(completeAf, incompleteAf));
@@ -381,59 +439,45 @@ class ArtistFestivalServiceTest {
         given(artistRepository.findAllById(List.of(1L, 2L)))
                 .willReturn(List.of(artist(1L, "아이유"), artist(2L, "뉴진스")));
 
-        service.linkArtistsToFestival(100L, List.of(1L, 2L), Map.of(1L, LocalDate.of(2026, 8, 1)));
+        service.linkArtistsToFestival(100L, List.of(1L, 2L), Map.of(1L, List.of(DAY1, DAY3)));
 
         ArgumentCaptor<List<ArtistFestival>> captor = ArgumentCaptor.forClass(List.class);
         then(artistFestivalRepository).should().saveAll(captor.capture());
         List<ArtistFestival> saved = captor.getValue();
-        assertThat(saved.stream().filter(af -> af.getArtistId().equals(1L)).findFirst().orElseThrow().getPerformanceDate())
-                .isEqualTo(LocalDate.of(2026, 8, 1));
-        assertThat(saved.stream().filter(af -> af.getArtistId().equals(2L)).findFirst().orElseThrow().getPerformanceDate())
-                .isNull();
+        assertThat(saved.stream().filter(af -> af.getArtistId().equals(1L)).findFirst().orElseThrow().getPerformanceDates())
+                .containsExactly(DAY1, DAY3);
+        assertThat(saved.stream().filter(af -> af.getArtistId().equals(2L)).findFirst().orElseThrow().getPerformanceDates())
+                .isEmpty();
     }
 
-    // ── updateArtistFestival ──────────────────────────────────────────────
-
     @Test
-    void 참여정보_수정_다른_페스티벌이면_예외() {
-        ArtistFestival af = artistFestival(artist(1L, "아이유"), festival(200L, null));
-        given(artistFestivalRepository.findById(10L)).willReturn(Optional.of(af));
-
-        assertThatThrownBy(() -> service.updateArtistFestival(100L, 10L, new LineupUpdate("메인스테이지", null)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("잘못된 페스티벌입니다.");
-    }
-
-    // 스테이지/날짜 값에 따른 분기(변경 없음/기존값 있음/없음)는 TimetableSyncServiceTest에서 검증한다.
-    // 여기서는 ArtistFestivalService가 TimetableSyncService에 올바른 인자로 위임하는지만 확인한다.
-    @Test
-    void 참여정보_수정_스테이지_변경시_타임테이블_동기화_위임() {
+    void 아티스트_일괄연결_이미_참여중이면_없는_날짜만_추가하고_스테이지는_유지() {
         Festival festival = festival(100L, null);
-        Artist artist = artist(1L, "아이유");
-        ArtistFestival af = ArtistFestival.builder().artist(artist).festival(festival).stageName("서브스테이지").build();
-        given(artistFestivalRepository.findById(10L)).willReturn(Optional.of(af));
+        Artist iu = artist(1L, "아이유");
+        ArtistFestival existing = artistFestival(iu, festival);
+        existing.registerDay(new LineupUpdate("메인", DAY1));
+        given(festivalRepository.findById(100L)).willReturn(Optional.of(festival));
+        given(artistFestivalRepository.findByFestivalIdOrderByLineupOrderAsc(100L)).willReturn(List.of(existing));
+        given(artistRepository.findAllById(List.of(1L))).willReturn(List.of(iu));
 
-        service.updateArtistFestival(100L, 10L, new LineupUpdate("메인스테이지", null));
+        ArtistFestivalService.LinkArtistsResult result =
+                service.linkArtistsToFestival(100L, List.of(1L), Map.of(1L, List.of(DAY1, DAY2)));
 
-        assertThat(af.getStageName()).isEqualTo("메인스테이지");
-        then(timetableSyncService).should().syncStage(100L, "아이유", "메인스테이지", "서브스테이지");
-    }
-
-    @Test
-    void 참여정보_수정_날짜_변경시_타임테이블_동기화_위임() {
-        Festival festival = festival(100L, null);
-        Artist artist = artist(1L, "아이유");
-        ArtistFestival af = ArtistFestival.builder().artist(artist).festival(festival)
-                .performanceDate(LocalDate.of(2026, 8, 1)).build();
-        given(artistFestivalRepository.findById(10L)).willReturn(Optional.of(af));
-
-        service.updateArtistFestival(100L, 10L, new LineupUpdate(null, LocalDate.of(2026, 8, 3)));
-
-        assertThat(af.getPerformanceDate()).isEqualTo(LocalDate.of(2026, 8, 3));
-        then(timetableSyncService).should().syncDate(100L, "아이유", LocalDate.of(2026, 8, 3), LocalDate.of(2026, 8, 1));
+        assertThat(result.duplicates()).isEqualTo(1);
+        assertThat(existing.getPerformanceDates()).containsExactly(DAY1, DAY2);
+        assertThat(existing.getDays().get(0).getStageName()).isEqualTo("메인");
     }
 
     // ── updateArtistFestivalsBatch ──────────────────────────────────────────
+
+    private ArtistFestivalService.BatchUpdateResult updateSingle(ArtistFestival af, LineupUpdate... lineups) {
+        given(artistFestivalRepository.findAllById(Set.of(af.getId()))).willReturn(List.of(af));
+        return service.updateArtistFestivalsBatch(100L, Map.of(af.getId(), List.of(lineups)));
+    }
+
+    private void allowAllStages() {
+        given(timetableSyncService.canSyncStage(eq(100L), any(), any())).willReturn(true);
+    }
 
     @Test
     void 라인업_일괄수정_빈맵이면_아무일도_안함() {
@@ -445,19 +489,90 @@ class ArtistFestivalServiceTest {
     }
 
     @Test
+    void 라인업_일괄수정_여러_날짜와_날짜별_스테이지를_저장() {
+        ArtistFestival af = artistFestivalWithId(10L, "아이유", DAY1);
+        allowAllStages();
+
+        ArtistFestivalService.BatchUpdateResult result = updateSingle(af,
+                new LineupUpdate("메인", DAY1, DAY1), new LineupUpdate("서브", DAY3));
+
+        assertThat(result.success()).isEqualTo(1);
+        assertThat(af.getPerformanceDates()).containsExactly(DAY1, DAY3);
+        assertThat(af.getDays()).extracting(ArtistFestivalDay::getStageName).containsExactly("메인", "서브");
+    }
+
+    @Test
+    void 라인업_일괄수정_바꾼_날짜만_타임테이블에_전달() {
+        ArtistFestival af = artistFestivalWithId(10L, "아이유", DAY1, DAY2);
+        allowAllStages();
+
+        updateSingle(af, new LineupUpdate(null, DAY1, DAY1), new LineupUpdate(null, DAY3, DAY2));
+
+        assertThat(af.getPerformanceDates()).containsExactly(DAY1, DAY3);
+        then(timetableSyncService).should()
+                .syncDays(100L, "아이유", List.of(new LineupDayChange(DAY2, DAY3, null)));
+    }
+
+    // 회귀: 출연일이 등록되지 않은 채 타임테이블만 이틀 치 있으면, 그리드를 그대로 저장했을 때
+    // 모든 공연이 첫 날짜로 옮겨졌다.
+    @Test
+    void 라인업_일괄수정_타임테이블에만_있던_날짜를_그대로_저장하면_공연을_옮기지_않음() {
+        ArtistFestival af = artistFestivalWithId(10L, "아이유");
+        given(timetableRepository.findByFestivalIdWithStage(100L)).willReturn(List.of(
+                timetableEntry("아이유", "메인", DAY1), timetableEntry("아이유", "서브", DAY2)));
+        allowAllStages();
+
+        updateSingle(af, new LineupUpdate("메인", DAY1, DAY1), new LineupUpdate("서브", DAY2, DAY2));
+
+        assertThat(af.getPerformanceDates()).containsExactly(DAY1, DAY2);
+        then(timetableSyncService).should(never()).syncDays(any(), any(), any());
+    }
+
+    @Test
+    void 라인업_일괄수정_타임테이블이_있는_날짜를_지우면_거부() {
+        ArtistFestival af = artistFestivalWithId(10L, "아이유", DAY1, DAY2);
+        given(timetableRepository.findByFestivalIdWithStage(100L))
+                .willReturn(List.of(timetableEntry("아이유", "메인", DAY2)));
+
+        ArtistFestivalService.BatchUpdateResult result = updateSingle(af, new LineupUpdate(null, DAY1, DAY1));
+
+        assertThat(result.errors()).isEqualTo(1);
+        assertThat(af.getPerformanceDates()).containsExactly(DAY1, DAY2);
+    }
+
+    @Test
+    void 라인업_일괄수정_같은_날짜가_두번이면_거부() {
+        ArtistFestival af = artistFestivalWithId(10L, "아이유", DAY1);
+
+        ArtistFestivalService.BatchUpdateResult result = updateSingle(af,
+                new LineupUpdate("메인", DAY1, DAY1), new LineupUpdate("서브", DAY1));
+
+        assertThat(result.errors()).isEqualTo(1);
+        assertThat(af.getDays()).hasSize(1);
+    }
+
+    @Test
+    void 라인업_일괄수정_날짜를_비우면_날짜_미정으로_스테이지만_유지() {
+        ArtistFestival af = artistFestivalWithId(10L, "아이유", DAY1);
+        allowAllStages();
+
+        updateSingle(af, new LineupUpdate("메인", null, DAY1));
+
+        assertThat(af.getPerformanceDates()).isEmpty();
+        assertThat(af.getStageName()).isEqualTo("메인");
+    }
+
+    @Test
     void 라인업_일괄수정_findById_반복_없이_findAllById로_한번에_조회() {
-        Festival festival = festival(100L, null);
-        ArtistFestival af1 = ArtistFestival.builder().artist(artist(1L, "아이유")).festival(festival).build();
-        ArtistFestival af2 = ArtistFestival.builder().artist(artist(2L, "뉴진스")).festival(festival).build();
-        ReflectionTestUtils.setField(af1, "id", 10L);
-        ReflectionTestUtils.setField(af2, "id", 11L);
+        ArtistFestival af1 = artistFestivalWithId(10L, "아이유");
+        ArtistFestival af2 = artistFestivalWithId(11L, "뉴진스");
         // updateArtistFestivalsBatch는 Map.keySet()(Set)을 그대로 넘기므로 List가 아닌 Set으로 매칭해야 함
         given(artistFestivalRepository.findAllById(Set.of(10L, 11L))).willReturn(List.of(af1, af2));
-        given(timetableSyncService.canSyncStage(eq(100L), any(), any())).willReturn(true);
+        allowAllStages();
 
         ArtistFestivalService.BatchUpdateResult result = service.updateArtistFestivalsBatch(100L, Map.of(
-                10L, new LineupUpdate("메인스테이지", null),
-                11L, new LineupUpdate("서브스테이지", null)));
+                10L, List.of(new LineupUpdate("메인스테이지", null)),
+                11L, List.of(new LineupUpdate("서브스테이지", null))));
 
         assertThat(result.success()).isEqualTo(2);
         assertThat(result.errors()).isEqualTo(0);
@@ -467,26 +582,22 @@ class ArtistFestivalServiceTest {
 
     @Test
     void 라인업_일괄수정_미등록_스테이지_행은_건드리지_않고_에러로_집계() {
-        // syncStage는 별도 빈의 @Transactional이라 미등록 스테이지명에 예외를 던지면 그 순간
+        // syncDays는 별도 빈의 @Transactional이라 미등록 스테이지명에 예외를 던지면 그 순간
         // 트랜잭션이 rollback-only가 되어 성공한 행까지 전부 롤백된다. 그래서 예외를 catch하는
         // 대신 canSyncStage로 미리 걸러, 실패 행은 엔티티를 수정조차 하지 않아야 한다.
-        Festival festival = festival(100L, null);
-        ArtistFestival ok = ArtistFestival.builder().artist(artist(1L, "아이유")).festival(festival).build();
-        ArtistFestival unregistered = ArtistFestival.builder().artist(artist(2L, "뉴진스")).festival(festival).build();
-        ReflectionTestUtils.setField(ok, "id", 10L);
-        ReflectionTestUtils.setField(unregistered, "id", 11L);
+        ArtistFestival ok = artistFestivalWithId(10L, "아이유");
+        ArtistFestival unregistered = artistFestivalWithId(11L, "뉴진스");
         given(artistFestivalRepository.findAllById(Set.of(10L, 11L))).willReturn(List.of(ok, unregistered));
         given(timetableSyncService.canSyncStage(100L, "메인스테이지", null)).willReturn(true);
         given(timetableSyncService.canSyncStage(100L, "OCR자유문자열무대", null)).willReturn(false);
 
         ArtistFestivalService.BatchUpdateResult result = service.updateArtistFestivalsBatch(100L, Map.of(
-                10L, new LineupUpdate("메인스테이지", null),
-                11L, new LineupUpdate("OCR자유문자열무대", null)));
+                10L, List.of(new LineupUpdate("메인스테이지", null)),
+                11L, List.of(new LineupUpdate("OCR자유문자열무대", null))));
 
         assertThat(result.success()).isEqualTo(1);
         assertThat(result.errors()).isEqualTo(1);
         assertThat(unregistered.getStageName()).isNull();
-        then(timetableSyncService).should(never()).syncStage(100L, "뉴진스", "OCR자유문자열무대", null);
     }
 
     @Test
@@ -495,8 +606,8 @@ class ArtistFestivalServiceTest {
                 artistFestival(artist(1L, "아이유"), festival(200L, null));
         given(artistFestivalRepository.findAllById(Set.of(10L))).willReturn(List.of(wrongFestivalAf));
 
-        ArtistFestivalService.BatchUpdateResult result =
-                service.updateArtistFestivalsBatch(100L, Map.of(10L, new LineupUpdate("메인스테이지", null)));
+        ArtistFestivalService.BatchUpdateResult result = service.updateArtistFestivalsBatch(
+                100L, Map.of(10L, List.of(new LineupUpdate("메인스테이지", null))));
 
         assertThat(result.success()).isEqualTo(0);
         assertThat(result.errors()).isEqualTo(1);
@@ -512,14 +623,69 @@ class ArtistFestivalServiceTest {
     }
 
     @Test
-    void 타임테이블에서_동기화_참여정보_있으면_업데이트() {
-        ArtistFestival af = artistFestival(artist(1L, "아이유"), festival(100L, null));
+    void 타임테이블에서_동기화_다른_날짜의_출연일은_유지하고_추가() {
+        ArtistFestival af = artistFestival(artist(1L, "아이유"), festival(100L, null), DAY1);
         given(artistFestivalRepository.findByFestivalIdAndArtistName(100L, "아이유")).willReturn(Optional.of(af));
 
-        service.syncFromTimetableEntry(100L, "아이유", new LineupUpdate("메인스테이지", LocalDate.of(2026, 8, 1)));
+        service.syncFromTimetableEntry(100L, "아이유", new LineupUpdate("메인스테이지", DAY2));
 
-        assertThat(af.getStageName()).isEqualTo("메인스테이지");
-        assertThat(af.getPerformanceDate()).isEqualTo(LocalDate.of(2026, 8, 1));
+        assertThat(af.getPerformanceDates()).containsExactly(DAY1, DAY2);
+        assertThat(af.getDays().get(1).getStageName()).isEqualTo("메인스테이지");
+    }
+
+    @Test
+    void 타임테이블에서_동기화_날짜를_옮기면_원래_출연일을_대체() {
+        ArtistFestival af = artistFestival(artist(1L, "아이유"), festival(100L, null), DAY1);
+        given(artistFestivalRepository.findByFestivalIdAndArtistName(100L, "아이유")).willReturn(Optional.of(af));
+
+        service.syncFromTimetableEntry(100L, "아이유", new LineupUpdate("메인스테이지", DAY2, DAY1));
+
+        assertThat(af.getPerformanceDates()).containsExactly(DAY2);
+    }
+
+    @Test
+    void 타임테이블에서_동기화_옮겨간_날짜가_이미_출연일이면_원래_날짜도_유지() {
+        ArtistFestival af = artistFestival(artist(1L, "아이유"), festival(100L, null), DAY1, DAY2);
+        given(artistFestivalRepository.findByFestivalIdAndArtistName(100L, "아이유")).willReturn(Optional.of(af));
+
+        service.syncFromTimetableEntry(100L, "아이유", new LineupUpdate("메인스테이지", DAY2, DAY1));
+
+        assertThat(af.getPerformanceDates()).containsExactly(DAY1, DAY2);
+    }
+
+    // 회귀: 잘못 넣은 타임테이블을 올바른 날짜로 고쳐도 잘못된 날짜가 출연일로 남으면 안 된다
+    @Test
+    void 타임테이블에서_동기화_자동등록된_날짜는_이미_있는_날짜로_옮겨도_지워진다() {
+        ArtistFestival af = artistFestival(artist(1L, "아이유"), festival(100L, null), DAY3);
+        given(artistFestivalRepository.findByFestivalIdAndArtistName(100L, "아이유")).willReturn(Optional.of(af));
+
+        service.syncFromTimetableEntry(100L, "아이유", new LineupUpdate("메인", DAY1));
+        service.syncFromTimetableEntry(100L, "아이유", new LineupUpdate("메인", DAY3, DAY1));
+
+        assertThat(af.getPerformanceDates()).containsExactly(DAY3);
+    }
+
+    @Test
+    void 공연이_없어진_날짜는_자동등록된_출연일만_지운다() {
+        ArtistFestival af = artistFestival(artist(1L, "아이유"), festival(100L, null), DAY1);
+        af.registerDay(new LineupUpdate("메인", DAY1));
+        af.registerDay(new LineupUpdate("메인", DAY2));
+        given(artistFestivalRepository.findByFestivalIdAndArtistName(100L, "아이유")).willReturn(Optional.of(af));
+
+        service.unregisterTimetableDay(100L, "아이유", DAY1);
+        service.unregisterTimetableDay(100L, "아이유", DAY2);
+
+        assertThat(af.getPerformanceDates()).containsExactly(DAY1);
+    }
+
+    @Test
+    void 날짜_미정이던_아티스트에_날짜를_추가하면_지정해둔_스테이지를_이어받는다() {
+        ArtistFestival af = ArtistFestival.builder().artist(artist(1L, "아이유")).festival(festival(100L, null))
+                .stageName("메인").build();
+
+        af.addMissingDays(List.of(DAY1, DAY2));
+
+        assertThat(af.getDays()).extracting(ArtistFestivalDay::getStageName).containsExactly("메인", "메인");
     }
 
     @Test

@@ -59,12 +59,14 @@
         document.getElementById('endTime').style.borderColor = '';
     }
 
-    function extractArtistSelection(select) {
-        var opt = select.options[select.selectedIndex];
-        return {
-            stage: opt.getAttribute('data-stage') || '',
-            date:  opt.getAttribute('data-date')  || ''
-        };
+    // 선택한 아티스트의 등록된 출연일 목록 [{date, stage}] (이른 날짜순)
+    function findArtistDays(artistName) {
+        return Array.prototype.filter.call(
+            document.querySelectorAll('#artistDays li'),
+            function (li) { return li.getAttribute('data-artist') === artistName; }
+        ).map(function (li) {
+            return { date: li.getAttribute('data-date') || '', stage: li.getAttribute('data-stage') || '' };
+        });
     }
 
     function applyStagePreview(stage) {
@@ -97,13 +99,27 @@
         }
     }
 
+    function applyDay(day) {
+        applyStagePreview(day.stage);
+        applyDatePreview(day.date);
+    }
+
+    // 출연일이 하루면 자동 입력하고, 여러 날이면 어느 날 공연인지 고르게 한다.
     function onArtistChange(select) {
         var hiddenNameInput = document.getElementById('artistNameHidden');
         if (hiddenNameInput) hiddenNameInput.value = select.value;
         select.style.borderColor = '';
-        var sel = extractArtistSelection(select);
-        applyStagePreview(sel.stage);
-        applyDatePreview(sel.date);
+
+        var days = findArtistDays(select.value);
+        var dateSelect = document.getElementById('artistDateSelect');
+        var multiDay = days.length > 1;
+        dateSelect.replaceChildren.apply(dateSelect, days.map(function (day) {
+            return new Option(day.date, day.date);
+        }));
+        dateSelect.hidden = !multiDay;
+        document.getElementById('datePreview').hidden = multiDay;
+        dateSelect.onchange = function () { applyDay(days[dateSelect.selectedIndex]); };
+        applyDay(days[0] || { date: '', stage: '' });
     }
 
     /* ── 스테이지 색상 ── */
