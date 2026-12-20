@@ -166,7 +166,7 @@ class FestivalArtistAdminControllerTest {
                         .param("performanceDates", "2026-06-01", "2026-06-02")
                         .param("stageNames", "MAIN", "SIDE"))
                 .andExpect(redirectedUrl("/admin/festivals/1#artists"))
-                .andExpect(flash().attribute("errorMessage", startsWith("1건 수정 완료, 1건 실패.")));
+                .andExpect(flash().attribute("errorMessage", org.hamcrest.Matchers.startsWith("1건 수정 완료, 1건 실패.")));
 
         then(adminLogService).should().log(any(), any(), any(), eq("1건 일괄 수정"));
     }
