@@ -18,7 +18,9 @@ import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -88,6 +90,15 @@ public class TimetableEntry {
     public String getArtistName() {
         if (artist != null) return artist.getName();
         return artistName != null ? artistName : "";
+    }
+
+    /** 이 공연의 출연자 이름 — 대표 아티스트명과 크루 멤버. 공지/운영 항목은 공연이 아니므로 비어 있다. */
+    public Set<String> getPerformerNames() {
+        Set<String> names = new LinkedHashSet<>();
+        if (ANNOUNCEMENT_SENTINEL.equals(getStageName())) return names;
+        names.add(getArtistName());
+        members.forEach(member -> names.add(member.getArtistName()));
+        return names;
     }
 
     public String getArtistNameEn() {

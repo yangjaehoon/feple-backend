@@ -13,13 +13,14 @@ import com.feple.feple_backend.timetable.dto.TimetableEntryRequestDto;
 import com.feple.feple_backend.timetable.dto.TimetableEntryResponseDto;
 import com.feple.feple_backend.timetable.entity.TimetableEntry;
 import com.feple.feple_backend.timetable.entity.TimetableEntryFields;
-import com.feple.feple_backend.timetable.entity.TimetableEntryMember;
 import com.feple.feple_backend.timetable.repository.TimetableRepository;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
@@ -122,10 +123,8 @@ public class TimetableService {
                 TimetableEntry saved = entryBatchPersister.saveIsolated(festival, stage, stageName, req);
 
                 LineupUpdate lineup = new LineupUpdate(saved.getStageName(), saved.getFestivalDate());
-                lineupUpdates.add(new ArtistFestivalService.ArtistNameLineup(saved.getArtistName(), lineup));
-                for (TimetableEntryMember member : saved.getMembers()) {
-                    lineupUpdates.add(new ArtistFestivalService.ArtistNameLineup(member.getArtistName(), lineup));
-                }
+                saved.getPerformerNames().forEach(performer ->
+                        lineupUpdates.add(new ArtistFestivalService.ArtistNameLineup(performer, lineup)));
                 results.add(new BatchCreateResult(saved, null));
             } catch (RuntimeException e) {
                 results.add(new BatchCreateResult(null, e));
@@ -142,6 +141,8 @@ public class TimetableService {
         EntityLoader.requireBelongsToFestival(festivalId, entry.getFestivalId(), "항목이");
         validateTimeRange(req);
         StageResolution stageResolution = resolveStage(festivalId, req.getStageName());
+        LocalDate previousDate = entry.getFestivalDate();
+        Set<String> previousPerformers = findPerformersOnlyIn(entry);
         entry.update(new TimetableEntryFields(
                 req.getArtistName() != null ? req.getArtistName().trim() : "",
                 stageResolution.stageName(),
@@ -151,7 +152,31 @@ public class TimetableService {
                 req.getEndTime(),
                 req.getColor()));
         syncMembers(entry, req.getMemberArtistIds());
-        broadcastLineupUpdate(festivalId, entry);
+        LocalDate movedFrom = previousDate.equals(entry.getFestivalDate()) ? null : previousDate;
+        Set<String> performers = entry.getPerformerNames();
+        for (String performer : performers) {
+            artistFestivalService.syncFromTimetableEntry(festivalId, performer, new LineupUpdate(
+                    entry.getStageName(), entry.getFestivalDate(),
+                    previousPerformers.contains(performer) ? movedFrom : null));
+        }
+        // 이 공연에서 빠진 출연자
+        previousPerformers.removeAll(performers);
+        unregisterPerformers(festivalId, previousPerformers, previousDate);
+    }
+
+    // 이 항목의 출연자 중 같은 날짜에 다른 공연이 없는 사람 — 항목을 옮기거나 지우면 원래 날짜에는
+    // 더 이상 출연하지 않으므로 출연일도 함께 정리해야 한다.
+    private Set<String> findPerformersOnlyIn(TimetableEntry entry) {
+        Set<String> performers = entry.getPerformerNames();
+        timetableRepository.findByFestivalIdWithStage(entry.getFestivalId()).stream()
+                .filter(other -> !other.getId().equals(entry.getId()))
+                .filter(other -> other.getFestivalDate().equals(entry.getFestivalDate()))
+                .forEach(other -> performers.removeAll(other.getPerformerNames()));
+        return performers;
+    }
+
+    private void unregisterPerformers(Long festivalId, Set<String> performers, LocalDate date) {
+        performers.forEach(performer -> artistFestivalService.unregisterTimetableDay(festivalId, performer, date));
     }
 
     private record StageResolution(String stageName, Stage stage) {}
@@ -178,10 +203,8 @@ public class TimetableService {
 
     private void broadcastLineupUpdate(Long festivalId, TimetableEntry entry) {
         LineupUpdate lineup = new LineupUpdate(entry.getStageName(), entry.getFestivalDate());
-        artistFestivalService.syncFromTimetableEntry(festivalId, entry.getArtistName(), lineup);
-        for (TimetableEntryMember member : entry.getMembers()) {
-            artistFestivalService.syncFromTimetableEntry(festivalId, member.getArtistName(), lineup);
-        }
+        entry.getPerformerNames().forEach(performer ->
+                artistFestivalService.syncFromTimetableEntry(festivalId, performer, lineup));
     }
 
     private void syncMembers(TimetableEntry entry, List<Long> memberArtistIds) {
@@ -193,6 +216,8 @@ public class TimetableService {
     public void deleteEntry(Long festivalId, Long entryId) {
         TimetableEntry entry = EntityLoader.getOrThrow(timetableRepository::findById, entryId, "타임테이블 항목");
         EntityLoader.requireBelongsToFestival(festivalId, entry.getFestivalId(), "항목이");
+        Set<String> performers = findPerformersOnlyIn(entry);
         timetableRepository.delete(entry);
+        unregisterPerformers(festivalId, performers, entry.getFestivalDate());
     }
 }

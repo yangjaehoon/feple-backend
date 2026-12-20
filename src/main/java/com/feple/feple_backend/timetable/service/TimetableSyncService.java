@@ -7,6 +7,8 @@ import com.feple.feple_backend.timetable.entity.TimetableEntry;
 import com.feple.feple_backend.timetable.repository.TimetableRepository;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
@@ -27,13 +29,10 @@ public class TimetableSyncService {
     private final StageRepository stageRepository;
 
     /**
-     * syncStage가 스테이지를 찾지 못해 예외를 던질 상황인지 미리 확인한다. 일괄 수정처럼 행 단위로
-     * 실패를 건너뛰어야 하는 호출부는, syncStage를 호출한 뒤 예외를 catch하는 대신 이 메서드로
-     * 먼저 걸러야 한다 — syncStage는 별도 빈의 @Transactional이라 예외가 프록시 밖으로 나오는
+     * syncDays가 스테이지를 찾지 못해 예외를 던질 상황인지 미리 확인한다. 일괄 수정처럼 아티스트 단위로
+     * 실패를 건너뛰어야 하는 호출부는, syncDays를 호출한 뒤 예외를 catch하는 대신 이 메서드로
+     * 먼저 걸러야 한다 — syncDays는 별도 빈의 @Transactional이라 예외가 프록시 밖으로 나오는
      * 순간 호출부 트랜잭션이 rollback-only로 마킹되고, catch로 삼켜도 되돌릴 수 없다.
-     *
-     * <p>분기 조건은 syncStage의 조기 반환과 동일하게 유지해야 한다 — 어긋나면 syncStage가
-     * 조회하지 않을 스테이지를 여기서 요구하거나 그 반대가 된다.
      */
     @Transactional(readOnly = true)
     public boolean canSyncStage(Long festivalId, String newStage, String oldStage) {
@@ -41,29 +40,25 @@ public class TimetableSyncService {
         return stageRepository.existsByFestivalIdAndName(festivalId, newStage);
     }
 
+    // 라인업에서 바뀐 출연일을 그 날짜의 타임테이블 항목에만 반영한다. 다른 날짜의 공연은 건드리지 않는다.
     // TimetableService의 다른 변경 메서드와 동일하게 "timetable" 캐시(30분 TTL, key=festivalId)를
     // 비운다 — 여기서 빠뜨리면 라인업 그리드에서 바꾼 스테이지/날짜가 캐시 만료 전까지 반영 안 된다.
     @Transactional
     @CacheEvict(value = "timetable", key = "#festivalId")
-    public void syncStage(Long festivalId, String artistName, String newStage, String oldStage) {
-        if (newStage == null || newStage.equals(oldStage)) return;
-        Stage stage = EntityLoader.getOrThrow(
-                name -> stageRepository.findByFestivalIdAndName(festivalId, name), newStage, "스테이지");
-        timetableRepository.findByFestivalIdAndArtistName(festivalId, artistName)
-                .forEach(entry -> entry.updateStage(stage));
-    }
-
-    @Transactional
-    @CacheEvict(value = "timetable", key = "#festivalId")
-    public void syncDate(Long festivalId, String artistName, LocalDate newDate, LocalDate oldDate) {
-        if (newDate == null || newDate.equals(oldDate)) return;
-        List<TimetableEntry> entries = timetableRepository.findByFestivalIdAndArtistName(festivalId, artistName);
-        if (oldDate != null) {
-            entries.stream()
-                    .filter(e -> oldDate.equals(e.getFestivalDate()))
-                    .forEach(e -> e.updateDate(newDate));
-        } else {
-            entries.forEach(e -> e.updateDate(newDate));
+    public void syncDays(Long festivalId, String artistName, List<LineupDayChange> changes) {
+        // 옮기기 전 날짜로 미리 묶어 둔다 — 하나씩 조회하며 옮기면 두 날짜를 맞바꿀 때 공연이 한쪽으로 합쳐진다.
+        Map<LocalDate, List<TimetableEntry>> entriesByDate = timetableRepository
+                .findByFestivalIdAndArtistName(festivalId, artistName).stream()
+                .collect(Collectors.groupingBy(TimetableEntry::getFestivalDate));
+        for (LineupDayChange change : changes) {
+            List<TimetableEntry> entries = entriesByDate.getOrDefault(change.previousDate(), List.of());
+            if (entries.isEmpty()) continue;
+            entries.forEach(entry -> entry.updateDate(change.newDate()));
+            if (change.newStage() != null) {
+                Stage stage = EntityLoader.getOrThrow(
+                        name -> stageRepository.findByFestivalIdAndName(festivalId, name), change.newStage(), "스테이지");
+                entries.forEach(entry -> entry.updateStage(stage));
+            }
         }
     }
 

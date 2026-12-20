@@ -31,54 +31,24 @@
             <table>
                 <thead>
                 <tr>
-                    <th>참여 날짜</th>
                     <th>아티스트</th>
                     <th>장르</th>
-                    <th>공연 시간</th>
-                    <th>스테이지</th>
+                    <th>출연일 · 스테이지 · 공연 시간</th>
                     <th>삭제</th>
                 </tr>
                 </thead>
                 <tbody>
                 <tr th:each="af : ${participatingArtistsByName}">
-                    <td>
-                        <input type="hidden" name="afIds" th:value="${af.artistFestivalId}"/>
-                        <input type="date" name="performanceDates"
-                               th:value="${af.performanceDate != null ? af.performanceDate : (festival.startDate == festival.endDate ? festival.startDate : null)}"
-                               th:min="${festival.startDate}"
-                               th:max="${festival.endDate}"
-                               class="compact-input-date"/>
-                    </td>
                     <td class="td-bold" th:text="${af.artistName}"></td>
                     <td><span class="badge badge-genre" th:text="${af.artistGenre}"></span></td>
-                    <td>
-                        <!-- 타임테이블에 등록된 슬롯 표시 -->
-                        <th:block th:if="${!timetableByArtist.get(af.artistName).isEmpty()}">
-                            <div th:each="slot : ${timetableByArtist.get(af.artistName)}"
-                                 class="slot-row">
-                                <span class="slot-muted" th:text="${slot.festivalDate}"></span>
-                                <span class="slot-bold"
-                                      th:text="${slot.startTime} + ' ~ ' + ${slot.endTime}"></span>
-                            </div>
+                    <td class="lineup-days" th:data-af-id="${af.artistFestivalId}">
+                        <!-- th:replace는 같은 태그의 th:each보다 먼저 처리되므로 반복은 바깥 블록에서 한다 -->
+                        <th:block th:each="day : ${af.editableDays}">
+                            <div th:replace="~{:: lineupDayRow(${af.artistFestivalId}, ${day}, ${timetableByArtist.get(af.artistName)})}"></div>
                         </th:block>
-                        <!-- 타임테이블 미입력 -->
-                        <span th:if="${timetableByArtist.get(af.artistName).isEmpty()}"
-                              class="badge badge-danger">미입력</span>
-                    </td>
-                    <td>
-                        <th:block th:if="${!stages.isEmpty()}">
-                            <select name="stageNames" class="stage-select">
-                                <option value="">— 미지정 —</option>
-                                <option th:each="s : ${stages}"
-                                        th:value="${s.name}"
-                                        th:text="${s.name}"
-                                        th:selected="${s.name == af.stageName}"></option>
-                            </select>
-                        </th:block>
-                        <th:block th:if="${stages.isEmpty()}">
-                            <span class="hint">스테이지 없음</span>
-                            <input type="hidden" name="stageNames" th:value="${af.stageName}"/>
-                        </th:block>
+                        <!-- 하루짜리 페스티벌은 날짜를 더 추가할 수 없다 -->
+                        <button type="button" class="btn btn-secondary btn-sm lineup-day-add"
+                                th:if="${festival.startDate != festival.endDate}">+ 날짜</button>
                     </td>
                     <td>
                         <button type="submit"
@@ -86,11 +56,49 @@
                                 class="btn btn-ghost-danger btn-sm">삭제</button>
                     </td>
                 </tr>
-                <tr th:replace="${#lists.isEmpty(participatingArtists)} ? ~{admin/fragments :: emptyRow(6, '참여 아티스트가 없습니다.')} : ~{}"></tr>
+                <tr th:replace="${#lists.isEmpty(participatingArtists)} ? ~{admin/fragments :: emptyRow(4, '참여 아티스트가 없습니다.')} : ~{}"></tr>
                 </tbody>
             </table>
         </div>
     </form>
+
+    <!-- "+ 날짜" 버튼이 복제하는 빈 행 (admin-festival-detail-artists.js) -->
+    <template id="lineup-day-template">
+        <div th:replace="~{:: lineupDayRow(null, null, null)}"></div>
+    </template>
+</div>
+
+<!-- 출연일 한 행. 네 개의 name 필드는 서버에서 행 순서로 짝지으므로 행마다 하나씩 반드시 있어야 한다.
+     originalDates는 이미 등록된 날짜를 바꿀 때 그 날짜의 타임테이블만 옮기기 위한 원래 날짜다. -->
+<div th:fragment="lineupDayRow(afId, day, slots)" class="lineup-day">
+    <input type="hidden" name="afIds" th:value="${afId}"/>
+    <input type="hidden" name="originalDates" th:value="${day?.date}"/>
+    <input type="date" name="performanceDates" aria-label="출연일"
+           th:value="${day?.date != null ? day.date : (festival.startDate == festival.endDate ? festival.startDate : null)}"
+           th:min="${festival.startDate}"
+           th:max="${festival.endDate}"
+           th:required="${day != null and day.timetabled}"
+           class="compact-input-date"/>
+    <select name="stageNames" class="stage-select" aria-label="스테이지" th:if="${!stages.isEmpty()}">
+        <option value="">— 미지정 —</option>
+        <option th:each="s : ${stages}"
+                th:value="${s.name}"
+                th:text="${s.name}"
+                th:selected="${s.name == day?.stageName}"></option>
+    </select>
+    <th:block th:if="${stages.isEmpty()}">
+        <span class="hint">스테이지 없음</span>
+        <input type="hidden" name="stageNames" th:value="${day?.stageName}"/>
+    </th:block>
+    <!-- 타임테이블이 있는 날짜는 지워도 타임테이블 때문에 다시 나타나므로 삭제 버튼 대신 시간을 보여준다 -->
+    <span class="lineup-day-slots" th:if="${day != null and day.timetabled}">
+        <span th:each="slot : ${slots}" th:if="${slot.festivalDate == day.date}" class="slot-bold"
+              th:text="${slot.startTime} + ' ~ ' + ${slot.endTime}"></span>
+    </span>
+    <th:block th:unless="${day != null and day.timetabled}">
+        <span class="badge badge-danger">시간 미입력</span>
+        <button type="button" class="btn btn-ghost-danger btn-sm lineup-day-remove" aria-label="이 날짜 삭제">×</button>
+    </th:block>
 </div>
 
 </body>

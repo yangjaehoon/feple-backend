@@ -249,21 +249,21 @@ class ArtistLineupOcrServiceTest {
                 List.of(new LineupOcrArtistEntry(10L, "2026-08-01"), new LineupOcrArtistEntry(20L, null)), null));
 
         verify(artistFestivalService).linkArtistsToFestival(
-                eq(1L), eq(List.of(10L, 20L)), eq(Map.of(10L, LocalDate.of(2026, 8, 1))));
+                eq(1L), eq(List.of(10L, 20L)), eq(Map.of(10L, List.of(LocalDate.of(2026, 8, 1)))));
     }
 
     @Test
-    void applyArtistLineup_같은_아티스트가_여러_행에_매칭되면_먼저_나온_행의_날짜를_유지() {
-        // DAY1/DAY2 포스터 구역에 같은 아티스트가 매칭되면 실제로 저장되는 첫 번째 행(중복 판정
-        // 기준과 동일)의 날짜가 남아야 한다 — 나중 값으로 덮어써 엉뚱한 날짜가 저장되면 안 됨
+    void applyArtistLineup_같은_아티스트가_여러_날짜에_나오면_모든_날짜를_전달() {
         given(artistFestivalService.linkArtistsToFestival(eq(1L), any(), any()))
-                .willReturn(new ArtistFestivalService.LinkArtistsResult(1, 1, 0));
+                .willReturn(new ArtistFestivalService.LinkArtistsResult(1, 0, 0));
 
-        ocrService.applyArtistLineup(new LineupOcrApplyRequestDto(1L,
+        LineupApplyResult result = ocrService.applyArtistLineup(new LineupOcrApplyRequestDto(1L,
                 List.of(new LineupOcrArtistEntry(10L, "2026-08-01"), new LineupOcrArtistEntry(10L, "2026-08-02")), null));
 
         verify(artistFestivalService).linkArtistsToFestival(
-                eq(1L), eq(List.of(10L, 10L)), eq(Map.of(10L, LocalDate.of(2026, 8, 1))));
+                eq(1L), eq(List.of(10L)),
+                eq(Map.of(10L, List.of(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 2)))));
+        assertThat(result.requested()).isEqualTo(1);
     }
 
     @Test

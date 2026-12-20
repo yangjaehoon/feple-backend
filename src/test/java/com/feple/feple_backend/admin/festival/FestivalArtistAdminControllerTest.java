@@ -1,6 +1,5 @@
 package com.feple.feple_backend.admin.festival;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.*;
 import static org.mockito.Mockito.mock;
@@ -11,10 +10,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.feple.feple_backend.admin.log.AdminLogService;
 import com.feple.feple_backend.artist.service.ArtistAdminService;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
+import com.feple.feple_backend.artistfestival.entity.LineupUpdate;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
 import com.feple.feple_backend.festival.dto.FestivalResponseDto;
 import com.feple.feple_backend.festival.service.FestivalAdminService;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -123,26 +125,6 @@ class FestivalArtistAdminControllerTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON));
     }
 
-    // ── POST /admin/festivals/{festivalId}/artists/{artistFestivalId}/edit ─────
-
-    @Test
-    void 라인업_수정_성공() throws Exception {
-        mockMvc.perform(post("/admin/festivals/1/artists/2/edit")
-                        .param("stageName", "MAIN")
-                        .param("performanceDate", "2026-06-01"))
-                .andExpect(redirectedUrl("/admin/festivals/1#artists"))
-                .andExpect(flash().attribute("successMessage", "라인업이 수정되었습니다."));
-    }
-
-    @Test
-    void 라인업_수정_실패_errorMessage_설정() throws Exception {
-        willThrow(new RuntimeException("오류"))
-                .given(artistFestivalService).updateArtistFestival(anyLong(), anyLong(), any());
-
-        mockMvc.perform(post("/admin/festivals/1/artists/2/edit"))
-                .andExpect(flash().attribute("errorMessage", "라인업 수정 중 오류가 발생했습니다."));
-    }
-
     // ── POST /admin/festivals/{festivalId}/artists/batch-edit ─────────────────
 
     @Test
@@ -152,6 +134,7 @@ class FestivalArtistAdminControllerTest {
 
         mockMvc.perform(post("/admin/festivals/1/artists/batch-edit")
                         .param("afIds", "2", "3")
+                        .param("originalDates", "", "")
                         .param("performanceDates", "2026-06-01", "2026-06-02")
                         .param("stageNames", "MAIN", "SIDE"))
                 .andExpect(redirectedUrl("/admin/festivals/1#artists"))
@@ -165,6 +148,7 @@ class FestivalArtistAdminControllerTest {
 
         mockMvc.perform(post("/admin/festivals/1/artists/batch-edit")
                         .param("afIds", "2")
+                        .param("originalDates", "")
                         .param("performanceDates", "2026-06-01")
                         .param("stageNames", "MAIN"))
                 .andExpect(redirectedUrl("/admin/festivals/1#artists"))
@@ -178,37 +162,54 @@ class FestivalArtistAdminControllerTest {
 
         mockMvc.perform(post("/admin/festivals/1/artists/batch-edit")
                         .param("afIds", "2", "3")
+                        .param("originalDates", "", "")
                         .param("performanceDates", "2026-06-01", "2026-06-02")
                         .param("stageNames", "MAIN", "SIDE"))
                 .andExpect(redirectedUrl("/admin/festivals/1#artists"))
-                .andExpect(flash().attribute("errorMessage", "1건 수정 완료, 1건 실패. 항목을 확인해 주세요."));
+                .andExpect(flash().attribute("errorMessage", startsWith("1건 수정 완료, 1건 실패.")));
 
         then(adminLogService).should().log(any(), any(), any(), eq("1건 일괄 수정"));
     }
 
     @Test
-    void 라인업_일괄수정_같은_afId_중복행은_마지막_값으로_병합() throws Exception {
+    void 라인업_일괄수정_같은_아티스트의_여러_행은_출연일_목록으로_묶임() throws Exception {
         given(artistFestivalService.updateArtistFestivalsBatch(eq(1L), any()))
                 .willReturn(new ArtistFestivalService.BatchUpdateResult(1, 0));
 
         mockMvc.perform(post("/admin/festivals/1/artists/batch-edit")
                         .param("afIds", "2", "2")
-                        .param("performanceDates", "2026-06-01", "2026-06-02")
+                        .param("originalDates", "2026-06-01", "")
+                        .param("performanceDates", "2026-06-01", "2026-06-03")
                         .param("stageNames", "MAIN", "SIDE"))
-                .andExpect(redirectedUrl("/admin/festivals/1#artists"))
+                .andExpect(redirectedUrl("/admin/festivals/1#artists"));
+
+        then(artistFestivalService).should().updateArtistFestivalsBatch(1L, Map.of(2L, List.of(
+                new LineupUpdate("MAIN", LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 1)),
+                new LineupUpdate("SIDE", LocalDate.of(2026, 6, 3), null))));
+    }
+
+    // 스프링은 값이 하나뿐인 파라미터를 List로 바꿀 때 콤마로 쪼개고 빈 문자열은 빈 목록으로 만든다.
+    @Test
+    void 라인업_일괄수정_행이_하나이고_빈_값이나_콤마가_있어도_저장됨() throws Exception {
+        given(artistFestivalService.updateArtistFestivalsBatch(eq(1L), any()))
+                .willReturn(new ArtistFestivalService.BatchUpdateResult(1, 0));
+
+        mockMvc.perform(post("/admin/festivals/1/artists/batch-edit")
+                        .param("afIds", "2")
+                        .param("originalDates", "")
+                        .param("performanceDates", "")
+                        .param("stageNames", "MAIN, 2F"))
                 .andExpect(flash().attribute("successMessage", "라인업이 일괄 수정되었습니다."));
 
-        org.mockito.ArgumentCaptor<java.util.Map<Long, com.feple.feple_backend.artistfestival.entity.LineupUpdate>> captor =
-                org.mockito.ArgumentCaptor.forClass(java.util.Map.class);
-        then(artistFestivalService).should().updateArtistFestivalsBatch(eq(1L), captor.capture());
-        assertThat(captor.getValue()).hasSize(1);
-        assertThat(captor.getValue().get(2L).stageName()).isEqualTo("SIDE");
+        then(artistFestivalService).should()
+                .updateArtistFestivalsBatch(1L, Map.of(2L, List.of(new LineupUpdate("MAIN, 2F", null, null))));
     }
 
     @Test
     void 라인업_일괄수정_행개수_불일치시_요청_거부() throws Exception {
         mockMvc.perform(post("/admin/festivals/1/artists/batch-edit")
                         .param("afIds", "2", "3")
+                        .param("originalDates", "")
                         .param("performanceDates", "2026-06-01")
                         .param("stageNames", "MAIN", "SIDE"))
                 .andExpect(redirectedUrl("/admin/festivals/1#artists"))

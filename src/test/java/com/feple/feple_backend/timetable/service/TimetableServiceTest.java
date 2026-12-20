@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 
 import com.feple.feple_backend.artist.entity.Artist;
 import com.feple.feple_backend.artist.repository.ArtistRepository;
+import com.feple.feple_backend.artistfestival.entity.LineupUpdate;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.festival.repository.FestivalRepository;
@@ -311,6 +312,72 @@ class TimetableServiceTest {
         timetableService.updateEntry(1L, 100L, dto);
 
         assertThat(existing.getArtistName()).isEqualTo("수정된아티스트");
+    }
+
+    @Test
+    void 항목의_날짜를_옮기면_출연일도_원래_날짜에서_옮긴다() {
+        TimetableEntry existing = entry(100L, festival(1L), "아이유", "메인");
+        given(timetableRepository.findById(100L)).willReturn(Optional.of(existing));
+        given(timetableRepository.findByFestivalIdWithStage(1L)).willReturn(List.of(existing));
+
+        timetableService.updateEntry(1L, 100L, movedTo(LocalDate.of(2026, 8, 2)));
+
+        verify(artistFestivalService).syncFromTimetableEntry(1L, "아이유",
+                new LineupUpdate("메인", LocalDate.of(2026, 8, 2), LocalDate.of(2026, 8, 1)));
+    }
+
+    @Test
+    void 원래_날짜에_다른_공연이_남아있으면_출연일을_추가만_한다() {
+        Festival f = festival(1L);
+        TimetableEntry existing = entry(100L, f, "아이유", "메인");
+        given(timetableRepository.findById(100L)).willReturn(Optional.of(existing));
+        given(timetableRepository.findByFestivalIdWithStage(1L))
+                .willReturn(List.of(existing, entry(101L, f, "아이유", "서브")));
+
+        timetableService.updateEntry(1L, 100L, movedTo(LocalDate.of(2026, 8, 2)));
+
+        verify(artistFestivalService).syncFromTimetableEntry(1L, "아이유",
+                new LineupUpdate("메인", LocalDate.of(2026, 8, 2), null));
+    }
+
+    @Test
+    void 항목의_아티스트를_바꾸면_빠진_아티스트의_출연일을_정리한다() {
+        TimetableEntry existing = entry(100L, festival(1L), "아이유", "메인");
+        given(timetableRepository.findById(100L)).willReturn(Optional.of(existing));
+
+        timetableService.updateEntry(1L, 100L, requestDto("싸이", "메인", LocalTime.of(19, 0), LocalTime.of(20, 0)));
+
+        verify(artistFestivalService).unregisterTimetableDay(1L, "아이유", LocalDate.of(2026, 8, 1));
+    }
+
+    @Test
+    void 항목을_지우면_그_날짜에_다른_공연이_없는_출연자만_출연일을_정리한다() {
+        Festival f = festival(1L);
+        TimetableEntry deleted = entry(100L, f, "아이유", "메인");
+        given(timetableRepository.findById(100L)).willReturn(Optional.of(deleted));
+        given(timetableRepository.findByFestivalIdWithStage(1L)).willReturn(List.of(deleted));
+
+        timetableService.deleteEntry(1L, 100L);
+
+        verify(artistFestivalService).unregisterTimetableDay(1L, "아이유", LocalDate.of(2026, 8, 1));
+    }
+
+    @Test
+    void 공지_항목은_아티스트와_이름이_같아도_출연일로_등록하지_않는다() {
+        Festival f = festival(1L);
+        given(festivalRepository.findById(1L)).willReturn(Optional.of(f));
+        given(timetableRepository.save(any(TimetableEntry.class))).willAnswer(inv -> inv.getArgument(0));
+
+        timetableService.createEntry(1L, requestDto("아이유", TimetableEntry.ANNOUNCEMENT_SENTINEL,
+                LocalTime.of(19, 0), LocalTime.of(20, 0)));
+
+        verify(artistFestivalService, never()).syncFromTimetableEntry(any(), any(), any());
+    }
+
+    private TimetableEntryRequestDto movedTo(LocalDate date) {
+        TimetableEntryRequestDto dto = requestDto("아이유", "메인", LocalTime.of(19, 0), LocalTime.of(20, 0));
+        dto.setFestivalDate(date);
+        return dto;
     }
 
     @Test

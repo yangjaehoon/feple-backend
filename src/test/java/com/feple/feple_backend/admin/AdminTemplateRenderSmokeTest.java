@@ -1,9 +1,12 @@
 package com.feple.feple_backend.admin;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.feple.feple_backend.appconfig.dto.AppConfigFormDto;
 import com.feple.feple_backend.artist.dto.ArtistRequestDto;
+import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
+import com.feple.feple_backend.artistfestival.dto.PerformanceDayDto;
 import com.feple.feple_backend.festival.dto.FestivalRequestDto;
 import com.feple.feple_backend.notice.dto.NoticeRequestDto;
 import java.io.IOException;
@@ -21,6 +24,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.core.convert.TypeDescriptor;
@@ -218,6 +222,29 @@ class AdminTemplateRenderSmokeTest {
         assertThatCode(() -> engine.process(view, ctx))
                 .as("템플릿 렌더 실패: %s", view)
                 .doesNotThrowAnyException();
+    }
+
+    // 회귀: 한 태그에 th:each와 th:replace를 함께 쓰면 th:replace가 먼저 처리돼 출연일이 여러 날이어도
+    // 빈 행 하나만 나온다. 예외가 나지 않아 위 테스트로는 잡히지 않고, 그대로 저장하면 출연일이 지워진다.
+    @Test
+    void 참여_아티스트의_출연일마다_수정할_행이_렌더된다() {
+        MockHttpServletRequest req = new MockHttpServletRequest(servletContext);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        Map<String, Object> model = model("admin/festival/detail", req, res);
+        ArtistFestivalResponseDto artist = ArtistFestivalResponseDto.builder()
+                .artistFestivalId(7L).artistName("아이유")
+                .days(List.of(new PerformanceDayDto("2026-08-07", "메인", true),
+                        new PerformanceDayDto("2026-08-09", null, false)))
+                .build();
+        model.put("participatingArtistsByName", List.of(artist));
+        model.put("timetableByArtist", Map.of("아이유", List.of()));
+
+        String html = engine.process("admin/festival/detail",
+                new WebContext(webApp.buildExchange(req, res), Locale.KOREAN, model));
+
+        assertThat(html)
+                .containsPattern("name=\"originalDates\" value=\"2026-08-07\"")
+                .containsPattern("name=\"originalDates\" value=\"2026-08-09\"");
     }
 
     // ── 모델 ────────────────────────────────────────────────────────────
