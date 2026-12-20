@@ -1,0 +1,148 @@
+package com.feple.feple_backend.timetable.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+
+import com.feple.feple_backend.artist.entity.Artist;
+import com.feple.feple_backend.artist.repository.ArtistRepository;
+import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
+import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
+import com.feple.feple_backend.festival.entity.Festival;
+import com.feple.feple_backend.festival.repository.FestivalRepository;
+import com.feple.feple_backend.global.bulk.BulkResult;
+import com.feple.feple_backend.global.bulk.BulkResult.Status;
+import com.feple.feple_backend.stage.entity.Stage;
+import com.feple.feple_backend.stage.service.StageService;
+import com.feple.feple_backend.timetable.dto.TimetableEntryRequestDto;
+import com.feple.feple_backend.timetable.entity.TimetableEntry;
+import com.feple.feple_backend.timetable.repository.TimetableRepository;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class TimetableBulkServiceTest {
+
+    @Mock TimetableService timetableService;
+    @Mock StageService stageService;
+    @Mock ArtistFestivalService artistFestivalService;
+    @Mock ArtistRepository artistRepository;
+    @Mock FestivalRepository festivalRepository;
+    @Mock TimetableRepository timetableRepository;
+    @Captor ArgumentCaptor<TimetableEntryRequestDto> requests;
+
+    private TimetableBulkService service;
+
+    private final Festival festival = Festival.builder().id(7L).title("락페")
+            .startDate(LocalDate.of(2026, 8, 7)).endDate(LocalDate.of(2026, 8, 9)).build();
+
+    @BeforeEach
+    void setUp() {
+        service = new TimetableBulkService(timetableService, stageService, artistFestivalService, artistRepository,
+                new TimetableBulkWriter(festivalRepository, timetableRepository, timetableService, artistFestivalService));
+        given(timetableService.getFestivalOrThrow(7L)).willReturn(festival);
+        given(festivalRepository.findByIdForUpdate(7L)).willReturn(Optional.of(festival));
+        given(stageService.getStages(7L)).willReturn(List.of(
+                Stage.builder().id(1L).name("Main Stage").build(),
+                Stage.builder().id(2L).name("Sub").build(), Stage.builder().id(3L).name("Sub").build()));
+        lenient().when(timetableRepository.findByFestivalIdWithStage(7L)).thenReturn(List.of());
+        given(artistRepository.findAllWithAliases()).willReturn(List.of(
+                Artist.builder().id(1L).name("아이유").nameEn("IU").aliases(List.of("이지은")).build(),
+                Artist.builder().id(2L).name("하루").nameEn("Haru").build(),
+                Artist.builder().id(3L).name("하루").build()));
+        given(artistFestivalService.getArtistFestivals(7L))
+                .willReturn(List.of(ArtistFestivalResponseDto.builder().artistId(3L).artistName("하루").build()));
+    }
+
+    private static List<Status> statuses(BulkResult result) {
+        return result.rows().stream().map(BulkResult.Row::status).toList();
+    }
+
+    @Test
+    void 이름_영문명_별명으로_찾고_라인업에_추가한_뒤_공연을_저장한다() {
+        BulkResult result = service.addEntries(7L,
+                "날짜,스테이지,아티스트,시작,종료\n2026-08-07,main stage,iu,19:00,20:00\n2026.8.8\t\t이지은\t9:30");
+
+        assertThat(statuses(result)).containsExactly(Status.ADDED, Status.ADDED);
+        assertThat(result.rows().get(1).detail()).contains("09:30 ~ 10:10 (종료 추정)", "스테이지 미지정");
+        then(artistFestivalService).should().linkArtistsToFestival(7L, List.of(1L));
+        then(timetableService).should(times(2)).createEntry(eq(festival), requests.capture());
+        assertThat(requests.getAllValues()).extracting(TimetableEntryRequestDto::getArtistName).containsOnly("아이유");
+        assertThat(requests.getAllValues().get(0).getStageName()).isEqualTo("Main Stage");
+        assertThat(requests.getAllValues().get(1).getEndTime()).isNull();
+    }
+
+    @Test
+    void 이미_있는_공연은_건너뛰고_같은_날_다른_시간은_추가한다() {
+        given(timetableRepository.findByFestivalIdWithStage(7L)).willReturn(List.of(TimetableEntry.builder()
+                .artistName("아이유").festivalDate(LocalDate.of(2026, 8, 7))
+                .startTime(LocalTime.of(19, 0)).endTime(LocalTime.of(20, 0)).build()));
+
+        BulkResult result = service.addEntries(7L,
+                "2026-08-07,,아이유,19:00\n2026-08-07,,아이유,22:00\n2026-08-07,,아이유,22:00");
+
+        assertThat(statuses(result)).containsExactly(Status.SKIPPED, Status.ADDED, Status.SKIPPED);
+    }
+
+    @Test
+    void 이름이_같은_아티스트는_라인업에_있는_쪽으로_정한다() {
+        BulkResult result = service.addEntries(7L, "2026-08-07,,하루,19:00");
+
+        assertThat(statuses(result)).containsExactly(Status.ADDED);
+        then(artistFestivalService).should().linkArtistsToFestival(7L, List.of(3L));
+    }
+
+    @Test
+    void 영문명으로_찾은_아티스트와_이름이_같은_다른_사람이_라인업에_있으면_그_줄만_거부한다() {
+        BulkResult result = service.addEntries(7L, "2026-08-07,,Haru,19:00\n2026-08-07,,아이유,19:00");
+
+        assertThat(statuses(result)).containsExactly(Status.FAILED, Status.ADDED);
+        assertThat(result.rows().get(0).detail()).contains("이름이 같은 아티스트");
+    }
+
+    @Test
+    void 자정은_종료_시간으로만_24시로_적을_수_있다() {
+        BulkResult result = service.addEntries(7L, "2026-08-07,,아이유,23:00,24:00\n2026-08-07,,아이유,24:00");
+
+        assertThat(statuses(result)).containsExactly(Status.ADDED, Status.FAILED);
+        assertThat(result.rows().get(0).detail()).contains("23:00 ~ 00:00");
+    }
+
+    @Test
+    void 잘못된_줄은_이유를_알리고_저장하지_않는다() {
+        BulkResult result = service.addEntries(7L, String.join("\n",
+                "8월 7일,,아이유,19:00",
+                "2026-08-10,,아이유,19:00",
+                "2026-08-07,없는무대,아이유,19:00",
+                "2026-08-07,sub,아이유,19:00",
+                "2026-08-07,,모르는가수,19:00",
+                "2026-08-07,,아이유,저녁",
+                "2026-08-07,,아이유,11:00,10:00"));
+
+        assertThat(statuses(result)).containsOnly(Status.FAILED);
+        assertThat(result.rows()).extracting(BulkResult.Row::detail).satisfiesExactly(
+                detail -> assertThat(detail).contains("형식으로 입력"),
+                detail -> assertThat(detail).contains("기간이 아닌"),
+                detail -> assertThat(detail).contains("없는무대", "Main Stage"),
+                detail -> assertThat(detail).contains("이름이 같은 스테이지"),
+                detail -> assertThat(detail).contains("등록되지 않은 아티스트"),
+                detail -> assertThat(detail).contains("시작 시간"),
+                detail -> assertThat(detail).contains("종료 시간은 시작 시간보다"));
+        then(timetableService).should(never()).createEntry(any(Festival.class), any());
+        then(artistFestivalService).should(never()).linkArtistsToFestival(any(), any());
+    }
+}

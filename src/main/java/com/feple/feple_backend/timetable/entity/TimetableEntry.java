@@ -75,6 +75,10 @@ public class TimetableEntry {
     @Column(nullable = false)
     private LocalTime endTime;
 
+    // 종료 시간이 공지되지 않아 endTime을 기본 공연 시간으로 계산했는지 여부
+    @Column(nullable = false)
+    private boolean endTimeEstimated;
+
     @Column(length = 20)
     private String color;
 
@@ -141,8 +145,9 @@ public class TimetableEntry {
         this.stage        = fields.stage();
         this.stageName    = fields.stage() != null ? null : fields.stageName();
         this.festivalDate = fields.festivalDate();
-        this.startTime    = fields.startTime();
-        this.endTime      = fields.endTime();
+        this.startTime    = fields.time().start();
+        this.endTime      = fields.time().end();
+        this.endTimeEstimated = fields.time().estimated();
         this.color        = (fields.color() != null && !fields.color().isBlank()) ? fields.color().trim() : null;
     }
 }

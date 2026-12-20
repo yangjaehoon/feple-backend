@@ -47,6 +47,23 @@
             </form>
         </div>
 
+        <!-- 타임테이블 일괄 입력 폼 -->
+        <form th:action="@{/admin/festivals/{id}/timetable/bulk(id=${festival.id})}" method="post" class="card-mb">
+            <div class="form-field">
+                <label class="form-label" for="timetableText">타임테이블 한 번에 입력</label>
+                <textarea id="timetableText" name="timetableText" rows="6" required class="form-textarea"
+                          aria-describedby="timetableText-hint"
+                          placeholder="2026-08-07, Main, 아이유, 19:00, 20:00&#10;2026-08-07, Sub1, 잔나비, 18:00"></textarea>
+                <div id="timetableText-hint" class="hint">
+                    한 줄에 "날짜, 스테이지, 아티스트, 시작, 종료" 형식으로 최대 200줄.
+                    종료를 비우면 시작 <span th:text="${defaultPerformanceMinutes}"></span>분 뒤로 계산하고 "종료 추정"으로 표시합니다.
+                    아티스트는 이름·영문명·별명으로 찾으며, 라인업에 없으면 라인업에도 추가합니다(시작 전 페스티벌이면 팔로워에게 알림이 갑니다).
+                    이미 등록된 공연은 건너뛰고, 실패한 줄은 이유를 알려줍니다.
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary" aria-label="타임테이블 한 번에 입력">한 번에 입력</button>
+        </form>
+
         <!-- 타임테이블 추가 폼 -->
         <form id="timetable-add-form"
               th:action="@{/admin/festivals/{id}/timetable(id=${festival.id})}"
@@ -100,8 +117,8 @@
                                class="compact-input"/>
                     </div>
                     <div>
-                        <label class="form-label-sm" for="endTime">종료</label>
-                        <input type="time" name="endTime" id="endTime" required
+                        <label class="form-label-sm" for="endTime">종료 (선택)</label>
+                        <input type="time" name="endTime" id="endTime"
                                class="compact-input"/>
                     </div>
                 </div>
@@ -179,8 +196,8 @@
                            class="compact-input-ops"/>
                 </div>
                 <div>
-                    <label class="form-label-ops" for="ops-endTime">종료</label>
-                    <input type="time" id="ops-endTime" name="endTime" required
+                    <label class="form-label-ops" for="ops-endTime">종료 (선택)</label>
+                    <input type="time" id="ops-endTime" name="endTime"
                            class="compact-input-ops"/>
                 </div>
                 <button type="submit" class="btn btn-warning btn-nowrap" aria-label="운영 항목 추가">+ 추가</button>
@@ -231,6 +248,7 @@
                             <span class="text-bold" th:text="${entry.startTime}"></span>
                             <span class="sep-muted">~</span>
                             <span class="text-bold" th:text="${entry.endTime}"></span>
+                            <span th:if="${entry.endTimeEstimated}" class="badge badge-warning">종료 추정</span>
                         </td>
                         <td class="td-bold" th:text="${entry.artistName}" style="white-space: pre-line;"></td>
                         <td>
@@ -240,7 +258,7 @@
                                     th:data-artist="${entry.artistName}"
                                     th:data-date="${entry.festivalDate}"
                                     th:data-start="${entry.startTime}"
-                                    th:data-end="${entry.endTime}"
+                                    th:data-end="${entry.endTimeEstimated ? '' : entry.endTime}"
                                     th:data-stage="${entry.stageName}"
                                     th:data-color="${entry.color}"
                                     th:data-member-ids="${entry.memberArtistIdsStr}"
@@ -309,9 +327,9 @@
                                    class="compact-input" required/>
                         </div>
                         <div>
-                            <label class="form-label-sm" for="tt-edit-end">종료</label>
+                            <label class="form-label-sm" for="tt-edit-end">종료 (비우면 추정)</label>
                             <input type="time" name="endTime" id="tt-edit-end"
-                                   class="compact-input" required/>
+                                   class="compact-input"/>
                         </div>
                     </div>
                     <div id="tt-edit-time-error" class="time-error" role="alert">⚠ 종료 시간은 시작 시간보다 늦어야 합니다.</div>

@@ -103,8 +103,8 @@ public class TimetableOcrService {
     private Optional<String> validateEntry(TimetableOcrResultDto entry) {
         if (entry.date() == null || entry.date().isBlank())
             return Optional.of("날짜 누락");
-        if (entry.startTime() == null || entry.endTime() == null)
-            return Optional.of("시작/종료 시간 누락");
+        if (entry.startTime() == null || entry.startTime().isBlank())
+            return Optional.of("시작 시간 누락");
         try {
             LocalDate.parse(entry.date());
         } catch (DateTimeParseException ex) {
@@ -112,11 +112,16 @@ public class TimetableOcrService {
         }
         try {
             LocalTime.parse(entry.startTime());
-            LocalTime.parse(entry.endTime());
+            parseEndTime(entry);
         } catch (DateTimeParseException ex) {
             return Optional.of("시간 형식 오류: " + entry.startTime() + "~" + entry.endTime());
         }
         return Optional.empty();
+    }
+
+    // 포스터에 시작 시간만 있는 경우가 많다 — 비어 있으면 저장할 때 기본 공연 시간으로 계산한다.
+    private static LocalTime parseEndTime(TimetableOcrResultDto entry) {
+        return entry.endTime() == null || entry.endTime().isBlank() ? null : LocalTime.parse(entry.endTime());
     }
 
     private TimetableEntryRequestDto toTimetableRequest(TimetableOcrResultDto entry) {
@@ -129,7 +134,7 @@ public class TimetableOcrService {
         req.setArtistName(entry.artist() != null ? entry.artist().trim() : "");
         req.setFestivalDate(LocalDate.parse(entry.date()));
         req.setStartTime(LocalTime.parse(entry.startTime()));
-        req.setEndTime(LocalTime.parse(entry.endTime()));
+        req.setEndTime(parseEndTime(entry));
         return req;
     }
 

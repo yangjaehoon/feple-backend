@@ -20,6 +20,7 @@ public class TimetableEntryResponseDto {
     private String festivalDate;
     private String startTime;
     private String endTime;
+    private boolean endTimeEstimated;
     private String color;
     private List<String> memberArtistNames;
     private List<String> memberArtistNameEnList;
@@ -39,6 +40,7 @@ public class TimetableEntryResponseDto {
                 .festivalDate(e.getFestivalDate().toString())
                 .startTime(e.getStartTime().format(HH_MM))
                 .endTime(e.getEndTime().format(HH_MM))
+                .endTimeEstimated(e.isEndTimeEstimated())
                 .color(e.getColor())
                 .memberArtistNames(members.stream().map(TimetableEntryMember::getArtistName).toList())
                 .memberArtistNameEnList(members.stream().map(TimetableEntryMember::getArtistNameEn).toList())

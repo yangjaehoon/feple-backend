@@ -28,7 +28,7 @@ public class TimetableEntryRequestDto {
     @DateTimeFormat(iso = DateTimeFormat.ISO.TIME)
     private LocalTime startTime;
 
-    @NotNull(message = "종료 시간은 필수입니다.")
+    /** 비워 두면 기본 공연 시간으로 계산한다 (PerformanceTime) */
     @DateTimeFormat(iso = DateTimeFormat.ISO.TIME)
     private LocalTime endTime;
 

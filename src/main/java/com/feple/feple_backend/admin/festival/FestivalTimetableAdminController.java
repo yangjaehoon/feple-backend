@@ -6,7 +6,9 @@ import com.feple.feple_backend.admin.log.AdminAction;
 import com.feple.feple_backend.admin.log.AdminLogService;
 import com.feple.feple_backend.admin.support.AdminActionUtils;
 import com.feple.feple_backend.admin.support.BindingResultUtils;
+import com.feple.feple_backend.global.bulk.BulkResult;
 import com.feple.feple_backend.timetable.dto.TimetableEntryRequestDto;
+import com.feple.feple_backend.timetable.service.TimetableBulkService;
 import com.feple.feple_backend.timetable.service.TimetableService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Slf4j
@@ -29,6 +32,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class FestivalTimetableAdminController {
 
     private final TimetableService timetableService;
+    private final TimetableBulkService timetableBulkService;
     private final AdminLogService adminLogService;
 
     @PostMapping
@@ -48,6 +52,23 @@ public class FestivalTimetableAdminController {
                 "타임테이블 항목이 추가되었습니다.",
                 e -> log.error("타임테이블 항목 추가 실패: festivalId={}", festivalId, e),
                 "항목 추가 중 오류가 발생했습니다.",
+                ra);
+        return AdminFestivalRedirects.timetable(festivalId);
+    }
+
+    @PostMapping("/bulk")
+    public String createTimetableEntriesInBulk(@PathVariable Long festivalId,
+                                               @RequestParam(defaultValue = "") String timetableText,
+                                               RedirectAttributes ra) {
+        AdminActionUtils.tryBulkAction(
+                () -> {
+                    BulkResult result = timetableBulkService.addEntries(festivalId, timetableText);
+                    adminLogService.log(AdminAction.FESTIVAL_TIMETABLE_ADD, "FESTIVAL", festivalId,
+                            "일괄 입력 " + result.getSummary());
+                    return result;
+                },
+                e -> log.error("타임테이블 일괄 입력 실패: festivalId={}", festivalId, e),
+                "타임테이블 일괄 입력 중 오류가 발생했습니다.",
                 ra);
         return AdminFestivalRedirects.timetable(festivalId);
     }

@@ -85,7 +85,20 @@ class TimetableOcrServiceTest {
         TimetableOcrApplyResultDto result = ocrService.applyEntries(req);
 
         assertThat(result.failedCount()).isEqualTo(1);
-        assertThat(result.failures().get(0).reason()).isEqualTo("시작/종료 시간 누락");
+        assertThat(result.failures().get(0).reason()).isEqualTo("시작 시간 누락");
+    }
+
+    @Test
+    void applyEntries_종료_시간이_없으면_비운_채로_저장한다() {
+        TimetableOcrResultDto entry = new TimetableOcrResultDto("아이유", "Main", "2024-07-20", "18:00", "", 95, null);
+        given(timetableService.createEntriesBatch(eq(festival), any()))
+                .willReturn(List.of(new TimetableService.BatchCreateResult(mock(TimetableEntry.class), null)));
+
+        TimetableOcrApplyResultDto result = ocrService.applyEntries(new TimetableOcrApplyRequestDto(1L, List.of(entry)));
+
+        assertThat(result.savedCount()).isEqualTo(1);
+        verify(timetableService).createEntriesBatch(eq(festival),
+                argThat(requests -> requests.get(0).getEndTime() == null));
     }
 
     @Test

@@ -138,6 +138,34 @@ class TimetableServiceTest {
     }
 
     @Test
+    void 종료시간을_비우면_기본_공연시간으로_계산하고_추정으로_표시한다() {
+        given(festivalRepository.findById(1L)).willReturn(Optional.of(festival(1L)));
+        given(timetableRepository.save(any(TimetableEntry.class))).willAnswer(inv -> inv.getArgument(0));
+
+        TimetableEntryResponseDto result =
+                timetableService.createEntry(1L, requestDto("아이유", "", LocalTime.of(23, 30), null));
+
+        assertThat(result.getEndTime()).isEqualTo("00:10");
+        assertThat(result.isEndTimeEstimated()).isTrue();
+    }
+
+    @Test
+    void 추정된_종료시간은_실제_시간을_입력하면_확정된다() {
+        TimetableEntry existing = TimetableEntry.builder()
+                .id(100L).festival(festival(1L)).artistName("아이유").stageName("메인")
+                .festivalDate(LocalDate.of(2026, 8, 1))
+                .startTime(LocalTime.of(19, 0)).endTime(LocalTime.of(19, 40)).endTimeEstimated(true)
+                .build();
+        given(timetableRepository.findById(100L)).willReturn(Optional.of(existing));
+
+        timetableService.updateEntry(1L, 100L,
+                requestDto("아이유", "메인", LocalTime.of(19, 0), LocalTime.of(20, 0)));
+
+        assertThat(existing.getEndTime()).isEqualTo(LocalTime.of(20, 0));
+        assertThat(existing.isEndTimeEstimated()).isFalse();
+    }
+
+    @Test
     void 심야공연_시간대는_역전되어도_허용() {
         Festival f = festival(1L);
         given(festivalRepository.findById(1L)).willReturn(Optional.of(f));

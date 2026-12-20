@@ -19,6 +19,7 @@ import com.feple.feple_backend.festival.suggestion.service.FestivalSuggestionAdm
 import com.feple.feple_backend.global.MusicGenre;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.global.exception.ResourceNotFoundException;
+import com.feple.feple_backend.timetable.entity.PerformanceTime;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -310,6 +311,7 @@ public class FestivalAdminController {
                     model.addAttribute("googleMapsKey",              detail.googleMapsKey());
                     model.addAttribute("setlistCounts",              detail.setlistCounts());
                     model.addAttribute("announcementStageName",          detail.announcementStageName());
+                    model.addAttribute("defaultPerformanceMinutes",  PerformanceTime.DEFAULT_MINUTES);
                     model.addAttribute("ratingStats",                detail.ratingStats());
                     model.addAttribute("returnUrl", params.toListUrl());
                 },
