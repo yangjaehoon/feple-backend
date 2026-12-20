@@ -108,7 +108,7 @@ class AdminTemplateRenderSmokeTest {
             "backUrl", "returnUrl", "resetHref", "baseUrl", "extraParams", "pageTitle",
             "active", "errorMessage", "successMessage", "loginError", "googleMapsKey",
             "kakaoMapsKey", "returnKeyword", "returnStatus", "announcementStageName",
-            "adminUsername");
+            "adminUsername", "activeTab");
 
     // Self 멤버 이름이 아래에 정확히 일치하면 boolean(false)로 취급. 거의 항상 술어인 이름만.
     private static final Set<String> BOOLEAN_MEMBER_NAMES = Set.of(
@@ -222,6 +222,23 @@ class AdminTemplateRenderSmokeTest {
         assertThatCode(() -> engine.process(view, ctx))
                 .as("템플릿 렌더 실패: %s", view)
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    void 페스티벌_목록_탭의_페이지_링크는_탭을_유지한다() {
+        MockHttpServletRequest req = new MockHttpServletRequest(servletContext);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        Map<String, Object> model = model("admin/festival/list", req, res);
+        model.put("activeTab", "list");
+        model.put("festivalsPage", new PageImpl<>(List.of(Self.INSTANCE), PageRequest.of(0, 20), 40));
+
+        String html = engine.process("admin/festival/list",
+                new WebContext(webApp.buildExchange(req, res), Locale.KOREAN, model));
+
+        assertThat(html)
+                .contains("href=\"/admin/festivals?page=1&amp;tab=list\"")
+                .contains("id=\"tab-list\" class=\"tab-panel active\"")
+                .contains("id=\"tab-checklist\" class=\"tab-panel\"");
     }
 
     // 회귀: 한 태그에 th:each와 th:replace를 함께 쓰면 th:replace가 먼저 처리돼 출연일이 여러 날이어도

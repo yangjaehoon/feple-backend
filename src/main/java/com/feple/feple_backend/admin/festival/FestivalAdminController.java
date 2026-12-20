@@ -154,6 +154,7 @@ public class FestivalAdminController {
         model.addAttribute("festivalsPage", festivalsPage);
         model.addAttribute("festivals", activeFestivals);
         model.addAttribute("keyword", params.keyword());
+        model.addAttribute("activeTab", params.tab());
         model.addAttribute("checklistMap", festivalChecklistService.getChecklistMap());
         model.addAttribute("timetableAutoCompleteMap", artistFestivalService.computeTimetableCompleteMap(activeFestivalIds));
         model.addAttribute("activeFestivalCount", (long) activeFestivals.size());
