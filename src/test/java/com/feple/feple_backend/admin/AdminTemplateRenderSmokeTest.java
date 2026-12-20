@@ -8,6 +8,7 @@ import com.feple.feple_backend.artist.dto.ArtistRequestDto;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
 import com.feple.feple_backend.artistfestival.dto.PerformanceDayDto;
 import com.feple.feple_backend.festival.dto.FestivalRequestDto;
+import com.feple.feple_backend.global.bulk.BulkResult;
 import com.feple.feple_backend.notice.dto.NoticeRequestDto;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -262,6 +263,23 @@ class AdminTemplateRenderSmokeTest {
         assertThat(html)
                 .containsPattern("name=\"originalDates\" value=\"2026-08-07\"")
                 .containsPattern("name=\"originalDates\" value=\"2026-08-09\"");
+    }
+
+    @Test
+    void 일괄_입력_결과가_줄마다_렌더된다() {
+        MockHttpServletRequest req = new MockHttpServletRequest(servletContext);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        Map<String, Object> model = model("admin/artist/songs", req, res);
+        model.put("bulkResult", new BulkResult(List.of(
+                BulkResult.Row.added("url-1", "좋은 날"),
+                BulkResult.Row.failed("url-2", "YouTube에 없는 영상입니다."))));
+
+        String html = engine.process("admin/artist/songs",
+                new WebContext(webApp.buildExchange(req, res), Locale.KOREAN, model));
+
+        assertThat(html)
+                .contains("추가 1건, 건너뜀 0건, 실패 1건")
+                .contains("badge-success", "badge-danger", "YouTube에 없는 영상입니다.");
     }
 
     // ── 모델 ────────────────────────────────────────────────────────────

@@ -2,11 +2,13 @@ package com.feple.feple_backend.artist.repository;
 
 import com.feple.feple_backend.artist.entity.Artist;
 import com.feple.feple_backend.global.MusicGenre;
+import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -20,6 +22,11 @@ public interface ArtistRepository extends JpaRepository<Artist, Long> {
     java.util.List<Artist> findAllByDeletedAtIsNull();
     Optional<Artist> findByIdAndDeletedAtIsNull(Long id);
     long countByDeletedAtIsNull();
+
+    /** 곡 일괄 등록처럼 같은 아티스트에 대한 중복 제출을 순서대로 처리해야 할 때 쓴다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM Artist a WHERE a.id = :id")
+    Optional<Artist> findByIdForUpdate(@Param("id") Long id);
 
     // 소프트 삭제 행이 누적되면 휴지통 화면 로딩이 선형으로 느려지므로 상한을 둔다(게시글 휴지통과 동일).
     @Query(value = "SELECT * FROM artist WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT :limit", nativeQuery = true)
@@ -71,6 +78,9 @@ public interface ArtistRepository extends JpaRepository<Artist, Long> {
     // 전체 아티스트+alias를 한 번에 가져와 메모리에서 매칭한다 (ArtistLineupOcrService).
     @Query("SELECT DISTINCT a FROM Artist a LEFT JOIN FETCH a.aliases WHERE a.deletedAt IS NULL")
     java.util.List<Artist> findAllWithAliases();
+
+    @Query("SELECT DISTINCT a FROM Artist a LEFT JOIN FETCH a.aliases WHERE a.id IN :ids")
+    java.util.List<Artist> findWithAliasesByIdIn(@Param("ids") java.util.Collection<Long> ids);
 
     java.util.List<Artist> findTop10ByDeletedAtIsNullOrderByFollowerCountDesc();
 

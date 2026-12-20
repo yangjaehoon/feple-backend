@@ -6,15 +6,18 @@ import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.feple.feple_backend.admin.log.AdminAction;
 import com.feple.feple_backend.admin.log.AdminLogService;
 import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.service.ArtistService;
 import com.feple.feple_backend.artist.song.dto.YoutubeVideoDto;
 import com.feple.feple_backend.artist.song.service.SongAdminService;
+import com.feple.feple_backend.artist.song.service.SongBulkService;
 import com.feple.feple_backend.artist.song.service.SongRequestAdminService;
 import com.feple.feple_backend.artist.song.service.SongService;
+import com.feple.feple_backend.global.bulk.BulkResult;
+import com.feple.feple_backend.global.exception.InvalidRequestException;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,6 +32,7 @@ class ArtistSongAdminControllerTest {
 
     @Mock SongService songService;
     @Mock SongAdminService songAdminService;
+    @Mock SongBulkService songBulkService;
     @Mock ArtistService artistService;
     @Mock SongRequestAdminService songRequestAdminService;
     @Mock AdminLogService adminLogService;
@@ -62,7 +66,7 @@ class ArtistSongAdminControllerTest {
         given(songService.getSongsByArtistId(1L)).willReturn(List.of());
         given(songRequestAdminService.getPendingRequests(1L)).willReturn(List.of());
         YoutubeVideoDto video = YoutubeVideoDto.builder().videoId("abc").title("영상").build();
-        given(songAdminService.fetchVideoByUrl("https://youtu.be/abc")).willReturn(Optional.of(video));
+        given(songAdminService.previewVideo("https://youtu.be/abc")).willReturn(video);
 
         mockMvc.perform(get("/admin/artists/1/songs").param("videoUrl", "https://youtu.be/abc"))
                 .andExpect(status().isOk())
@@ -70,15 +74,41 @@ class ArtistSongAdminControllerTest {
     }
 
     @Test
-    void 곡_목록_조회시_videoUrl_있지만_영상_조회안되면_미리보기_없음() throws Exception {
+    void 미리보기에_실패해도_곡_목록은_보이고_이유를_알린다() throws Exception {
         given(artistService.getArtistById(1L)).willReturn(mock(ArtistResponseDto.class));
         given(songService.getSongsByArtistId(1L)).willReturn(List.of());
         given(songRequestAdminService.getPendingRequests(1L)).willReturn(List.of());
-        given(songAdminService.fetchVideoByUrl("https://youtu.be/abc")).willReturn(Optional.empty());
+        given(songAdminService.previewVideo("https://youtu.be/abc"))
+                .willThrow(new InvalidRequestException("YouTube가 응답하지 않습니다."));
 
         mockMvc.perform(get("/admin/artists/1/songs").param("videoUrl", "https://youtu.be/abc"))
                 .andExpect(status().isOk())
-                .andExpect(model().attributeDoesNotExist("previewVideo"));
+                .andExpect(model().attributeDoesNotExist("previewVideo"))
+                .andExpect(model().attribute("previewError", "YouTube가 응답하지 않습니다."));
+    }
+
+    // ── POST /admin/artists/{artistId}/songs/bulk ──────────────────────────────
+
+    @Test
+    void 곡_일괄_등록_결과를_전달하고_로그를_남긴다() throws Exception {
+        BulkResult result = new BulkResult(List.of(BulkResult.Row.added("url", "곡")));
+        given(songBulkService.registerSongs(1L, "url")).willReturn(result);
+
+        mockMvc.perform(post("/admin/artists/1/songs/bulk").param("songText", "url"))
+                .andExpect(redirectedUrl("/admin/artists/1/songs"))
+                .andExpect(flash().attribute("bulkResult", result));
+
+        verify(adminLogService).log(AdminAction.ARTIST_SONG_CREATE, "ARTIST", 1L,
+                "일괄 등록 추가 1건, 건너뜀 0건, 실패 0건");
+    }
+
+    @Test
+    void 곡_일괄_등록_실패_이유를_알린다() throws Exception {
+        given(songBulkService.registerSongs(1L, "")).willThrow(new InvalidRequestException("입력한 내용이 없습니다."));
+
+        mockMvc.perform(post("/admin/artists/1/songs/bulk"))
+                .andExpect(redirectedUrl("/admin/artists/1/songs"))
+                .andExpect(flash().attribute("errorMessage", "입력한 내용이 없습니다."));
     }
 
     @Test

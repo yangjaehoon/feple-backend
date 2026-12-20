@@ -1,5 +1,6 @@
 package com.feple.feple_backend.admin.ocr;
 
+import com.feple.feple_backend.artist.ArtistNameMatcher;
 import com.feple.feple_backend.artist.entity.Artist;
 import com.feple.feple_backend.artist.repository.ArtistRepository;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
@@ -45,7 +46,7 @@ public class ArtistLineupOcrService {
         int conf = raw.confidence() != null ? raw.confidence() : 0;
         // 아티스트 수만큼 반복 비교되는 값이라 OCR 이름은 한 번만 정규화해 재사용한다
         // (매 비교마다 정규식을 다시 돌리지 않도록).
-        String normalizedName = raw.name() != null ? normalize(raw.name()).toLowerCase() : null;
+        String normalizedName = raw.name() != null ? ArtistNameMatcher.normalize(raw.name()) : null;
 
         Optional<Artist> matched = resolveMatch(normalizedName, allArtists);
         if (matched.isPresent()) {
@@ -60,13 +61,13 @@ public class ArtistLineupOcrService {
     // 넘어가지 않는다. 그렇지 않으면 이름 쪽에서 여러 아티스트와 애매하게 겹친 OCR 텍스트가
     // 별명 쪽에서 우연히 하나로만 좁혀졌다는 이유로 조용히 엉뚱한 아티스트로 확정될 수 있다.
     private static Optional<Artist> resolveMatch(String normalizedName, List<Artist> allArtists) {
-        List<Artist> nameExact = allArtists.stream().filter(a -> matchesNameExact(a, normalizedName)).toList();
+        List<Artist> nameExact = allArtists.stream().filter(a -> ArtistNameMatcher.matchesName(a, normalizedName)).toList();
         if (!nameExact.isEmpty()) return uniqueOrEmpty(nameExact);
 
         List<Artist> namePartial = allArtists.stream().filter(a -> matchesNamePartial(a, normalizedName)).toList();
         if (!namePartial.isEmpty()) return uniqueOrEmpty(namePartial);
 
-        List<Artist> aliasExact = allArtists.stream().filter(a -> matchesAliasExact(a, normalizedName)).toList();
+        List<Artist> aliasExact = allArtists.stream().filter(a -> ArtistNameMatcher.matchesAlias(a, normalizedName)).toList();
         if (!aliasExact.isEmpty()) return uniqueOrEmpty(aliasExact);
 
         List<Artist> aliasPartial = allArtists.stream().filter(a -> matchesAliasPartial(a, normalizedName)).toList();
@@ -77,39 +78,20 @@ public class ArtistLineupOcrService {
         return candidates.size() == 1 ? Optional.of(candidates.get(0)) : Optional.empty();
     }
 
-    private static boolean matchesNameExact(Artist artist, String normalizedName) {
-        return equalsNormalized(artist.getName(), normalizedName) || equalsNormalized(artist.getNameEn(), normalizedName);
-    }
-
     private static boolean matchesNamePartial(Artist artist, String normalizedName) {
         return containsNormalized(artist.getName(), normalizedName) || containsNormalized(artist.getNameEn(), normalizedName);
-    }
-
-    private static boolean matchesAliasExact(Artist artist, String normalizedName) {
-        return artist.getAliases().stream().anyMatch(alias -> equalsNormalized(alias, normalizedName));
     }
 
     private static boolean matchesAliasPartial(Artist artist, String normalizedName) {
         return artist.getAliases().stream().anyMatch(alias -> containsNormalized(alias, normalizedName));
     }
 
-    private static boolean equalsNormalized(String candidate, String normalizedName) {
-        return candidate != null && normalizedName != null
-                && normalize(candidate).toLowerCase().equals(normalizedName);
-    }
-
     // OCR이 "LOCO (로꼬)"처럼 영문/한글을 함께 반환하는 경우 DB에 저장된 단일 이름이
     // OCR 원문보다 짧아 한쪽 방향 포함 검사만으로는 매칭되지 않으므로 양방향으로 확인한다.
     private static boolean containsNormalized(String candidate, String normalizedName) {
         if (candidate == null || normalizedName == null) return false;
-        String normalizedCandidate = normalize(candidate).toLowerCase();
+        String normalizedCandidate = ArtistNameMatcher.normalize(candidate);
         return normalizedCandidate.contains(normalizedName) || normalizedName.contains(normalizedCandidate);
-    }
-
-    // OCR이 "다이나믹듀오"를 "다이나믹 듀오"처럼 띄어쓰기를 다르게 읽는 경우가 있어
-    // 매칭 전에 공백을 제거해 비교한다.
-    private static String normalize(String text) {
-        return text.replaceAll("\\s+", "");
     }
 
     // 아티스트별로 addArtistToFestival을 반복 호출하면 포스터 한 장(아티스트 20~60명)에

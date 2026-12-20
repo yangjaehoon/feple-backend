@@ -9,6 +9,7 @@ import java.util.NoSuchElementException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -363,6 +364,20 @@ class AdminActionUtilsTest {
 
         assertThat(result).isEqualTo("redirect:/admin/users");
         assertThat(flash(ra, "errorMessage")).isEqualTo(AdminConstants.MSG_EMPTY_SELECTION);
+    }
+
+    @Test
+    void tryAction_DB_일시_장애는_다시_시도하라고_알린다() {
+        RedirectAttributesModelMap ra = ra();
+        AtomicReference<Exception> logged = new AtomicReference<>();
+
+        AdminActionUtils.tryAction(
+                () -> { throw new CannotAcquireLockException("raw sql"); },
+                "성공", logged::set, "실패", ra);
+
+        assertThat(flash(ra, "errorMessage")).asString()
+                .contains("다시 시도").doesNotContain("raw sql");
+        assertThat(logged.get()).isNotNull();
     }
 
     @Test

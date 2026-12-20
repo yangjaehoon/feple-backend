@@ -11,8 +11,11 @@ import com.feple.feple_backend.admin.support.BindingResultUtils;
 import com.feple.feple_backend.artist.service.ArtistService;
 import com.feple.feple_backend.artist.song.dto.SaveSongDto;
 import com.feple.feple_backend.artist.song.service.SongAdminService;
+import com.feple.feple_backend.artist.song.service.SongBulkService;
 import com.feple.feple_backend.artist.song.service.SongRequestAdminService;
 import com.feple.feple_backend.artist.song.service.SongService;
+import com.feple.feple_backend.global.bulk.BulkResult;
+import com.feple.feple_backend.global.exception.InvalidRequestException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -45,6 +48,7 @@ public class ArtistSongAdminController {
 
     private final SongService songService;
     private final SongAdminService songAdminService;
+    private final SongBulkService songBulkService;
     private final ArtistService artistService;
     private final SongRequestAdminService songRequestAdminService;
     private final AdminLogService adminLogService;
@@ -60,16 +64,40 @@ public class ArtistSongAdminController {
                     model.addAttribute("songs", songService.getSongsByArtistId(artistId));
                     model.addAttribute("videoUrl", videoUrl);
                     model.addAttribute("pendingRequests", songRequestAdminService.getPendingRequests(artistId));
-                    if (videoUrl != null && !videoUrl.isBlank()) {
-                        songAdminService.fetchVideoByUrl(videoUrl)
-                                .ifPresent(v -> model.addAttribute("previewVideo", v));
-                    }
+                    addPreview(videoUrl, model);
                 },
                 "admin/artist/songs",
                 e -> log.error("아티스트 곡 목록 조회 실패 artistId={}", artistId, e),
                 "곡 목록을 불러오는 중 오류가 발생했습니다.",
                 "redirect:/admin/artists",
                 ra);
+    }
+
+    // 미리보기 실패로 곡 목록까지 못 보게 되지 않도록, 이유만 화면에 남기고 페이지는 그대로 보여준다.
+    private void addPreview(String videoUrl, Model model) {
+        if (videoUrl == null || videoUrl.isBlank()) return;
+        try {
+            model.addAttribute("previewVideo", songAdminService.previewVideo(videoUrl));
+        } catch (InvalidRequestException e) {
+            model.addAttribute("previewError", e.getMessage());
+        }
+    }
+
+    @PostMapping("/bulk")
+    public String saveSongsInBulk(@PathVariable Long artistId,
+                                  @RequestParam(defaultValue = "") String songText,
+                                  RedirectAttributes ra) {
+        AdminActionUtils.tryBulkAction(
+                () -> {
+                    BulkResult result = songBulkService.registerSongs(artistId, songText);
+                    adminLogService.log(AdminAction.ARTIST_SONG_CREATE, "ARTIST", artistId,
+                            "일괄 등록 " + result.getSummary());
+                    return result;
+                },
+                e -> log.error("곡 일괄 등록 실패 artistId={}", artistId, e),
+                "곡 일괄 등록 중 오류가 발생했습니다.",
+                ra);
+        return songsRedirect(artistId);
     }
 
     @PostMapping

@@ -78,10 +78,32 @@
             </div>
         </div>
 
+        <!-- 곡 일괄 등록 -->
+        <div class="card card-mb">
+            <div class="card-header">
+                <div class="card-title">곡 한 번에 등록</div>
+            </div>
+            <div class="card-body">
+                <form th:action="@{/admin/artists/{id}/songs/bulk(id=${artist.id})}" method="post">
+                    <div class="form-field">
+                        <label class="form-label" for="songText">YouTube URL 목록</label>
+                        <textarea id="songText" name="songText" rows="6" required class="form-textarea"
+                                  aria-describedby="songText-hint"
+                                  placeholder="https://youtu.be/xxxxxxxxxxx&#10;https://youtu.be/yyyyyyyyyyy, 곡명"></textarea>
+                        <div id="songText-hint" class="hint">
+                            한 줄에 한 곡씩, 최대 100곡. URL 뒤에 쉼표로 곡명을 적으면 YouTube 제목 대신 그 이름으로 저장합니다.
+                            이미 등록된 영상이나 제목이 같은 곡은 건너뛰므로 같은 목록을 다시 제출해도 됩니다.
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">한 번에 등록</button>
+                </form>
+            </div>
+        </div>
+
         <!-- YouTube URL 직접 입력 -->
         <div class="card card-mb">
             <div class="card-header">
-                <div class="card-title">YouTube URL 직접 입력</div>
+                <div class="card-title">미리보기로 한 곡씩 등록</div>
             </div>
             <div class="card-body">
                 <form th:action="@{/admin/artists/{id}/songs(id=${artist.id})}" method="get"
@@ -114,10 +136,7 @@
                     </form>
                 </div>
 
-                <div th:if="${videoUrl != null and !videoUrl.isBlank() and previewVideo == null}"
-                     class="yt-error" role="alert">
-                    영상을 불러오지 못했습니다. URL을 확인해주세요.
-                </div>
+                <div th:if="${previewError != null}" class="yt-error" role="alert" th:text="${previewError}"></div>
             </div>
         </div>
 

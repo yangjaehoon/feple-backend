@@ -84,8 +84,14 @@ public class SongServiceImpl implements SongService, SongAdminService, SetlistAd
     }
 
     @Override
-    public Optional<YoutubeVideoDto> fetchVideoByUrl(String videoUrlOrId) {
-        return youtubeSearchService.fetchVideoByUrl(videoUrlOrId);
+    public YoutubeVideoDto previewVideo(String videoUrlOrId) {
+        String videoId = YoutubeVideoId.extract(videoUrlOrId).orElseThrow(() ->
+                new InvalidRequestException("YouTube URL이나 영상 ID가 아닙니다. 주소를 확인해주세요."));
+        YoutubeVideoDto video = youtubeSearchService.fetchVideos(List.of(videoId)).get(videoId);
+        if (video == null) {
+            throw new InvalidRequestException("YouTube에 없는 영상입니다. 삭제됐거나 비공개일 수 있습니다.");
+        }
+        return video;
     }
 
     @Override
@@ -103,7 +109,8 @@ public class SongServiceImpl implements SongService, SongAdminService, SetlistAd
     }
 
     private Optional<Song> trySaveSong(Long artistId, SaveSongDto dto) {
-        Artist artist = EntityLoader.getOrThrow(artistRepository::findById, artistId, "아티스트");
+        // 응답이 늦어 같은 곡이 두 번 제출돼도 뒤 요청이 유니크 제약 오류가 아닌 중복 안내로 끝나게 잠근다
+        Artist artist = EntityLoader.getOrThrow(artistRepository::findByIdForUpdate, artistId, "아티스트");
         if (songRepository.existsByYoutubeVideoIdAndArtistId(dto.getYoutubeVideoId(), artistId)) {
             return Optional.empty();
         }
@@ -231,7 +238,7 @@ public class SongServiceImpl implements SongService, SongAdminService, SetlistAd
     @Transactional
     public void saveSetlist(Long artistFestivalId, Set<Long> songIds) {
         ArtistFestival artistFestival = EntityLoader.getOrThrow(
-                artistFestivalRepository::findById, artistFestivalId, "아티스트 페스티벌");
+                artistFestivalRepository::findByIdForUpdate, artistFestivalId, "아티스트 페스티벌");
         doSaveSetlist(artistFestival, songIds);
     }
 
