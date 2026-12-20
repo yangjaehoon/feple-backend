@@ -80,7 +80,8 @@
                     <tr th:each="user : ${users.content}">
                         <td class="cell-tight">
                             <input type="checkbox" name="ids" th:value="${user.id}"
-                                   form="bulk-form" class="row-check cb-input"/>
+                                   form="bulk-form" class="row-check cb-input"
+                                   th:aria-label="|${user.nickname} 선택|"/>
                         </td>
                         <td>
                             <div class="avatar-cell">
@@ -124,6 +125,7 @@
                             th:text="${user.permanentBan ? '영구' : (user.bannedUntil != null ? #temporals.format(user.bannedUntil, 'yyyy-MM-dd') : '-')}"></td>
                         <td>
                             <a th:href="@{/admin/users/{id}(id=${user.id}, page=${users.number}, filter=${filter}, sort=${sort}, keyword=${keyword})}"
+                               th:aria-label="|${user.nickname} 상세|"
                                class="btn btn-secondary btn-sm">상세</a>
                         </td>
                         <td>
@@ -134,6 +136,7 @@
                                 <input type="hidden" th:if="${keyword != null and !#strings.isEmpty(keyword)}" name="keyword" th:value="${keyword}"/>
                                 <button type="submit"
                                         class="btn btn-ghost-danger btn-sm"
+                                        th:aria-label="|${user.nickname} 탈퇴|"
                                         th:attr="data-confirm=|회원 '${user.nickname}'을(를) 탈퇴 처리할까요? 게시글과 댓글은 익명(탈퇴한 사용자)으로 유지됩니다.|">탈퇴</button>
                             </form>
                         </td>

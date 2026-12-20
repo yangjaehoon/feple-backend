@@ -41,9 +41,11 @@
                         <td th:text="${post.boardType != null ? post.boardType : '-'}"></td>
                         <td th:text="${post.updatedAt != null ? #temporals.format(post.updatedAt, 'yyyy-MM-dd HH:mm') : '-'}"></td>
                         <td>
-                            <a th:href="@{/admin/posts/{id}(id=${post.id})}" class="btn btn-secondary btn-sm">상세보기</a>
+                            <a th:href="@{/admin/posts/{id}(id=${post.id})}" class="btn btn-secondary btn-sm"
+                               th:aria-label="|${post.title} 상세보기|">상세보기</a>
                             <form th:action="@{/admin/posts/{id}/unblind(id=${post.id})}" method="post" class="inline-form">
                                 <button type="submit" class="btn btn-secondary btn-sm"
+                                        th:aria-label="|${post.title} 블라인드 해제|"
                                         data-confirm="이 게시글의 블라인드를 해제할까요? 일반 목록에 다시 노출됩니다.">블라인드 해제</button>
                             </form>
                         </td>

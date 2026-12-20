@@ -11,7 +11,7 @@
     </div>
     <div class="crawl-card">
         <div class="crawl-card-title">1. 사이트 선택 &amp; URL 입력 <span class="badge-wip">구현 예정</span></div>
-        <div class="source-grid">
+        <div class="source-grid" role="radiogroup" aria-label="수집할 사이트">
             <label class="source-card selected">
                 <input type="radio" name="crawlSource" value="interpark" checked>
                 <div class="source-logo source-logo-interpark">🎫</div>인터파크
@@ -30,7 +30,7 @@
             </label>
         </div>
         <div class="url-row">
-            <input type="text" id="crawlUrl" placeholder="페스티벌 상세 페이지 URL 붙여넣기"/>
+            <input type="text" id="crawlUrl" placeholder="페스티벌 상세 페이지 URL 붙여넣기" aria-label="페스티벌 상세 페이지 URL"/>
             <button class="btn btn-primary" id="btnStartCrawl" disabled>스크래핑 시작</button>
         </div>
         <div class="hint mb-16">* 해당 사이트의 이용약관 범위 내에서 공개 정보만 수집합니다.</div>
@@ -74,25 +74,25 @@
                 </div>
                 <div class="scrape-fields">
                     <div>
-                        <label class="form-label-md">제목 <span class="required-star">*</span></label>
+                        <label class="form-label-md" for="scrapeTitle">제목 <span class="required-star">*</span></label>
                         <input type="text" id="scrapeTitle" class="scrape-input" placeholder="페스티벌 제목"/>
                     </div>
                     <div>
-                        <label class="form-label-md">영문 제목 <span class="label-optional">(선택)</span></label>
+                        <label class="form-label-md" for="scrapeTitleEn">영문 제목 <span class="label-optional">(선택)</span></label>
                         <input type="text" id="scrapeTitleEn" class="scrape-input" placeholder="Festival Title in English"/>
                     </div>
                     <div class="date-row">
                         <div class="date-col">
-                            <label class="form-label-md">시작일 <span class="required-star">*</span></label>
+                            <label class="form-label-md" for="scrapeStartDate">시작일 <span class="required-star">*</span></label>
                             <input type="date" id="scrapeStartDate" class="scrape-input"/>
                         </div>
                         <div class="date-col">
-                            <label class="form-label-md">종료일 <span class="required-star">*</span></label>
+                            <label class="form-label-md" for="scrapeEndDate">종료일 <span class="required-star">*</span></label>
                             <input type="date" id="scrapeEndDate" class="scrape-input"/>
                         </div>
                     </div>
                     <div>
-                        <label class="form-label-md">장소 <span class="required-star">*</span></label>
+                        <label class="form-label-md" for="scrapeLocation">장소 <span class="required-star">*</span></label>
                         <input type="text" id="scrapeLocation" class="scrape-input" placeholder="행사 장소"/>
                     </div>
                 </div>
@@ -100,22 +100,22 @@
 
             <!-- 설명 -->
             <div class="mb-12">
-                <label class="form-label-md">설명 <span class="required-star">*</span></label>
+                <label class="form-label-md" for="scrapeDesc">설명 <span class="required-star">*</span></label>
                 <textarea id="scrapeDesc" class="scrape-textarea" placeholder="페스티벌 설명"></textarea>
             </div>
 
             <!-- 지역 + 장르 -->
             <div class="scrape-meta-row">
                 <div>
-                    <label class="form-label-md">지역</label>
+                    <label class="form-label-md" for="scrapeRegion">지역</label>
                     <select id="scrapeRegion" class="scrape-region">
                         <option value="">선택 안 함</option>
                         <option th:each="r : ${allRegions}" th:value="${r}" th:text="${r.displayName}"></option>
                     </select>
                 </div>
                 <div>
-                    <label class="form-label-md">장르</label>
-                    <div class="genre-list">
+                    <label class="form-label-md" id="scrape-genres-label">장르</label>
+                    <div class="genre-list" role="group" aria-labelledby="scrape-genres-label">
                         <label th:each="g : ${allGenres}" class="genre-tag">
                             <input type="checkbox" name="scrapeGenres" th:value="${g}"/>
                             <span th:text="${g.displayName}"></span>
@@ -129,7 +129,7 @@
                 <button class="btn btn-primary" id="btnRegisterFestival">페스티벌 등록하기</button>
                 <button class="btn btn-secondary" id="btnScrapeReset">초기화</button>
             </div>
-            <div class="apply-result" id="scrapeApplyResult"></div>
+            <div class="apply-result" id="scrapeApplyResult" role="status"></div>
         </div>
     </div>
 </div>

@@ -26,7 +26,7 @@
                 <input type="hidden" name="page" th:value="${page}"/>
                 <input type="hidden" name="keyword" th:value="${keyword}"/>
                 <div id="rejectIds"></div>
-                <input type="text" name="rejectionMessage" placeholder="거절 사유 (선택)"
+                <input type="text" name="rejectionMessage" placeholder="거절 사유 (선택)" aria-label="일괄 거절 사유 (선택)"
                        class="form-control form-control-sm inline-input" style="width:200px; max-width:100%;"/>
                 <button type="submit" class="btn btn-danger btn-sm">일괄 거절</button>
             </form>
@@ -84,7 +84,8 @@
                     <tr th:each="cert : ${certifications.content}">
                         <td class="cell-tight">
                             <input th:if="${cert.pending}" type="checkbox" class="cert-check cb-input"
-                                   th:value="${cert.id}" onchange="updateBulkToolbar()"/>
+                                   th:value="${cert.id}" onchange="updateBulkToolbar()"
+                                   th:aria-label="|${cert.userNickname} ${cert.festivalTitle} 인증 선택|"/>
                             <span th:unless="${cert.pending}"></span>
                         </td>
                         <td class="td-id" th:text="${cert.id}"></td>
@@ -119,6 +120,7 @@
                         <td class="cell-secondary" th:text="${#temporals.format(cert.createdAt, 'MM-dd HH:mm')}"></td>
                         <td>
                             <a th:href="@{/admin/certifications/{id}(id=${cert.id}, status=${status}, page=${page}, keyword=${keyword})}"
+                               th:aria-label="|${cert.userNickname} ${cert.festivalTitle} 인증 상세|"
                                class="btn btn-secondary btn-sm">상세</a>
                         </td>
                     </tr>

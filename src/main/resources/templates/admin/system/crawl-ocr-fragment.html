@@ -24,16 +24,16 @@
         <div class="select-row">
             <label>페스티벌</label>
             <div class="fest-combobox" id="selFestival"></div>
-            <label title="날짜가 비어있는 행에만 보충합니다. 이미지에서 감지된 날짜는 유지됩니다.">날짜 미설정 행 보충</label>
+            <label for="selDate" title="날짜가 비어있는 행에만 보충합니다. 이미지에서 감지된 날짜는 유지됩니다.">날짜 미설정 행 보충</label>
             <input type="date" id="selDate" disabled title="선택 시 모든 행의 날짜가 변경됩니다"/>
         </div>
-        <p id="ocrFestivalError" class="select-field-error"></p>
+        <p id="ocrFestivalError" class="select-field-error" role="alert"></p>
         <div class="ocr-hint">
             &#8226; 날짜 미설정 행 보충은 날짜가 비어있는 행에만 적용됩니다. 이미지에서 감지된 날짜는 유지됩니다.
         </div>
 
         <!-- 업로드 영역 -->
-        <input type="file" id="ocrFileInput" accept="image/*" style="display:none">
+        <input type="file" id="ocrFileInput" aria-label="타임테이블 이미지 파일" accept="image/*" style="display:none">
         <div class="ocr-upload-zone" id="ocrDropZone">
             <div class="upload-icon">🖼️</div>
             <div class="upload-title">타임테이블 이미지를 드래그하거나 클릭하여 업로드</div>
@@ -44,8 +44,8 @@
         </div>
 
         <div class="parse-start-row">
-            <span id="ocrSelectedFileName" class="hint"></span>
-            <span id="ocrStartError" class="parse-inline-error"></span>
+            <span id="ocrSelectedFileName" class="hint" role="status"></span>
+            <span id="ocrStartError" class="parse-inline-error" role="alert"></span>
             <button id="btnStartOcr" class="btn btn-primary">파싱 시작</button>
         </div>
 
@@ -54,7 +54,7 @@
             <div class="progress-bar-track">
                 <div class="progress-bar-fill" id="ocrProgressFill" style="width:0%"></div>
             </div>
-            <div class="progress-label" id="ocrProgressLabel">AI 분석 중...</div>
+            <div class="progress-label" id="ocrProgressLabel" role="status">AI 분석 중...</div>
         </div>
     </div>
 

@@ -138,14 +138,15 @@
                 ? '<span style="color:var(--success); font-weight:600;">✅ ' + window.AdminUtils.escapeHtml(row.matchedName) + '</span>'
                 : '<span style="color:var(--danger);">❌ 미매칭</span>';
 
+            var rowName = window.AdminUtils.escapeHtml(row.parsedName);
             var dateAttrs = window.AdminCrawl.dateBoundsAttrs(lineupFestivalStartDate, lineupFestivalEndDate);
 
             tr.innerHTML =
-                '<td><input type="checkbox" class="lineup-chk" data-artist-id="' + (row.artistId || '') + '"' +
+                '<td><input type="checkbox" class="lineup-chk" aria-label="' + rowName + ' 선택" data-artist-id="' + (row.artistId || '') + '"' +
                 (matched ? ' checked' : ' disabled') + '></td>' +
-                '<td>' + window.AdminUtils.escapeHtml(row.parsedName) + '</td>' +
+                '<td>' + rowName + '</td>' +
                 '<td>' + matchedHtml + '</td>' +
-                '<td><input type="date" class="lineup-date-input" value="' + window.AdminUtils.escapeHtml(row.date || '') + '"' + dateAttrs + '></td>' +
+                '<td><input type="date" class="lineup-date-input" aria-label="' + rowName + ' 출연일" value="' + window.AdminUtils.escapeHtml(row.date || '') + '"' + dateAttrs + '></td>' +
                 '<td>' + confBadgeHtml + '</td>';
             body.appendChild(tr);
         });
@@ -256,16 +257,17 @@
         table.classList.remove('d-none');
 
         list.forEach(function (item) {
+            var name = window.AdminUtils.escapeHtml(item.name);
             var tr = document.createElement('tr');
             tr.setAttribute('data-suggestion-id', item.id);
             tr.innerHTML =
-                '<td><strong>' + window.AdminUtils.escapeHtml(item.name) + '</strong></td>' +
+                '<td><strong>' + name + '</strong></td>' +
                 '<td><span class="badge-count">' + item.mentionCount + '회</span></td>' +
                 '<td>' +
                   '<a href="' + CrawlUrls.artistCreateBase + '?name=' + encodeURIComponent(item.name) +
                      '&unmatchedSuggestionId=' + item.id + '" ' +
-                     'class="btn btn-sm btn-primary" target="_blank">아티스트 등록</a> ' +
-                  '<button class="btn btn-sm btn-danger btn-delete-suggestion" data-id="' + item.id + '">삭제</button>' +
+                     'class="btn btn-sm btn-primary" target="_blank" aria-label="' + name + ' 아티스트 등록">아티스트 등록</a> ' +
+                  '<button class="btn btn-sm btn-danger btn-delete-suggestion" data-id="' + item.id + '" aria-label="' + name + ' 제안 삭제">삭제</button>' +
                 '</td>';
             body.appendChild(tr);
         });

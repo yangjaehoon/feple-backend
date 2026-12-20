@@ -19,7 +19,7 @@
 
                     <div class="form-grid">
                         <div class="form-group">
-                            <label>최소 지원 버전 <span class="required-star">*</span></label>
+                            <label for="minSupportedVersion">최소 지원 버전 <span class="required-star">*</span></label>
                             <input type="text" th:field="*{minSupportedVersion}"
                                    placeholder="1.0.0" maxlength="20" required/>
                             <span class="field-hint">
@@ -29,7 +29,7 @@
                         </div>
 
                         <div class="form-group">
-                            <label>최신 버전 <span class="required-star">*</span></label>
+                            <label for="latestVersion">최신 버전 <span class="required-star">*</span></label>
                             <input type="text" th:field="*{latestVersion}"
                                    placeholder="1.0.1" maxlength="20" required/>
                             <span class="field-hint">
@@ -48,21 +48,21 @@
                         </div>
 
                         <div class="form-group">
-                            <label>점검 안내 문구</label>
+                            <label for="maintenanceMessage">점검 안내 문구</label>
                             <textarea th:field="*{maintenanceMessage}" rows="3"
                                       placeholder="서비스 점검 중입니다. 잠시 후 다시 이용해 주세요."></textarea>
                             <span class="field-hint">비워 두면 앱 기본 문구가 표시됩니다.</span>
                         </div>
 
                         <div class="form-group">
-                            <label>홈 공지 배너 문구</label>
+                            <label for="noticeMessage">홈 공지 배너 문구</label>
                             <textarea th:field="*{noticeMessage}" rows="3"
                                       placeholder="예: 3/15 02:00~04:00 서버 점검이 예정되어 있습니다."></textarea>
                             <span class="field-hint">비워 두면 홈 상단 배너가 표시되지 않습니다.</span>
                         </div>
 
                         <div class="form-group">
-                            <label>기능 스위치 (JSON)</label>
+                            <label for="featureFlags">기능 스위치 (JSON)</label>
                             <textarea th:field="*{featureFlags}" rows="6"
                                       placeholder='{"chatEnabled": true}'></textarea>
                             <span class="field-hint">

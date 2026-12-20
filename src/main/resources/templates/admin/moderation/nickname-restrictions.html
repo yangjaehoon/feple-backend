@@ -16,6 +16,7 @@
             <div class="card-body">
                 <form th:action="@{/admin/nickname-restrictions/add}" method="post" class="bw-add-form">
                     <input type="text" name="word" placeholder="제한할 닉네임 단어 입력..."
+                           aria-label="추가할 닉네임 제한 단어"
                            required maxlength="50"
                            class="bw-add-input"/>
                     <button type="submit" class="btn btn-primary">추가</button>
@@ -45,6 +46,7 @@
                             <form th:action="@{/admin/nickname-restrictions/{id}/delete(id=${nr.id})}"
                                   method="post">
                                 <button type="submit" class="btn btn-ghost-danger btn-sm"
+                                        th:aria-label="|닉네임 제한 단어 ${nr.word} 삭제|"
                                         th:attr="data-confirm=|닉네임 제한 단어 '${nr.word}'을(를) 삭제할까요?|">삭제</button>
                             </form>
                         </td>

@@ -147,7 +147,10 @@
         this._input.removeAttribute('aria-activedescendant');
     };
 
-    SearchCombobox.prototype.populate = function (items) { this._items = items; };
+    SearchCombobox.prototype.populate = function (items) {
+        this._items = items;
+        if (this._isOpen()) this._render(); // 목록을 받기 전에 이미 열어 둔 경우
+    };
 
     SearchCombobox.prototype.reset = function () {
         this._value = '';

@@ -22,7 +22,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 class AdminTemplateAccessibleNameTest {
 
     private static final Path ADMIN_DIR = Path.of("src/main/resources/templates/admin");
-    private static final Set<String> CHECKED_DIRS = Set.of("festival", "artist");
 
     private static final Set<String> FORM_CONTROLS = Set.of("input", "select", "textarea");
     private static final List<String> NAME_ATTRIBUTES =
@@ -31,7 +30,6 @@ class AdminTemplateAccessibleNameTest {
     static Stream<Path> templates() throws IOException {
         try (Stream<Path> walk = Files.walk(ADMIN_DIR)) {
             return walk.filter(path -> path.toString().endsWith(".html"))
-                    .filter(path -> CHECKED_DIRS.contains(ADMIN_DIR.relativize(path).getName(0).toString()))
                     .sorted()
                     .toList().stream();
         }

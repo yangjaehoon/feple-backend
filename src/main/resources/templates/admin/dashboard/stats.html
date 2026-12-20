@@ -87,9 +87,9 @@
                 <button type="button" class="preset-btn" data-days="90">90일</button>
                 <div class="date-sep"></div>
                 <form id="date-range-form" th:action="@{/admin/stats}" method="get" class="date-range-form">
-                    <input type="date" id="from-input" name="from" th:value="${from}" class="date-input"/>
+                    <input type="date" id="from-input" name="from" aria-label="시작일" th:value="${from}" class="date-input"/>
                     <span class="hint">~</span>
-                    <input type="date" id="to-input" name="to" th:value="${to}" class="date-input"/>
+                    <input type="date" id="to-input" name="to" aria-label="종료일" th:value="${to}" class="date-input"/>
                     <button type="submit" class="btn btn-primary btn-sm">적용</button>
                 </form>
             </div>

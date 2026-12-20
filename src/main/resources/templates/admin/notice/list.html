@@ -33,6 +33,7 @@
                                 <input type="hidden" name="page" th:value="${notices.number}"/>
                                 <button type="submit"
                                         th:class="${notice.pinned} ? 'btn btn-warning btn-sm' : 'btn btn-secondary btn-sm'"
+                                        th:aria-label="|${notice.title} ${notice.pinned ? '고정 해제' : '고정'}|"
                                         th:text="${notice.pinned} ? '📌 고정됨' : '고정'"></button>
                             </form>
                         </td>
@@ -44,12 +45,14 @@
                         <td class="cell-secondary" th:text="${#temporals.format(notice.createdAt, 'yyyy-MM-dd HH:mm')}"></td>
                         <td>
                             <a th:href="@{/admin/notices/{id}/edit(id=${notice.id}, page=${notices.number})}"
+                               th:aria-label="|${notice.title} 수정|"
                                class="btn btn-secondary btn-sm">수정</a>
                             <form th:action="@{/admin/notices/{id}/delete(id=${notice.id})}" method="post"
                                   class="form-inline">
                                 <input type="hidden" name="page" th:value="${notices.number}"/>
                                 <button type="submit"
                                         class="btn btn-ghost-danger btn-sm"
+                                        th:aria-label="|${notice.title} 삭제|"
                                         th:attr="data-confirm=|'${notice.title}' 공지사항을 삭제할까요?|">삭제</button>
                             </form>
                         </td>

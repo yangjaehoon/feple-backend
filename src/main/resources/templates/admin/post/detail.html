@@ -28,7 +28,7 @@
                     </form>
                     <form th:action="@{/admin/posts/{id}/delete(id=${post.id})}" method="post">
                         <button type="submit"
-                                class="btn btn-danger"
+                                class="btn btn-danger" aria-label="게시글 삭제"
                                 th:attr="data-confirm=|'${post.title}' 게시글을 삭제할까요? 댓글도 모두 삭제됩니다.|">삭제</button>
                     </form>
                 </div>
@@ -102,6 +102,7 @@
                                 <input type="hidden" name="postId" th:value="${post.id}"/>
                                 <button type="submit"
                                         class="btn btn-ghost-danger btn-sm"
+                                        th:aria-label="|${comment.nickname} 댓글 ${comment.id} 삭제|"
                                         data-confirm="이 댓글을 삭제할까요?">삭제</button>
                             </form>
                         </td>

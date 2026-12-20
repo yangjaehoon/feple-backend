@@ -28,6 +28,7 @@
             btn.type        = 'button';
             btn.className   = 'btn btn-secondary btn-sm';
             btn.textContent = '이 ID로 설정';
+            btn.setAttribute('aria-label', user.nickname + ' ID로 설정');
             btn.addEventListener('click', function () { fillUserId(user.id); });
             item.appendChild(nicknameEl);
             item.appendChild(document.createTextNode('(ID: ' + user.id + ')'));
@@ -86,10 +87,7 @@
             var title = this.querySelector('[name="title"]').value.trim();
             var body  = this.querySelector('[name="body"]').value.trim();
             var msg = '전체 기기에 푸시를 발송합니다.\n\n제목: ' + title + '\n내용: ' + body;
-            var form = this;
-            AdminConfirm.show(msg, function () {
-                form.submit();
-            });
+            AdminConfirm.submit(msg, this, this.querySelector('button[type=submit]'));
         });
     }
 
@@ -112,9 +110,7 @@
             document.getElementById('push-target-error').classList.add('d-none');
             document.getElementById('target-title-' + btn.dataset.target).value = title;
             document.getElementById('target-body-'  + btn.dataset.target).value = body;
-            AdminConfirm.show('해당 그룹에게 발송하시겠습니까?', function () {
-                targetForm.submit();
-            });
+            AdminConfirm.submit('해당 그룹에게 발송하시겠습니까?', targetForm, btn);
         });
     });
 
@@ -134,9 +130,7 @@
         if (!title || !body) { showPushTestError('제목과 내용을 입력해주세요.'); return; }
         if (!uid)            { showPushTestError('테스트 대상 사용자 ID를 입력해주세요.'); return; }
         document.getElementById('push-test-error').classList.add('d-none');
-        AdminConfirm.show('테스트 발송하시겠습니까?', function () {
-            testForm.submit();
-        });
+        AdminConfirm.submit('테스트 발송하시겠습니까?', testForm, this);
     });
 
     document.addEventListener('click', function (e) {

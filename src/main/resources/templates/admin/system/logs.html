@@ -11,7 +11,7 @@
             <!-- 필터 바 -->
             <div class="search-bar">
                 <form th:action="@{/admin/logs}" method="get">
-                    <select name="targetType" class="form-select select-auto">
+                    <select name="targetType" aria-label="대상 종류" class="form-select select-auto">
                         <option value=""           th:selected="${#strings.isEmpty(targetType)}">전체 대상</option>
                         <option value="USER"        th:selected="${targetType == 'USER'}">회원</option>
                         <option value="FESTIVAL"    th:selected="${targetType == 'FESTIVAL'}">페스티벌</option>
@@ -26,7 +26,7 @@
                         <option value="ADMIN_ACCOUNT"        th:selected="${targetType == 'ADMIN_ACCOUNT'}">관리자 계정/로그인</option>
                     </select>
                     <input type="text" name="adminUsername" th:value="${adminUsername}"
-                           placeholder="관리자 이름"
+                           placeholder="관리자 이름" aria-label="관리자 이름"
                            class="form-input-sm w-130"/>
                     <input type="date" name="from"
                            th:value="${from}"

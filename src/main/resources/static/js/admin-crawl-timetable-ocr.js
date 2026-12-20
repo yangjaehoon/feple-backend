@@ -276,24 +276,24 @@
         var artistCell, stageCell;
         if (isOps) {
             artistCell = '<span style="font-size:11px;color:var(--warning-text);font-weight:600;margin-right:4px;">📢</span>' +
-                         '<input type="text" data-field="artist" value="' + window.AdminUtils.escapeHtml(artist) + '" style="' + fieldStyle + '" placeholder="운영 항목명"/>';
+                         '<input type="text" data-field="artist" aria-label="' + idx + '행 아티스트" value="' + window.AdminUtils.escapeHtml(artist) + '" style="' + fieldStyle + '" placeholder="운영 항목명"/>';
             stageCell  = '<span style="color:var(--muted);font-size:11px;">운영 항목</span>' +
                          '<input type="hidden" data-field="stage" value="' + OPS_STAGE + '"/>';
         } else {
-            artistCell = '<select data-field="artist" style="' + selectStyle + '">' + makeOptions(artistNames, artist) + '</select>';
-            stageCell  = '<select data-field="stage"  style="' + selectStyle + '">' + makeOptions(stageNames,  stage)  + '</select>';
+            artistCell = '<select data-field="artist" aria-label="' + idx + '행 아티스트" style="' + selectStyle + '">' + makeOptions(artistNames, artist) + '</select>';
+            stageCell  = '<select data-field="stage" aria-label="' + idx + '행 스테이지"  style="' + selectStyle + '">' + makeOptions(stageNames,  stage)  + '</select>';
         }
 
         tr.innerHTML =
             '<td>' + idx + '</td>' +
             '<td>' + artistCell + '</td>' +
             '<td>' + stageCell  + '</td>' +
-            '<td><input type="date" data-field="date" value="' + window.AdminUtils.escapeHtml(date) + '"' + dateAttrs + ' style="' + dateStyle + '"/></td>' +
-            '<td><input type="time" data-field="startTime" value="' + window.AdminUtils.escapeHtml(startTime) + '" style="' + timeStyle + '"/></td>' +
-            '<td><input type="time" data-field="endTime"   value="' + window.AdminUtils.escapeHtml(endTime)   + '" style="' + timeStyle + '"/></td>' +
+            '<td><input type="date" data-field="date" aria-label="' + idx + '행 날짜" value="' + window.AdminUtils.escapeHtml(date) + '"' + dateAttrs + ' style="' + dateStyle + '"/></td>' +
+            '<td><input type="time" data-field="startTime" aria-label="' + idx + '행 시작 시간" value="' + window.AdminUtils.escapeHtml(startTime) + '" style="' + timeStyle + '"/></td>' +
+            '<td><input type="time" data-field="endTime" aria-label="' + idx + '행 종료 시간"   value="' + window.AdminUtils.escapeHtml(endTime)   + '" style="' + timeStyle + '"/></td>' +
             '<td>' + confBadge(conf) + '</td>' +
             '<td class="row-error-cell"></td>' +
-            '<td><button class="row-del">✕</button></td>';
+            '<td><button class="row-del" aria-label="' + idx + '행 삭제">✕</button></td>';
         document.getElementById('ocrParseBody').appendChild(tr);
     }
 

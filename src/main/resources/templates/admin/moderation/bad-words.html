@@ -15,7 +15,7 @@
             </div>
             <div class="card-body">
                 <form th:action="@{/admin/bad-words/add}" method="post" class="bw-add-form">
-                    <input type="text" name="word" placeholder="금칙어 입력..."
+                    <input type="text" name="word" placeholder="금칙어 입력..." aria-label="추가할 금칙어"
                            required maxlength="50"
                            class="bw-add-input"/>
                     <button type="submit" class="btn btn-primary">추가</button>
@@ -55,13 +55,15 @@
                         <td>
                             <div class="cell-actions">
                                 <button type="button" class="btn btn-secondary btn-sm scan-word-btn"
-                                        th:data-word="${bw.word}">스캔</button>
+                                        th:data-word="${bw.word}"
+                                        th:aria-label="|${bw.word} 스캔|">스캔</button>
                                 <form th:action="@{/admin/bad-words/{id}/delete(id=${bw.id})}" method="post">
                                     <button type="submit" class="btn btn-ghost-danger btn-sm"
+                                            th:aria-label="|금칙어 ${bw.word} 삭제|"
                                             th:attr="data-confirm=|금칙어 '${bw.word}'을(를) 삭제할까요?|">삭제</button>
                                 </form>
                             </div>
-                            <div class="scan-result bw-scan-result"></div>
+                            <div class="scan-result bw-scan-result" role="status"></div>
                         </td>
                     </tr>
                     <tr th:replace="${#lists.isEmpty(badWords)} ? ~{admin/fragments :: emptyRow(3, '등록된 금칙어가 없습니다.')} : ~{}"></tr>

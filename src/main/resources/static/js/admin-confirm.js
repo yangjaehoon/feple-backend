@@ -88,12 +88,7 @@
         if (!form.hasAttribute('data-confirm')) return;
         e.preventDefault();
         var msg = form.dataset.confirm;
-        showModal(msg, function () {
-            var submitBtn = form.querySelector('button[type=submit], input[type=submit]');
-            setButtonLoading(submitBtn);
-            form.removeAttribute('data-confirm');
-            form.submit();
-        });
+        confirmAndSubmit(msg, form, form.querySelector('button[type=submit], input[type=submit]'));
     });
 
     // data-confirm 없는 폼 제출 시 로딩 상태
@@ -117,5 +112,13 @@
         if (form) form.submit();
     });
 
-    window.AdminConfirm = { show: showModal };
+    /** 확인을 받은 뒤 폼을 제출한다. 응답이 늦어도 두 번 제출되지 않도록 버튼을 잠근다. */
+    function confirmAndSubmit(message, form, submitBtn) {
+        showModal(message, function () {
+            setButtonLoading(submitBtn);
+            form.submit();
+        });
+    }
+
+    window.AdminConfirm = { show: showModal, submit: confirmAndSubmit };
 })();

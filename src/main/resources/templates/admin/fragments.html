@@ -401,11 +401,13 @@
     <div th:if="${pending}" class="cell-actions">
         <form th:action="@{/admin/reports/{id}/delete(id=${reportId})}" method="post">
             <th:block th:insert="~{admin/fragments :: reportHiddenFields(${type}, ${page}, ${status}, ${keyword})}"></th:block>
-            <button type="submit" class="btn btn-danger btn-sm" th:attr="data-confirm=${deleteConfirm}" th:text="${deleteLabel}"></button>
+            <button type="submit" class="btn btn-danger btn-sm" th:aria-label="|신고 ${reportId} ${deleteLabel}|"
+                    th:attr="data-confirm=${deleteConfirm}" th:text="${deleteLabel}"></button>
         </form>
         <form th:action="@{/admin/reports/{id}/dismiss(id=${reportId})}" method="post">
             <th:block th:insert="~{admin/fragments :: reportHiddenFields(${type}, ${page}, ${status}, ${keyword})}"></th:block>
-            <button type="submit" class="btn btn-secondary btn-sm" data-confirm="이 신고를 기각할까요?">기각</button>
+            <button type="submit" class="btn btn-secondary btn-sm" th:aria-label="|신고 ${reportId} 기각|"
+                    data-confirm="이 신고를 기각할까요?">기각</button>
         </form>
     </div>
     <span th:unless="${pending}" class="report-resolved">처리 완료</span>
