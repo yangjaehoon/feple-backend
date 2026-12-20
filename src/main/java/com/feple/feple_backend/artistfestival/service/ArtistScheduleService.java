@@ -5,6 +5,7 @@ import com.feple.feple_backend.artistfestival.entity.ArtistFestival;
 import com.feple.feple_backend.artistfestival.repository.ArtistFestivalRepository;
 import com.feple.feple_backend.file.service.FileStorageService;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -34,21 +35,26 @@ public class ArtistScheduleService {
 
         return myFestivals.stream()
                 .map(af -> buildResponse(af, artistId, coArtistMap))
+                // 페스티벌 기간이 겹칠 때도 화면에 표시되는 날짜 순서대로 보이도록 첫 출연일 기준으로 정렬한다
+                .sorted(Comparator.comparing(ArtistScheduleResponseDto::getStartDate,
+                        Comparator.nullsFirst(Comparator.naturalOrder())))
                 .toList();
     }
 
     private ArtistScheduleResponseDto buildResponse(ArtistFestival af, Long artistId,
                                                   Map<Long, List<ArtistFestival>> coArtistMap) {
         List<ArtistScheduleResponseDto.CoArtistInfo> coArtists = buildCoArtists(af, artistId, coArtistMap);
-        LocalDate performanceDate = af.getPerformanceDate();
+        List<LocalDate> performanceDates = af.getPerformanceDates();
+        boolean dated = !performanceDates.isEmpty();
 
         return ArtistScheduleResponseDto.builder()
                 .festivalId(af.getFestivalId())
                 .title(af.getFestivalTitle())
                 .description(af.getFestivalDescription())
                 .location(af.getFestivalLocation())
-                .startDate(performanceDate != null ? performanceDate : af.getFestivalStartDate())
-                .endDate(performanceDate != null ? performanceDate : af.getFestivalEndDate())
+                .startDate(dated ? performanceDates.get(0) : af.getFestivalStartDate())
+                .endDate(dated ? performanceDates.get(performanceDates.size() - 1) : af.getFestivalEndDate())
+                .performanceDates(performanceDates)
                 .posterUrl(fileStorageService.buildUrl(af.getFestivalPosterKey()))
                 .eventType(af.getFestivalEventType())
                 .coArtists(coArtists)

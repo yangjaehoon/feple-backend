@@ -50,10 +50,7 @@ public class FestivalDetailAggregationService {
         FestivalResponseDto festival = festivalService.getFestival(festivalId);
         List<TimetableEntryResponseDto> entries = timetableService.getEntries(festivalId);
 
-        // 타임테이블 1회만 로드 — 아티스트 참여 정보와 타임테이블 그리드 양쪽에서 재사용
-        Map<String, List<String>> datesByArtistName = buildDatesByArtistName(entries);
-        Map<String, String> stageByArtistName = buildStageByArtistName(entries);
-        List<ArtistFestivalResponseDto> artists = artistFestivalService.getArtistFestivalsWithStageFallback(festivalId, datesByArtistName, stageByArtistName);
+        List<ArtistFestivalResponseDto> artists = artistFestivalService.getArtistFestivals(festivalId);
 
         FestivalRatingStatsDto ratingStats = buildRatingStats(festivalId);
 
@@ -76,25 +73,6 @@ public class FestivalDetailAggregationService {
 
     private static boolean hasArtistName(TimetableEntryResponseDto entry) {
         return entry.getArtistName() != null && !entry.getArtistName().isBlank();
-    }
-
-    private Map<String, String> buildStageByArtistName(List<TimetableEntryResponseDto> entries) {
-        return entries.stream()
-                .filter(e -> hasArtistName(e) && e.getStageName() != null && !e.getStageName().isBlank())
-                .collect(Collectors.toMap(
-                        TimetableEntryResponseDto::getArtistName,
-                        TimetableEntryResponseDto::getStageName,
-                        (s1, s2) -> s1
-                ));
-    }
-
-    private Map<String, List<String>> buildDatesByArtistName(List<TimetableEntryResponseDto> entries) {
-        return entries.stream()
-                .filter(FestivalDetailAggregationService::hasArtistName)
-                .collect(Collectors.groupingBy(
-                        TimetableEntryResponseDto::getArtistName,
-                        Collectors.mapping(TimetableEntryResponseDto::getFestivalDate, Collectors.toList())
-                ));
     }
 
     private Map<String, List<TimetableEntryResponseDto>> buildTimetableByArtist(

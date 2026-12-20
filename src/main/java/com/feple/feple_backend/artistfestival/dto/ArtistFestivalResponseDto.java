@@ -1,5 +1,6 @@
 package com.feple.feple_backend.artistfestival.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.util.List;
 import lombok.Builder;
 import lombok.Getter;
@@ -17,9 +18,20 @@ public class ArtistFestivalResponseDto {
 
     private Integer lineupOrder;
     private String stageName;
-    /** 확정 출연일(ArtistFestival.performanceDate) — 없으면 performanceDates의 첫 날짜로 대체된 값. 화면에 대표로 표시할 단일 날짜. */
+    /** performanceDates의 첫 날짜 — 화면에 대표로 표시할 단일 날짜. 날짜 미정이면 null. */
     private String performanceDate;
-    /** 타임테이블에 등록된 모든 출연일(여러 날 공연/페스티벌 데이 전체) — performanceDate의 대체 산출 근거이자, 여러 날짜를 모두 보여줘야 할 때 사용. */
+    /** 등록된 출연일과 타임테이블 날짜를 합친 모든 출연일(중복 없이 이른 날짜순). */
     private List<String> performanceDates;
+    /** 관리자 화면 전용 — 출연일별 스테이지. */
+    @JsonIgnore
+    private List<PerformanceDayDto> days;
+
+    /** 관리자 라인업 그리드에 그릴 행. 날짜 미정이면 바로 입력할 수 있게 빈 행 하나를 준다. */
+    @JsonIgnore
+    public List<PerformanceDayDto> getEditableDays() {
+        return (days == null || days.isEmpty())
+                ? List.of(new PerformanceDayDto(null, stageName, false))
+                : days;
+    }
 
 }

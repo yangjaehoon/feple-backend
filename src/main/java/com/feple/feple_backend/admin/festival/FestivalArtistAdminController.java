@@ -9,14 +9,10 @@ import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.service.ArtistAdminService;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalCreateRequestDto;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
-import com.feple.feple_backend.artistfestival.entity.LineupUpdate;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
 import com.feple.feple_backend.festival.dto.FestivalResponseDto;
 import com.feple.feple_backend.festival.service.FestivalAdminService;
-import java.time.LocalDate;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -39,6 +36,9 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequiredArgsConstructor
 @RequestMapping("/admin/festivals/{festivalId}/artists")
 public class FestivalArtistAdminController {
+
+    private static final String BATCH_FAILURE_HINT =
+            "같은 날짜를 두 번 입력했거나, 타임테이블이 있는 날짜를 지웠거나, 등록되지 않은 스테이지인지 확인해 주세요.";
 
     private final FestivalAdminService festivalService;
     private final ArtistAdminService artistService;
@@ -106,42 +106,19 @@ public class FestivalArtistAdminController {
         return artistFestivalService.getArtistFestivals(festivalId);
     }
 
-    @PostMapping("/{artistFestivalId}/edit")
-    public String updateLineup(@PathVariable Long festivalId,
-                               @PathVariable Long artistFestivalId,
-                               @RequestParam(required = false) String stageName,
-                               @RequestParam(required = false) String performanceDate,
-                               RedirectAttributes ra) {
-        AdminActionUtils.tryAction(
-                () -> {
-                    artistFestivalService.updateArtistFestival(festivalId, artistFestivalId,
-                            new LineupUpdate(stageName, parseDate(performanceDate)));
-                    adminLogService.log(AdminAction.FESTIVAL_ARTIST_UPDATE, "FESTIVAL", festivalId, "afId=" + artistFestivalId);
-                },
-                "라인업이 수정되었습니다.",
-                e -> log.error("라인업 수정 실패: festivalId={}, afId={}", festivalId, artistFestivalId, e),
-                "라인업 수정 중 오류가 발생했습니다.",
-                ra);
-        return AdminFestivalRedirects.artists(festivalId);
-    }
-
     @PostMapping("/batch-edit")
     public String batchUpdateLineup(@PathVariable Long festivalId,
-                                    @RequestParam("afIds") List<Long> afIds,
-                                    @RequestParam("performanceDates") List<String> performanceDates,
-                                    @RequestParam("stageNames") List<String> stageNames,
+                                    @RequestParam MultiValueMap<String, String> params,
                                     RedirectAttributes ra) {
-        // afIds/performanceDates/stageNames는 화면의 행 순서에 의존하는 병렬 리스트이므로
-        // 개수가 어긋나면 잘못된 행끼리 짝지어져 데이터가 손상될 수 있어 먼저 검증한다.
-        if (afIds.size() != performanceDates.size() || afIds.size() != stageNames.size()) {
+        LineupGridForm form = LineupGridForm.from(params);
+        if (!form.hasConsistentRows()) {
             ra.addFlashAttribute("errorMessage", "행 개수가 일치하지 않습니다. 새로고침 후 다시 시도해 주세요.");
             return AdminFestivalRedirects.artists(festivalId);
         }
-        Map<Long, LineupUpdate> updates = toLineupUpdates(afIds, performanceDates, stageNames);
         AdminActionUtils.tryAction(
                 () -> {
                     ArtistFestivalService.BatchUpdateResult batchResult =
-                            artistFestivalService.updateArtistFestivalsBatch(festivalId, updates);
+                            artistFestivalService.updateArtistFestivalsBatch(festivalId, form.toLineupUpdates());
                     applyBatchFlash(batchResult, ra);
                     if (batchResult.success() > 0) {
                         adminLogService.log(AdminAction.FESTIVAL_ARTIST_UPDATE, "FESTIVAL", festivalId,
@@ -160,25 +137,12 @@ public class FestivalArtistAdminController {
         int successCount = result.success();
         if (errorCount > 0 && successCount > 0) {
             ra.addFlashAttribute("errorMessage",
-                    successCount + "건 수정 완료, " + errorCount + "건 실패. 항목을 확인해 주세요.");
+                    successCount + "건 수정 완료, " + errorCount + "건 실패. " + BATCH_FAILURE_HINT);
         } else if (errorCount > 0) {
-            ra.addFlashAttribute("errorMessage", errorCount + "건 수정 실패. 항목을 확인해 주세요.");
+            ra.addFlashAttribute("errorMessage", errorCount + "건 수정 실패. " + BATCH_FAILURE_HINT);
         } else {
             ra.addFlashAttribute("successMessage", "라인업이 일괄 수정되었습니다.");
         }
-    }
-
-    // 같은 afId가 중복 전달돼도(폼 위조 등) 뒤 값이 이기도록 LinkedHashMap에 순서대로 덮어쓴다.
-    private static Map<Long, LineupUpdate> toLineupUpdates(List<Long> afIds, List<String> performanceDates, List<String> stageNames) {
-        Map<Long, LineupUpdate> updates = new LinkedHashMap<>();
-        for (int i = 0; i < afIds.size(); i++) {
-            updates.put(afIds.get(i), new LineupUpdate(stageNames.get(i), parseDate(performanceDates.get(i))));
-        }
-        return updates;
-    }
-
-    private static LocalDate parseDate(String dateStr) {
-        return (dateStr != null && !dateStr.isBlank()) ? LocalDate.parse(dateStr) : null;
     }
 
     @PostMapping("/{artistFestivalId}/delete")

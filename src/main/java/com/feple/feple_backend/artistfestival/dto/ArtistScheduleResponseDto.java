@@ -15,6 +15,8 @@ public class ArtistScheduleResponseDto {
     private String location;
     private LocalDate startDate;
     private LocalDate endDate;
+    /** 실제 출연일(이른 날짜순). 날짜 미정이면 빈 목록이고 startDate/endDate는 페스티벌 기간이다. */
+    private List<LocalDate> performanceDates;
     private String posterUrl;
     private EventType eventType;
     private List<CoArtistInfo> coArtists;

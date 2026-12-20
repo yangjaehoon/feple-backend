@@ -6,6 +6,7 @@ import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -116,8 +117,8 @@ public class ArtistLineupOcrService {
     // linkArtistsToFestival로 일괄 처리한다.
     public LineupApplyResult applyArtistLineup(LineupOcrApplyRequestDto request) {
         List<LineupOcrArtistEntry> artists = request.artists();
-        List<Long> artistIds = artists.stream().map(LineupOcrArtistEntry::artistId).toList();
-        Map<Long, LocalDate> datesByArtistId = parseArtistDates(artists);
+        List<Long> artistIds = artists.stream().map(LineupOcrArtistEntry::artistId).distinct().toList();
+        Map<Long, List<LocalDate>> datesByArtistId = parseArtistDates(artists);
         ArtistFestivalService.LinkArtistsResult result = artistIds.isEmpty()
                 ? new ArtistFestivalService.LinkArtistsResult(0, 0, 0)
                 : artistFestivalService.linkArtistsToFestival(request.festivalId(), artistIds, datesByArtistId);
@@ -128,15 +129,15 @@ public class ArtistLineupOcrService {
     }
 
     // 날짜는 OCR 추출/관리자 수정 값이라 형식이 틀어질 수 있어, 개별 항목 파싱 실패로
-    // 전체 등록이 막히지 않도록 유효한 값만 골라 담는다. 같은 아티스트가 여러 행(예: DAY1/DAY2에
-    // 중복 매칭)에 걸쳐 있으면 실제로 저장되는 쪽(=목록에서 먼저 나온 행, classifyArtistsToLink의
-    // 중복 판정과 동일한 기준)의 날짜를 남기도록 첫 값만 채택한다.
-    private Map<Long, LocalDate> parseArtistDates(List<LineupOcrArtistEntry> artists) {
-        Map<Long, LocalDate> dates = new HashMap<>();
+    // 전체 등록이 막히지 않도록 유효한 값만 골라 담는다. 같은 아티스트가 여러 행(예: DAY1/DAY2)에
+    // 걸쳐 있으면 여러 날 출연하는 것이므로 날짜를 모두 모은다.
+    private Map<Long, List<LocalDate>> parseArtistDates(List<LineupOcrArtistEntry> artists) {
+        Map<Long, List<LocalDate>> dates = new HashMap<>();
         for (LineupOcrArtistEntry entry : artists) {
             if (entry.date() == null || entry.date().isBlank()) continue;
             try {
-                dates.putIfAbsent(entry.artistId(), LocalDate.parse(entry.date()));
+                LocalDate date = LocalDate.parse(entry.date());
+                dates.computeIfAbsent(entry.artistId(), id -> new ArrayList<>()).add(date);
             } catch (DateTimeParseException e) {
                 log.warn("라인업 OCR 날짜 파싱 실패, 무시하고 진행. artistId={}, date={}", entry.artistId(), entry.date());
             }
