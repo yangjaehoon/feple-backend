@@ -3,6 +3,7 @@ package com.feple.feple_backend.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import com.feple.feple_backend.admin.review.AdminReviewDto;
 import com.feple.feple_backend.appconfig.dto.AppConfigFormDto;
 import com.feple.feple_backend.artist.dto.ArtistRequestDto;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
@@ -281,6 +282,24 @@ class AdminTemplateRenderSmokeTest {
         assertThat(html)
                 .contains("추가 1건, 건너뜀 0건, 실패 1건")
                 .contains("badge-success", "badge-danger", "YouTube에 없는 영상입니다.");
+    }
+
+    // 처음 여는 등록 폼에는 중복 확인 값이 모델에 없다. null을 boolean으로 바꾸는 SpEL은 예외를 던진다.
+    @Test
+    void 아티스트_등록_폼은_중복_확인_값이_없어도_렌더된다() {
+        MockHttpServletRequest req = new MockHttpServletRequest(servletContext);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        Map<String, Object> model = model("admin/artist/create", req, res);
+        model.remove("duplicateArtists");
+        model.remove("duplicateConfirmed");
+        model.put("review", AdminReviewDto.EMPTY);
+
+        String html = engine.process("admin/artist/create",
+                new WebContext(webApp.buildExchange(req, res), Locale.KOREAN, model));
+
+        assertThat(html)
+                .contains("name=\"reviewStatus\"", "name=\"profileImageUrl\"")
+                .doesNotContain("name=\"duplicateConfirmed\"", "출처 열기");
     }
 
     // ── 모델 ────────────────────────────────────────────────────────────

@@ -7,6 +7,8 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.feple.feple_backend.admin.review.AdminReviewService;
+import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.artist.entity.Artist;
 import com.feple.feple_backend.artist.repository.ArtistRepository;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
@@ -26,6 +28,7 @@ class ArtistLineupOcrServiceTest {
     @Mock ArtistRepository artistRepository;
     @Mock ArtistFestivalService artistFestivalService;
     @Mock UnmatchedArtistSuggestionService suggestionService;
+    @Mock AdminReviewService adminReviewService;
 
     @InjectMocks ArtistLineupOcrService ocrService;
 
@@ -250,6 +253,7 @@ class ArtistLineupOcrServiceTest {
 
         verify(artistFestivalService).linkArtistsToFestival(
                 eq(1L), eq(List.of(10L, 20L)), eq(Map.of(10L, List.of(LocalDate.of(2026, 8, 1)))));
+        verify(adminReviewService).markNeedsReview(AdminReviewTarget.LINEUP, 1L, null);
     }
 
     @Test
@@ -329,6 +333,7 @@ class ArtistLineupOcrServiceTest {
         ocrService.applyArtistLineup(new LineupOcrApplyRequestDto(1L, List.of(), null));
 
         verify(suggestionService, never()).saveAll(any());
+        verifyNoInteractions(adminReviewService);
     }
 
     // ── getSuggestions / deleteSuggestion ────────────────────────────────────

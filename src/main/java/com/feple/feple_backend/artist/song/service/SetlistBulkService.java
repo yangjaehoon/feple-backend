@@ -1,5 +1,7 @@
 package com.feple.feple_backend.artist.song.service;
 
+import com.feple.feple_backend.admin.review.AdminReviewService;
+import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.artist.ArtistNameMatcher;
 import com.feple.feple_backend.artist.entity.Artist;
 import com.feple.feple_backend.artist.repository.ArtistRepository;
@@ -16,6 +18,7 @@ import com.feple.feple_backend.global.exception.InvalidRequestException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 페스티벌 전체의 셋리스트를 "아티스트, 곡명, 곡명..." 줄로 한 번에 등록한다. 이미 등록된 곡 중에서
  * 제목으로 찾아 연결만 하며, 기존 셋리스트의 곡은 지우지 않는다(잘못 연결된 곡은 편집 화면에서 뺀다).
+ * 곡이 추가된 셋리스트는 사람이 확인할 수 있도록 "검수 필요"로 표시한다.
  */
 @Service
 @RequiredArgsConstructor
@@ -39,20 +43,23 @@ public class SetlistBulkService {
     private final ArtistFestivalRepository artistFestivalRepository;
     private final ArtistFestivalSongRepository artistFestivalSongRepository;
     private final SongRepository songRepository;
+    private final AdminReviewService adminReviewService;
 
     @Transactional
-    public BulkResult addSongs(Long festivalId, String text) {
+    public BulkResult addSongs(Long festivalId, String text, String sourceUrl) {
         List<CsvLine> lines = CsvLine.parse(text, MAX_LINES);
         Lineup lineup = loadLineup(festivalId);
         List<Row> rows = new ArrayList<>();
         for (CsvLine line : lines) {
             rows.addAll(addLine(line, lineup));
         }
+        lineup.updatedAppearanceIds().forEach(appearanceId ->
+                adminReviewService.markNeedsReview(AdminReviewTarget.SETLIST, appearanceId, sourceUrl));
         return new BulkResult(rows);
     }
 
     private record Lineup(Map<Artist, ArtistFestival> appearances, Map<Long, List<Song>> songsByArtistId,
-                          Map<Long, Set<Long>> songIdsByAppearanceId) {}
+                          Map<Long, Set<Long>> songIdsByAppearanceId, Set<Long> updatedAppearanceIds) {}
 
     // 참여 행을 먼저 잠가, 같은 내용이 동시에 두 번 제출돼도 뒤 요청이 앞 요청의 결과를 보고 건너뛰게 한다.
     private Lineup loadLineup(Long festivalId) {
@@ -70,7 +77,7 @@ public class SetlistBulkService {
         Map<Long, Set<Long>> songIds = artistFestivalSongRepository.findByFestivalIdWithDetails(festivalId).stream()
                 .collect(Collectors.groupingBy(ArtistFestivalSong::getArtistFestivalId,
                         Collectors.mapping(ArtistFestivalSong::getSongId, Collectors.toCollection(HashSet::new))));
-        return new Lineup(appearances, songs, songIds);
+        return new Lineup(appearances, songs, songIds, new LinkedHashSet<>());
     }
 
     private List<Row> addLine(CsvLine line, Lineup lineup) {
@@ -106,6 +113,7 @@ public class SetlistBulkService {
         }
         artistFestivalSongRepository.save(
                 ArtistFestivalSong.builder().song(song).artistFestival(appearance).build());
+        lineup.updatedAppearanceIds().add(appearance.getId());
         return Row.added(input, song.getTitle());
     }
 

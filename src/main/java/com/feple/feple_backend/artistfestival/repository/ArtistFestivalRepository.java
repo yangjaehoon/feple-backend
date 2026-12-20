@@ -5,6 +5,7 @@ import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -28,6 +29,11 @@ public interface ArtistFestivalRepository extends JpaRepository<ArtistFestival, 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT af FROM ArtistFestival af WHERE af.festival.id = :festivalId ORDER BY af.id ASC")
     List<ArtistFestival> lockByFestivalId(@Param("festivalId") Long festivalId);
+
+    /** 삭제되지 않은 페스티벌 중 셋리스트가 비어 있는 출연이 하나라도 있는 아티스트 */
+    @Query("SELECT DISTINCT af.artist.id FROM ArtistFestival af "
+            + "WHERE af.festival.deletedAt IS NULL AND NOT EXISTS (SELECT 1 FROM ArtistFestivalSong afs WHERE afs.artistFestival = af)")
+    Set<Long> findArtistIdsWithoutSetlist();
 
     // artist JOIN FETCH — getLineup()에서 af.getArtist() 접근 시 N+1 방지
     // 소프트 삭제된 아티스트/페스티벌은 라인업·일정 화면에서 제외 (연결 자체는 남아있어 복구 시 다시 노출됨)

@@ -1,5 +1,7 @@
 package com.feple.feple_backend.admin.ocr;
 
+import com.feple.feple_backend.admin.review.AdminReviewService;
+import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.global.exception.ResourceNotFoundException;
@@ -24,6 +26,7 @@ public class TimetableOcrService {
 
     private final GeminiOcrClient geminiOcrClient;
     private final TimetableService timetableService;
+    private final AdminReviewService adminReviewService;
 
     public boolean isConfigured() {
         return geminiOcrClient.isConfigured();
@@ -42,6 +45,10 @@ public class TimetableOcrService {
         List<TimetableService.BatchCreateResult> results =
                 timetableService.createEntriesBatch(festival, split.requests());
         BatchOutcome outcome = collectBatchOutcome(results, split.validEntries(), split.validIndices());
+
+        if (outcome.savedCount() > 0) {
+            adminReviewService.markNeedsReview(AdminReviewTarget.LINEUP, request.festivalId(), null);
+        }
 
         List<TimetableOcrFailure> failures = new ArrayList<>(split.failures());
         failures.addAll(outcome.failures());

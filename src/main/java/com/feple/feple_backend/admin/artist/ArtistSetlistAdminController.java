@@ -5,6 +5,9 @@ import com.feple.feple_backend.admin.account.RequiresAdminPermission;
 import com.feple.feple_backend.admin.festival.AdminFestivalRedirects;
 import com.feple.feple_backend.admin.log.AdminAction;
 import com.feple.feple_backend.admin.log.AdminLogService;
+import com.feple.feple_backend.admin.review.AdminReviewDto;
+import com.feple.feple_backend.admin.review.AdminReviewService;
+import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.admin.support.AdminActionUtils;
 import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.service.ArtistService;
@@ -22,6 +25,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -40,6 +44,7 @@ public class ArtistSetlistAdminController {
     private final SetlistAdminService setlistAdminService;
     private final ArtistService artistService;
     private final ArtistFestivalService artistFestivalService;
+    private final AdminReviewService adminReviewService;
     private final AdminLogService adminLogService;
 
     @GetMapping
@@ -77,6 +82,7 @@ public class ArtistSetlistAdminController {
                     model.addAttribute("songs", songService.getSongsByArtistId(artistId));
                     model.addAttribute("selectedSongIds", selectedSongIds);
                     model.addAttribute("festivalId", festivalId);
+                    model.addAttribute("review", adminReviewService.getReview(AdminReviewTarget.SETLIST, artistFestivalId));
                 },
                 "admin/artist/setlist/edit",
                 e -> log.error("셋리스트 편집 조회 실패: artistId={}, afId={}", artistId, artistFestivalId, e),
@@ -90,6 +96,7 @@ public class ArtistSetlistAdminController {
                               @PathVariable Long artistFestivalId,
                               @RequestParam(value = "songIds", required = false) Set<Long> songIds,
                               @RequestParam(required = false) Long festivalId,
+                              @ModelAttribute AdminReviewDto review,
                               RedirectAttributes ra) {
         if (!artistFestivalService.existsByIdAndArtistId(artistFestivalId, artistId)) {
             ra.addFlashAttribute("errorMessage", "해당 아티스트의 셋리스트가 아닙니다.");
@@ -98,7 +105,9 @@ public class ArtistSetlistAdminController {
         Set<Long> ids = songIds != null ? songIds : Set.of();
         AdminActionUtils.tryAction(
                 () -> {
+                    review.validate();
                     setlistAdminService.saveSetlist(artistFestivalId, ids);
+                    adminReviewService.saveReview(AdminReviewTarget.SETLIST, artistFestivalId, review);
                     adminLogService.log(AdminAction.ARTIST_SETLIST_SAVE, "ARTIST", artistId, "afId=" + artistFestivalId + " songs=" + ids.size());
                 },
                 "셋리스트가 저장되었습니다.",

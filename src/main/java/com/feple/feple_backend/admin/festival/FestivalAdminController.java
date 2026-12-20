@@ -5,10 +5,13 @@ import com.feple.feple_backend.admin.account.RequiresAdminPermission;
 import com.feple.feple_backend.admin.checklist.FestivalChecklistService;
 import com.feple.feple_backend.admin.log.AdminAction;
 import com.feple.feple_backend.admin.log.AdminLogService;
+import com.feple.feple_backend.admin.review.AdminReviewService;
+import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.admin.support.AdminActionUtils;
 import com.feple.feple_backend.admin.support.AdminConstants;
 import com.feple.feple_backend.admin.support.BindingResultUtils;
 import com.feple.feple_backend.artist.service.ArtistAdminService;
+import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
 import com.feple.feple_backend.festival.dto.FestivalRequestDto;
 import com.feple.feple_backend.festival.dto.FestivalResponseDto;
@@ -52,6 +55,7 @@ public class FestivalAdminController {
     private final FestivalDetailAggregationService festivalDetailAggregationService;
     private final FestivalChecklistService festivalChecklistService;
     private final FestivalSuggestionAdminService festivalSuggestionAdminService;
+    private final AdminReviewService adminReviewService;
     private final AdminLogService adminLogService;
     private final KakaoMapsProperties kakaoMapsProperties;
 
@@ -313,6 +317,10 @@ public class FestivalAdminController {
                     model.addAttribute("announcementStageName",          detail.announcementStageName());
                     model.addAttribute("defaultPerformanceMinutes",  PerformanceTime.DEFAULT_MINUTES);
                     model.addAttribute("ratingStats",                detail.ratingStats());
+                    model.addAttribute("festivalReview", adminReviewService.getReview(AdminReviewTarget.FESTIVAL, id));
+                    model.addAttribute("lineupReview", adminReviewService.getReview(AdminReviewTarget.LINEUP, id));
+                    model.addAttribute("setlistReviews", adminReviewService.getReviews(AdminReviewTarget.SETLIST,
+                            detail.participatingArtists().stream().map(ArtistFestivalResponseDto::getArtistFestivalId).toList()));
                     model.addAttribute("returnUrl", params.toListUrl());
                 },
                 "admin/festival/detail",

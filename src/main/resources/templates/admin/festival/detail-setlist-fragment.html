@@ -25,6 +25,12 @@
                     쉼표가 든 곡명은 큰따옴표로 감싸세요. 이미 있는 곡은 건너뛰고 기존 셋리스트는 지우지 않습니다.
                 </div>
             </div>
+            <div class="form-field">
+                <label class="form-label" for="setlistSourceUrl">출처 URL (선택)</label>
+                <input type="url" id="setlistSourceUrl" name="sourceUrl" maxlength="1000" class="compact-input"
+                       placeholder="https://"/>
+                <div class="hint">곡이 추가된 셋리스트는 "검수 필요"로 표시됩니다.</div>
+            </div>
             <button type="submit" class="btn btn-primary" aria-label="셋리스트 한 번에 입력">한 번에 입력</button>
         </form>
         <div class="table-wrap">
@@ -49,6 +55,7 @@
                                   th:text="${cnt} + '곡'"></span>
                             <span th:if="${cnt == 0}"
                                   class="setlist-none">미등록</span>
+                            <th:block th:replace="~{admin/fragments :: reviewBadge(${setlistReviews.get(af.artistFestivalId)})}"></th:block>
                         </th:block>
                     </td>
                     <td>

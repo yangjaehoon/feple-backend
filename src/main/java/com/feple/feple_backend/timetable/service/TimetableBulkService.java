@@ -53,12 +53,12 @@ public class TimetableBulkService {
 
     private record Catalog(Festival festival, List<Stage> stages, List<Artist> artists, Set<Long> lineupArtistIds) {}
 
-    public BulkResult addEntries(Long festivalId, String text) {
+    public BulkResult addEntries(Long festivalId, String text, String sourceUrl) {
         List<CsvLine> lines = CsvLine.parse(text, MAX_LINES).stream()
                 .filter(line -> !line.field(0).equals(HEADER_FIRST_COLUMN)).toList();
         Catalog catalog = loadCatalog(festivalId);
         List<TimetableBulkWriter.Draft> drafts = lines.stream().map(line -> toDraft(line, catalog)).toList();
-        return new BulkResult(timetableBulkWriter.saveAll(festivalId, drafts));
+        return new BulkResult(timetableBulkWriter.saveAll(festivalId, drafts, sourceUrl));
     }
 
     private Catalog loadCatalog(Long festivalId) {

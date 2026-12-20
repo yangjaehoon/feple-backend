@@ -1,7 +1,11 @@
 package com.feple.feple_backend.artist.service;
 
+import com.feple.feple_backend.admin.review.AdminReviewService;
+import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.admin.support.AdminConstants;
+import com.feple.feple_backend.artist.ArtistNameMatcher;
 import com.feple.feple_backend.artist.dto.ArtistAdminListQuery;
+import com.feple.feple_backend.artist.dto.ArtistDataGap;
 import com.feple.feple_backend.artist.dto.ArtistRequestDto;
 import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.entity.Artist;
@@ -26,7 +30,10 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -56,6 +63,7 @@ public class ArtistServiceImpl implements ArtistService, ArtistAdminService {
     private final SongRepository songRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final TimetableSyncService timetableSyncService;
+    private final AdminReviewService adminReviewService;
 
     private ArtistResponseDto toDto(Artist artist) {
         return ArtistResponseDto.from(artist, fileStorageService.buildUrl(artist.getProfileImageKey()));
@@ -140,19 +148,20 @@ public class ArtistServiceImpl implements ArtistService, ArtistAdminService {
         boolean songSort   = AdminArtistSort.from(query.sort()).requiresInMemorySort();
         boolean hasKeyword = hasSearchKeyword(query.keyword());
 
-        return (hasKeyword || songSort)
+        return (hasKeyword || songSort || query.gap() != null)
                 ? getAdminArtistListInMemory(query)
                 : getAdminArtistListFromDb(query);
     }
 
-    // 키워드 검색·곡수 정렬은 인메모리 처리 후 PageImpl로 슬라이싱
+    // 키워드 검색·곡수 정렬·누락 정보 필터는 인메모리 처리 후 PageImpl로 슬라이싱
     private Page<ArtistResponseDto> getAdminArtistListInMemory(ArtistAdminListQuery query) {
         Map<Long, Integer> songCountMap = buildSongCountMap();
-        List<Artist> artists = hasSearchKeyword(query.keyword())
-                ? artistRepository.findByNameOrNameEnContainingIgnoreCase(JpqlLikeEscaper.escape(query.keyword().trim()))
-                : artistRepository.findAllByDeletedAtIsNull();
+        List<Artist> artists = findForInMemoryList(query);
         if (query.genre() != null) {
             artists = artists.stream().filter(a -> a.getGenres().contains(query.genre())).toList();
+        }
+        if (query.gap() != null) {
+            artists = artists.stream().filter(gapFilter(query.gap(), songCountMap)).toList();
         }
         List<ArtistResponseDto> dtos = artists.stream()
                 .map(a -> toAdminDto(a, songCountMap))
@@ -164,12 +173,35 @@ public class ArtistServiceImpl implements ArtistService, ArtistAdminService {
         return sliceIntoPage(dtos, query.page());
     }
 
+    private List<Artist> findForInMemoryList(ArtistAdminListQuery query) {
+        if (hasSearchKeyword(query.keyword())) {
+            return artistRepository.findByNameOrNameEnContainingIgnoreCase(JpqlLikeEscaper.escape(query.keyword().trim()));
+        }
+        Sort dbSort = AdminArtistSort.from(query.sort()).dbSort();
+        return dbSort != null ? artistRepository.findAllByDeletedAtIsNull(dbSort) : artistRepository.findAllByDeletedAtIsNull();
+    }
+
+    private Predicate<Artist> gapFilter(ArtistDataGap gap, Map<Long, Integer> songCountMap) {
+        return switch (gap) {
+            case NO_IMAGE -> artist -> fileStorageService.resolveProfileImageUrl(artist.getProfileImageKey()) == null;
+            case NO_SONGS -> artist -> songCountMap.getOrDefault(artist.getId(), 0) == 0;
+            case NO_SETLIST -> idFilter(artistFestivalRepository.findArtistIdsWithoutSetlist());
+            case NEEDS_REVIEW -> idFilter(adminReviewService.findTargetIdsNeedingReview(AdminReviewTarget.ARTIST));
+        };
+    }
+
+    private static Predicate<Artist> idFilter(Set<Long> artistIds) {
+        return artist -> artistIds.contains(artist.getId());
+    }
+
     // DB 페이지네이션 없이 이미 메모리에 올라온 전체 목록을 ADMIN_PAGE_SIZE 단위로 잘라 Page로 감싼다.
-    private Page<ArtistResponseDto> sliceIntoPage(List<ArtistResponseDto> dtos, int page) {
+    // 누락 정보를 채우면 그 아티스트가 필터에서 빠져 보던 페이지가 없어질 수 있으므로, 범위를 넘으면 마지막 페이지를 준다.
+    private Page<ArtistResponseDto> sliceIntoPage(List<ArtistResponseDto> dtos, int requestedPage) {
+        int lastPage = Math.max(0, (dtos.size() - 1) / ADMIN_PAGE_SIZE);
+        int page  = Math.min(requestedPage, lastPage);
         int start = page * ADMIN_PAGE_SIZE;
         int end   = Math.min(start + ADMIN_PAGE_SIZE, dtos.size());
-        return new PageImpl<>(start >= dtos.size() ? List.of() : dtos.subList(start, end),
-                PageRequest.of(page, ADMIN_PAGE_SIZE), dtos.size());
+        return new PageImpl<>(dtos.subList(start, end), PageRequest.of(page, ADMIN_PAGE_SIZE), dtos.size());
     }
 
     // 일반 케이스: DB 레벨 페이지네이션
@@ -234,6 +266,20 @@ public class ArtistServiceImpl implements ArtistService, ArtistAdminService {
         }
         syncArtistNameToTimetables(id, oldName, dto.getName());
         eventPublisher.publishEvent(new ArtistDirectoryChangedEvent());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ArtistResponseDto> findDuplicates(ArtistRequestDto dto) {
+        Set<String> names = Stream.concat(
+                        Stream.of(dto.getName(), dto.getNameEn()), parseAndValidateAliases(dto.getAliases()).stream())
+                .map(ArtistNameMatcher::normalize)
+                .filter(name -> !name.isEmpty())
+                .collect(Collectors.toSet());
+        return artistRepository.findAllWithAliases().stream()
+                .filter(artist -> ArtistNameMatcher.hasAnyName(artist, names))
+                .map(this::toDto)
+                .toList();
     }
 
     // 타임테이블 항목은 artist(FK) 연결 없이 이름을 문자열로만 저장하는 경우가 있어,

@@ -1,9 +1,7 @@
 package com.feple.feple_backend.admin.scraper;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
@@ -64,24 +62,9 @@ public class FestivalPageScraper {
                 throw new IOException("페이지 요청 실패: HTTP " + status);
             }
             HttpEntity entity = response.getEntity();
-            byte[] body = entity == null ? new byte[0] : readBounded(entity.getContent());
+            byte[] body = entity == null ? new byte[0] : BoundedBody.read(entity.getContent(), MAX_RESPONSE_BYTES);
             return Jsoup.parse(new ByteArrayInputStream(body), null, url);
         });
-    }
-
-    private static byte[] readBounded(InputStream in) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        int total = 0;
-        int n;
-        while ((n = in.read(buf)) != -1) {
-            total += n;
-            if (total > MAX_RESPONSE_BYTES) {
-                throw new IOException("응답 크기가 허용 범위를 초과했습니다.");
-            }
-            out.write(buf, 0, n);
-        }
-        return out.toByteArray();
     }
 
     boolean isSpaOrEmpty(ScrapedFestivalDto r) {

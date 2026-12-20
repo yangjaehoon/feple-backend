@@ -8,12 +8,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.feple.feple_backend.admin.log.AdminLogService;
 import com.feple.feple_backend.admin.ocr.UnmatchedArtistSuggestionService;
+import com.feple.feple_backend.admin.review.AdminReviewDto;
+import com.feple.feple_backend.admin.review.AdminReviewService;
+import com.feple.feple_backend.admin.review.AdminReviewStatus;
+import com.feple.feple_backend.admin.review.AdminReviewTarget;
+import com.feple.feple_backend.admin.scraper.RemoteImageFetcher;
 import com.feple.feple_backend.artist.dto.ArtistAdminListQuery;
 import com.feple.feple_backend.artist.dto.ArtistRequestDto;
+import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.service.ArtistAdminService;
 import com.feple.feple_backend.artist.service.ArtistService;
 import com.feple.feple_backend.artist.suggestion.service.ArtistSuggestionAdminService;
 import com.feple.feple_backend.global.MusicGenre;
+import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.global.exception.ResourceNotFoundException;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +32,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.multipart.MultipartFile;
 
 @ExtendWith(MockitoExtension.class)
 class ArtistAdminControllerTest {
@@ -33,6 +41,8 @@ class ArtistAdminControllerTest {
     @Mock ArtistAdminService artistAdminService;
     @Mock ArtistSuggestionAdminService artistSuggestionAdminService;
     @Mock UnmatchedArtistSuggestionService unmatchedArtistSuggestionService;
+    @Mock AdminReviewService adminReviewService;
+    @Mock RemoteImageFetcher remoteImageFetcher;
     @Mock AdminLogService adminLogService;
 
     @InjectMocks ArtistAdminController controller;
@@ -184,6 +194,40 @@ class ArtistAdminControllerTest {
     }
 
     @Test
+    void 아티스트_수정시_검수_정보도_함께_저장한다() throws Exception {
+        mockMvc.perform(multipart("/admin/artists/1/edit")
+                        .param("name", "수정된아티스트")
+                        .param("genres", "INDIE")
+                        .param("reviewStatus", "REVIEWED"))
+                .andExpect(flash().attributeExists("successMessage"));
+
+        then(adminReviewService).should().saveReview(AdminReviewTarget.ARTIST, 1L,
+                new AdminReviewDto(AdminReviewStatus.REVIEWED, null, null));
+    }
+
+    @Test
+    void 아티스트_수정시_출처가_잘못되면_저장하지_않고_입력을_유지한다() throws Exception {
+        mockMvc.perform(multipart("/admin/artists/1/edit")
+                        .param("name", "수정된아티스트")
+                        .param("genres", "INDIE")
+                        .param("sourceUrl", "javascript:alert(1)"))
+                .andExpect(view().name("admin/artist/edit"))
+                .andExpect(model().attribute("review", new AdminReviewDto(null, "javascript:alert(1)", null)));
+
+        then(artistAdminService).should(never()).updateArtist(anyLong(), any());
+    }
+
+    @Test
+    void 아티스트_등록시_중복_확인_체크는_다른_오류가_나도_유지된다() throws Exception {
+        mockMvc.perform(multipart("/admin/artists/new")
+                        .param("name", "아이유")
+                        .param("genres", "INDIE")
+                        .param("duplicateConfirmed", "true"))
+                .andExpect(view().name("admin/artist/create"))
+                .andExpect(model().attribute("duplicateConfirmed", true));
+    }
+
+    @Test
     void 아티스트_수정_검증오류시_edit_뷰_재표시() throws Exception {
         mockMvc.perform(multipart("/admin/artists/1/edit")
                         .file("profileImageFile", new byte[0])
@@ -311,6 +355,61 @@ class ArtistAdminControllerTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/admin/artists"))
                 .andExpect(flash().attribute("successMessage", "'새아티스트' 아티스트가 등록되었습니다."));
+    }
+
+    @Test
+    void 아티스트_등록시_이미지_주소만_있으면_서버가_내려받아_저장한다() throws Exception {
+        MultipartFile image = mock(MultipartFile.class);
+        given(remoteImageFetcher.fetch("https://img.example/a.jpg")).willReturn(image);
+        given(artistAdminService.uploadProfile(image, "새아티스트")).willReturn("key.jpg");
+        given(artistAdminService.createArtist(any())).willReturn(5L);
+
+        mockMvc.perform(multipart("/admin/artists/new")
+                        .param("name", "새아티스트")
+                        .param("genres", "INDIE")
+                        .param("profileImageUrl", "https://img.example/a.jpg")
+                        .param("reviewStatus", "NEEDS_REVIEW")
+                        .param("reviewMemo", "장르 추정"))
+                .andExpect(redirectedUrl("/admin/artists"));
+
+        then(artistAdminService).should().createArtist(argThat(dto -> "key.jpg".equals(dto.getProfileImageKey())));
+        then(adminReviewService).should().saveReview(AdminReviewTarget.ARTIST, 5L,
+                new AdminReviewDto(AdminReviewStatus.NEEDS_REVIEW, null, "장르 추정"));
+    }
+
+    @Test
+    void 아티스트_등록시_이미지_내려받기_실패_이유를_폼에_보여준다() throws Exception {
+        given(remoteImageFetcher.fetch(any())).willThrow(new InvalidRequestException("이미지 파일의 주소가 아닙니다."));
+
+        mockMvc.perform(multipart("/admin/artists/new")
+                        .param("name", "새아티스트")
+                        .param("genres", "INDIE")
+                        .param("profileImageUrl", "https://img.example/page"))
+                .andExpect(view().name("admin/artist/create"))
+                .andExpect(model().attribute("errors", List.of("이미지 파일의 주소가 아닙니다.")));
+
+        then(artistAdminService).should(never()).createArtist(any());
+    }
+
+    @Test
+    void 아티스트_등록시_이름이_겹치면_확인을_받은_뒤에만_등록한다() throws Exception {
+        given(artistAdminService.findDuplicates(any())).willReturn(List.of(mock(ArtistResponseDto.class)));
+
+        mockMvc.perform(multipart("/admin/artists/new")
+                        .file("profileImageFile", new byte[]{1, 2, 3})
+                        .param("name", "아이유")
+                        .param("genres", "INDIE"))
+                .andExpect(view().name("admin/artist/create"))
+                .andExpect(model().attributeExists("duplicateArtists", "errors"));
+        then(artistAdminService).should(never()).createArtist(any());
+
+        mockMvc.perform(multipart("/admin/artists/new")
+                        .file("profileImageFile", new byte[]{1, 2, 3})
+                        .param("name", "아이유")
+                        .param("genres", "INDIE")
+                        .param("duplicateConfirmed", "true"))
+                .andExpect(redirectedUrl("/admin/artists"));
+        then(artistAdminService).should().createArtist(any());
     }
 
     @Test

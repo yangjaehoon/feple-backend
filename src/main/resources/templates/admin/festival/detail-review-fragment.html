@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!-- ── 출처·검수 ── -->
+<div th:fragment="reviewCard" id="review" class="card">
+    <div class="card-header">
+        <div class="card-title">출처·검수</div>
+    </div>
+    <div class="card-body">
+        <p class="card-hint">어디서 본 정보인지, 사람이 확인했는지 기록합니다. 앱 사용자에게는 보이지 않습니다.</p>
+        <form th:action="@{/admin/festivals/{id}/review(id=${festival.id})}" method="post">
+            <div class="form-grid-2col">
+                <div role="group" aria-label="페스티벌 정보 검수">
+                    <div class="form-label">
+                        페스티벌 정보
+                        <th:block th:replace="~{admin/fragments :: reviewBadge(${festivalReview})}"></th:block>
+                    </div>
+                    <th:block th:replace="~{admin/fragments :: reviewFields('info.', ${festivalReview}, '예: 연령 제한이 공지에 없어 확인 필요')}"></th:block>
+                </div>
+                <div role="group" aria-label="라인업·타임테이블 검수">
+                    <div class="form-label">
+                        라인업·타임테이블
+                        <th:block th:replace="~{admin/fragments :: reviewBadge(${lineupReview})}"></th:block>
+                    </div>
+                    <th:block th:replace="~{admin/fragments :: reviewFields('lineup.', ${lineupReview}, '예: 동명이인이라 같은 사람인지 확인 필요')}"></th:block>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary" aria-label="출처·검수 저장">저장</button>
+        </form>
+    </div>
+</div>
+
+</body>
+</html>

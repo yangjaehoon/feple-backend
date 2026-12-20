@@ -16,6 +16,9 @@ public interface ArtistAdminService {
     Page<ArtistResponseDto> getAdminArtistList(ArtistAdminListQuery query);
     ArtistRequestDto getArtistForEdit(Long id);
     void updateArtist(Long id, ArtistRequestDto dto);
+
+    /** 등록하려는 이름·영문명·별명이 이미 등록된 아티스트의 이름·영문명·별명과 겹치는 아티스트 */
+    List<ArtistResponseDto> findDuplicates(ArtistRequestDto dto);
     List<ArtistResponseDto> getTopArtists(int limit);
     void updateArtistPhoto(Long id, String imageKey);
     String uploadProfile(MultipartFile file, String artistName) throws IOException;

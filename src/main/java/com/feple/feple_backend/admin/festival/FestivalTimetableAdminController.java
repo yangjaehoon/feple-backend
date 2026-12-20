@@ -59,10 +59,11 @@ public class FestivalTimetableAdminController {
     @PostMapping("/bulk")
     public String createTimetableEntriesInBulk(@PathVariable Long festivalId,
                                                @RequestParam(defaultValue = "") String timetableText,
+                                               @RequestParam(required = false) String sourceUrl,
                                                RedirectAttributes ra) {
         AdminActionUtils.tryBulkAction(
                 () -> {
-                    BulkResult result = timetableBulkService.addEntries(festivalId, timetableText);
+                    BulkResult result = timetableBulkService.addEntries(festivalId, timetableText, sourceUrl);
                     adminLogService.log(AdminAction.FESTIVAL_TIMETABLE_ADD, "FESTIVAL", festivalId,
                             "일괄 입력 " + result.getSummary());
                     return result;

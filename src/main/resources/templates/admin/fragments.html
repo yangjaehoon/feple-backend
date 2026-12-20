@@ -243,6 +243,40 @@
     </div>
 </div>
 
+<!-- ── 출처·검수: 상태 배지 ── -->
+<th:block th:fragment="reviewBadge(review)">
+    <span th:if="${review != null and review.reviewStatus != null}" class="badge"
+          th:classappend="${review.reviewStatus.name() == 'REVIEWED'} ? 'badge-success' : 'badge-warning'"
+          th:title="${review.reviewMemo}" th:text="${review.reviewStatus.label}"></span>
+</th:block>
+
+<!-- ── 출처·검수: 입력칸 (form 안에서 사용, AdminReviewDto로 바인딩. prefix는 중첩 바인딩일 때만 지정) ── -->
+<th:block th:fragment="reviewFields(prefix, review, memoExample)">
+    <div class="form-field">
+        <label class="form-label">검수 상태
+            <select th:name="${prefix + 'reviewStatus'}" class="compact-input">
+                <option value="">표시 안 함</option>
+                <option value="NEEDS_REVIEW" th:selected="${review?.reviewStatus?.name() == 'NEEDS_REVIEW'}">검수 필요</option>
+                <option value="REVIEWED" th:selected="${review?.reviewStatus?.name() == 'REVIEWED'}">검수 완료</option>
+            </select>
+        </label>
+    </div>
+    <div class="form-field">
+        <label class="form-label">출처 URL (선택)
+            <input type="url" th:name="${prefix + 'sourceUrl'}" maxlength="1000" class="compact-input"
+                   th:value="${review?.sourceUrl}" placeholder="https://"/>
+        </label>
+        <a th:if="${review?.sourceLink() != null}" th:href="${review.sourceLink()}"
+           target="_blank" rel="noopener noreferrer" class="hint">출처 열기</a>
+    </div>
+    <div class="form-field">
+        <label class="form-label">검수 메모 (선택)
+            <textarea th:name="${prefix + 'reviewMemo'}" rows="2" maxlength="1000" class="form-textarea"
+                      th:text="${review?.reviewMemo}" th:placeholder="${memoExample}"></textarea>
+        </label>
+    </div>
+</th:block>
+
 <!-- ── 페이지 헤더 (1단계 브레드크럼) ── -->
 <div th:fragment="pageHeader(title, breadcrumb)" class="page-header">
     <div>

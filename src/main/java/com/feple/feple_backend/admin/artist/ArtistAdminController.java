@@ -5,18 +5,25 @@ import com.feple.feple_backend.admin.account.RequiresAdminPermission;
 import com.feple.feple_backend.admin.log.AdminAction;
 import com.feple.feple_backend.admin.log.AdminLogService;
 import com.feple.feple_backend.admin.ocr.UnmatchedArtistSuggestionService;
+import com.feple.feple_backend.admin.review.AdminReviewDto;
+import com.feple.feple_backend.admin.review.AdminReviewService;
+import com.feple.feple_backend.admin.review.AdminReviewTarget;
+import com.feple.feple_backend.admin.scraper.RemoteImageFetcher;
 import com.feple.feple_backend.admin.support.AdminActionUtils;
 import com.feple.feple_backend.admin.support.AdminConstants;
 import com.feple.feple_backend.admin.support.BindingResultUtils;
 import com.feple.feple_backend.artist.dto.ArtistAdminListQuery;
+import com.feple.feple_backend.artist.dto.ArtistDataGap;
 import com.feple.feple_backend.artist.dto.ArtistRequestDto;
 import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.service.ArtistAdminService;
 import com.feple.feple_backend.artist.service.ArtistService;
 import com.feple.feple_backend.artist.suggestion.service.ArtistSuggestionAdminService;
 import com.feple.feple_backend.global.MusicGenre;
+import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.global.exception.ResourceNotFoundException;
 import jakarta.validation.Valid;
+import java.io.IOException;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,6 +31,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.util.StringUtils;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -46,6 +54,8 @@ public class ArtistAdminController {
     private final ArtistAdminService artistAdminService;
     private final ArtistSuggestionAdminService artistSuggestionAdminService;
     private final UnmatchedArtistSuggestionService unmatchedArtistSuggestionService;
+    private final AdminReviewService adminReviewService;
+    private final RemoteImageFetcher remoteImageFetcher;
     private final AdminLogService adminLogService;
 
     @GetMapping("/new")
@@ -58,6 +68,7 @@ public class ArtistAdminController {
             dto.setName(name.trim());
         }
         model.addAttribute("artist", dto);
+        model.addAttribute("review", AdminReviewDto.EMPTY);
         addSuggestionRefs(model, new SuggestionRefs(suggestionId, unmatchedSuggestionId));
         addGenreOptions(model);
         return "admin/artist/create";
@@ -67,30 +78,66 @@ public class ArtistAdminController {
     public String createArtist(@Valid @ModelAttribute("artist") ArtistRequestDto dto,
                                BindingResult bindingResult,
                                @RequestParam(value = "profileImageFile", required = false) MultipartFile profileImageFile,
-                               @RequestParam(required = false) Long suggestionId,
-                               @RequestParam(required = false) Long unmatchedSuggestionId,
+                               @ModelAttribute SuggestionRefs refs,
+                               @ModelAttribute("review") AdminReviewDto review,
+                               @RequestParam(defaultValue = "false") boolean duplicateConfirmed,
                                Model model,
                                RedirectAttributes ra) {
-        SuggestionRefs refs = new SuggestionRefs(suggestionId, unmatchedSuggestionId);
-
-        if (profileImageFile == null || profileImageFile.isEmpty()) {
-            bindingResult.rejectValue("profileImageKey", "profileImageFile.required", "프로필 이미지는 필수입니다.");
+        // 다른 오류로 폼을 다시 그려도 중복 확인 체크가 풀리지 않게 한다
+        model.addAttribute("duplicateConfirmed", duplicateConfirmed);
+        if (!hasProfileImage(profileImageFile, dto)) {
+            bindingResult.rejectValue("profileImageKey", "profileImageFile.required",
+                    "프로필 이미지는 필수입니다. 파일을 올리거나 이미지 주소를 입력해주세요.");
         }
         if (bindingResult.hasErrors()) {
             return renderCreateFormWithError(BindingResultUtils.extractErrorMessages(bindingResult), refs, model);
         }
 
         try {
-            dto.setProfileImageKey(artistAdminService.uploadProfile(profileImageFile, dto.getName()));
+            List<ArtistResponseDto> duplicates = duplicateConfirmed ? List.of() : artistAdminService.findDuplicates(dto);
+            if (!duplicates.isEmpty()) {
+                model.addAttribute("duplicateArtists", duplicates);
+                return renderCreateFormWithError(List.of("이름·영어 이름·별명이 같은 아티스트가 이미 있습니다. "
+                        + "다른 아티스트라면 아래에서 확인한 뒤 다시 등록해주세요. (이미지 파일은 다시 선택해야 합니다)"), refs, model);
+            }
+            review.validate();
+            uploadProfileImage(profileImageFile, dto);
             Long artistId = artistAdminService.createArtist(dto);
             adminLogService.log(AdminAction.ARTIST_CREATE, "ARTIST", artistId, dto.getName());
+            saveInitialReview(artistId, review);
             resolveSourceSuggestion(refs, artistId);
             ra.addFlashAttribute("successMessage", "'" + dto.getName() + "' 아티스트가 등록되었습니다.");
+        } catch (InvalidRequestException e) {
+            return renderCreateFormWithError(List.of(e.getMessage()), refs, model);
         } catch (Exception e) {
             log.error("아티스트 등록 실패 name={}", dto.getName(), e);
             return renderCreateFormWithError(List.of("등록 중 오류가 발생했습니다. 다시 시도해주세요."), refs, model);
         }
         return "redirect:/admin/artists";
+    }
+
+    private static boolean hasFile(MultipartFile file) {
+        return file != null && !file.isEmpty();
+    }
+
+    private static boolean hasProfileImage(MultipartFile file, ArtistRequestDto dto) {
+        return hasFile(file) || StringUtils.hasText(dto.getProfileImageUrl());
+    }
+
+    /** 올린 파일이 있으면 파일을, 없으면 적어 준 주소의 이미지를 저장한다. 둘 다 없으면 이미지를 바꾸지 않는다. */
+    private void uploadProfileImage(MultipartFile file, ArtistRequestDto dto) throws IOException {
+        if (!hasProfileImage(file, dto)) return;
+        MultipartFile image = hasFile(file) ? file : remoteImageFetcher.fetch(dto.getProfileImageUrl());
+        dto.setProfileImageKey(artistAdminService.uploadProfile(image, dto.getName()));
+    }
+
+    // 아티스트는 이미 등록됐으므로 검수 정보 저장 실패로 등록 폼을 다시 보여주지 않는다(중복 등록 방지).
+    private void saveInitialReview(Long artistId, AdminReviewDto review) {
+        try {
+            adminReviewService.saveReview(AdminReviewTarget.ARTIST, artistId, review);
+        } catch (Exception e) {
+            log.warn("등록한 아티스트의 검수 정보 저장 실패: artistId={}", artistId, e);
+        }
     }
 
     private static String renderCreateFormWithError(List<String> errors, SuggestionRefs refs, Model model) {
@@ -132,12 +179,16 @@ public class ArtistAdminController {
     @GetMapping
     public String listArtists(@ModelAttribute ArtistListParams params, Model model) {
         Page<ArtistResponseDto> artistsPage = artistAdminService.getAdminArtistList(
-                new ArtistAdminListQuery(params.sort(), params.keyword(), params.genre(), params.page()));
+                new ArtistAdminListQuery(params.sort(), params.keyword(), params.genre(), params.gap(), params.page()));
         model.addAttribute("artistsPage", artistsPage);
         model.addAttribute("artists", artistsPage.getContent());
         model.addAttribute("keyword", params.keyword());
         model.addAttribute("sort", params.sort());
         model.addAttribute("genre", params.genre());
+        model.addAttribute("gap", params.gap());
+        model.addAttribute("allGaps", ArtistDataGap.values());
+        model.addAttribute("artistReviews", adminReviewService.getReviews(AdminReviewTarget.ARTIST,
+                artistsPage.getContent().stream().map(ArtistResponseDto::getId).toList()));
         addGenreOptions(model);
         model.addAttribute("suggestions", artistSuggestionAdminService.getPendingSuggestionsPreview(AdminConstants.SUGGESTION_PREVIEW_SIZE));
         model.addAttribute("processedSuggestions", artistSuggestionAdminService.getProcessedSuggestionsPreview(AdminConstants.SUGGESTION_PREVIEW_SIZE));
@@ -200,6 +251,7 @@ public class ArtistAdminController {
         return AdminActionUtils.tryRender(
                 () -> {
                     addEditFormModel(model, id, params);
+                    model.addAttribute("review", adminReviewService.getReview(AdminReviewTarget.ARTIST, id));
                     model.addAttribute("artist", artistAdminService.getArtistForEdit(id));
                 },
                 "admin/artist/edit",
@@ -214,6 +266,7 @@ public class ArtistAdminController {
                                @Valid @ModelAttribute("artist") ArtistRequestDto dto,
                                BindingResult bindingResult,
                                @RequestParam(value = "profileImageFile", required = false) MultipartFile profileImageFile,
+                               @ModelAttribute("review") AdminReviewDto review,
                                @ModelAttribute ArtistListParams params,
                                Model model,
                                RedirectAttributes ra) {
@@ -221,12 +274,14 @@ public class ArtistAdminController {
             return renderEditFormWithError(BindingResultUtils.extractErrorMessages(bindingResult), id, params, model);
         }
         try {
-            if (profileImageFile != null && !profileImageFile.isEmpty()) {
-                dto.setProfileImageKey(artistAdminService.uploadProfile(profileImageFile, dto.getName()));
-            }
+            review.validate();
+            uploadProfileImage(profileImageFile, dto);
             artistAdminService.updateArtist(id, dto);
+            adminReviewService.saveReview(AdminReviewTarget.ARTIST, id, review);
             adminLogService.log(AdminAction.ARTIST_UPDATE, "ARTIST", id, dto.getName());
             ra.addFlashAttribute("successMessage", "아티스트 정보가 수정되었습니다.");
+        } catch (InvalidRequestException e) {
+            return renderEditFormWithError(List.of(e.getMessage()), id, params, model);
         } catch (ResourceNotFoundException e) {
             ra.addFlashAttribute("errorMessage", e.getMessage());
         } catch (Exception e) {
@@ -240,15 +295,17 @@ public class ArtistAdminController {
         model.addAttribute("allGenres", MusicGenre.values());
     }
 
-    private static void addEditFormModel(Model model, Long id, ArtistListParams params) {
+    private void addEditFormModel(Model model, Long id, ArtistListParams params) {
         model.addAttribute("artistId", id);
         model.addAttribute("page", params.page());
         model.addAttribute("keyword", params.keyword());
         model.addAttribute("sort", params.sort());
+        model.addAttribute("genre", params.genre());
+        model.addAttribute("gap", params.gap());
         addGenreOptions(model);
     }
 
-    private static String renderEditFormWithError(List<String> errors, Long id, ArtistListParams params, Model model) {
+    private String renderEditFormWithError(List<String> errors, Long id, ArtistListParams params, Model model) {
         addEditFormModel(model, id, params);
         model.addAttribute("errors", errors);
         return "admin/artist/edit";
