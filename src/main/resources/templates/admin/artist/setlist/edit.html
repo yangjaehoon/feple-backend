@@ -31,6 +31,38 @@
     </div>
 
     <div class="content-area">
+        <div th:insert="~{admin/fragments :: alerts}"></div>
+
+        <!-- 곡명 붙여넣기 — 페스티벌 상세의 "셋리스트 한 번에 입력"과 같은 규칙으로 곡을 찾는다 -->
+        <div class="card card-form" th:unless="${songs.isEmpty()}">
+            <div class="card-header">
+                <div class="card-title">곡명 붙여넣기</div>
+            </div>
+            <div class="card-body">
+                <form th:action="@{/admin/artists/{aId}/setlist/{afId}/bulk(aId=${artist.id}, afId=${artistFestival.id})}"
+                      method="post">
+                    <input th:if="${festivalId != null}" type="hidden" name="festivalId" th:value="${festivalId}"/>
+                    <div class="form-field">
+                        <label class="form-label" for="songTitles">부른 곡명 목록</label>
+                        <textarea id="songTitles" name="songTitles" rows="6" required class="form-textarea"
+                                  aria-describedby="songTitles-hint"
+                                  placeholder="좋은 날&#10;밤편지&#10;Love wins all"></textarea>
+                        <div id="songTitles-hint" class="hint">
+                            한 줄에 한 곡씩 붙여 넣으세요. 쉼표나 탭으로 나눠도 됩니다. 등록된 곡 중 제목이 같은 곡을
+                            셋리스트에 추가하고(이미 있는 곡은 건너뜀), 체크된 곡을 빼지는 않습니다.
+                            추가되면 "검수 필요"로 표시됩니다.
+                        </div>
+                    </div>
+                    <div class="form-field">
+                        <label class="form-label" for="setlistPasteSourceUrl">출처 URL (선택)</label>
+                        <input type="url" id="setlistPasteSourceUrl" name="sourceUrl" maxlength="1000"
+                               class="compact-input" placeholder="https://"/>
+                    </div>
+                    <button type="submit" class="btn btn-primary" aria-label="붙여 넣은 곡을 셋리스트에 추가">셋리스트에 추가</button>
+                </form>
+            </div>
+        </div>
+
         <div class="card card-form">
             <div class="card-header">
                 <div class="card-title">

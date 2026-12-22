@@ -14,9 +14,11 @@ import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.service.ArtistService;
 import com.feple.feple_backend.artist.song.service.SetlistAdminService;
+import com.feple.feple_backend.artist.song.service.SetlistBulkService;
 import com.feple.feple_backend.artist.song.service.SongService;
 import com.feple.feple_backend.artistfestival.entity.ArtistFestival;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
+import com.feple.feple_backend.global.bulk.BulkResult;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.global.exception.ResourceNotFoundException;
 import java.util.List;
@@ -37,6 +39,7 @@ class ArtistSetlistAdminControllerTest {
     @Mock ArtistService artistService;
     @Mock ArtistFestivalService artistFestivalService;
     @Mock AdminReviewService adminReviewService;
+    @Mock SetlistBulkService setlistBulkService;
     @Mock AdminLogService adminLogService;
 
     @InjectMocks ArtistSetlistAdminController controller;
@@ -156,5 +159,28 @@ class ArtistSetlistAdminControllerTest {
 
         then(adminReviewService).should().saveReview(AdminReviewTarget.SETLIST, 2L,
                 new AdminReviewDto(AdminReviewStatus.REVIEWED, "https://src.example", null));
+    }
+
+    @Test
+    void 곡명_붙여넣기_결과를_보여주고_같은_편집_화면으로_돌아온다() throws Exception {
+        given(artistFestivalService.existsByIdAndArtistId(2L, 1L)).willReturn(true);
+        BulkResult result = new BulkResult(List.of(BulkResult.Row.added("아이유 - 좋은 날", "좋은 날")));
+        given(setlistBulkService.addSongsToAppearance(2L, "좋은 날", null)).willReturn(result);
+
+        mockMvc.perform(post("/admin/artists/1/setlist/2/bulk")
+                        .param("songTitles", "좋은 날")
+                        .param("festivalId", "5"))
+                .andExpect(redirectedUrl("/admin/artists/1/setlist/2?festivalId=5"))
+                .andExpect(flash().attribute("bulkResult", result));
+    }
+
+    @Test
+    void 다른_아티스트의_셋리스트에는_붙여넣지_않는다() throws Exception {
+        given(artistFestivalService.existsByIdAndArtistId(2L, 1L)).willReturn(false);
+
+        mockMvc.perform(post("/admin/artists/1/setlist/2/bulk").param("songTitles", "좋은 날"))
+                .andExpect(redirectedUrl("/admin/artists/1/setlist"))
+                .andExpect(flash().attribute("errorMessage", "해당 아티스트의 셋리스트가 아닙니다."));
+        then(setlistBulkService).shouldHaveNoInteractions();
     }
 }

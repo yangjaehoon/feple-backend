@@ -11,11 +11,13 @@ import com.feple.feple_backend.artist.song.repository.ArtistFestivalSongReposito
 import com.feple.feple_backend.artist.song.repository.SongRepository;
 import com.feple.feple_backend.artistfestival.entity.ArtistFestival;
 import com.feple.feple_backend.artistfestival.repository.ArtistFestivalRepository;
+import com.feple.feple_backend.global.EntityLoader;
 import com.feple.feple_backend.global.bulk.BulkResult;
 import com.feple.feple_backend.global.bulk.BulkResult.Row;
 import com.feple.feple_backend.global.bulk.CsvLine;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -53,9 +55,44 @@ public class SetlistBulkService {
         for (CsvLine line : lines) {
             rows.addAll(addLine(line, lineup));
         }
+        markNeedsReview(lineup, sourceUrl);
+        return new BulkResult(rows);
+    }
+
+    /**
+     * 한 아티스트의 한 페스티벌 셋리스트에 곡명 목록을 붙여 넣어 추가한다. 한 줄에 한 곡이 기본이고,
+     * 줄 전체가 곡명과 맞지 않으면 쉼표·탭으로 나눈 여러 곡으로 본다(쉼표가 든 곡명도 그대로 붙여 넣을 수 있게).
+     */
+    @Transactional
+    public BulkResult addSongsToAppearance(Long artistFestivalId, String text, String sourceUrl) {
+        List<CsvLine> lines = CsvLine.parse(text, MAX_LINES);
+        // 같은 내용이 동시에 두 번 제출돼도 뒤 요청이 앞 요청의 결과를 보고 건너뛰도록 먼저 잠근다
+        ArtistFestival appearance = EntityLoader.getOrThrow(
+                artistFestivalRepository::findByIdForUpdate, artistFestivalId, "페스티벌 참여 정보");
+        List<Song> songs = songRepository.findByArtistIdInOrderByIdDesc(List.of(appearance.getArtistId()));
+        Set<Long> registered = artistFestivalSongRepository.findByArtistFestivalId(artistFestivalId).stream()
+                .map(ArtistFestivalSong::getSongId).collect(Collectors.toCollection(HashSet::new));
+        Map<Long, Set<Long>> songIdsByAppearanceId = new HashMap<>();
+        songIdsByAppearanceId.put(artistFestivalId, registered);
+        Lineup lineup = new Lineup(Map.of(appearance.getArtist(), appearance),
+                Map.of(appearance.getArtistId(), songs), songIdsByAppearanceId, new LinkedHashSet<>());
+        List<Row> rows = new ArrayList<>();
+        for (CsvLine line : lines) {
+            titlesOf(line, songs).forEach(title -> rows.add(addSong(appearance, title, lineup)));
+        }
+        markNeedsReview(lineup, sourceUrl);
+        return new BulkResult(rows);
+    }
+
+    private static List<String> titlesOf(CsvLine line, List<Song> songs) {
+        String wholeLine = line.raw().strip();
+        if (!SongTitleMatcher.find(wholeLine, songs).isEmpty()) return List.of(wholeLine);
+        return line.fields().stream().filter(title -> !title.isEmpty()).toList();
+    }
+
+    private void markNeedsReview(Lineup lineup, String sourceUrl) {
         lineup.updatedAppearanceIds().forEach(appearanceId ->
                 adminReviewService.markNeedsReview(AdminReviewTarget.SETLIST, appearanceId, sourceUrl));
-        return new BulkResult(rows);
     }
 
     private record Lineup(Map<Artist, ArtistFestival> appearances, Map<Long, List<Song>> songsByArtistId,

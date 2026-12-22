@@ -13,9 +13,11 @@ import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.service.ArtistService;
 import com.feple.feple_backend.artist.song.entity.ArtistFestivalSong;
 import com.feple.feple_backend.artist.song.service.SetlistAdminService;
+import com.feple.feple_backend.artist.song.service.SetlistBulkService;
 import com.feple.feple_backend.artist.song.service.SongService;
 import com.feple.feple_backend.artistfestival.entity.ArtistFestival;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
+import com.feple.feple_backend.global.bulk.BulkResult;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -45,6 +47,7 @@ public class ArtistSetlistAdminController {
     private final ArtistService artistService;
     private final ArtistFestivalService artistFestivalService;
     private final AdminReviewService adminReviewService;
+    private final SetlistBulkService setlistBulkService;
     private final AdminLogService adminLogService;
 
     @GetMapping
@@ -118,5 +121,31 @@ public class ArtistSetlistAdminController {
             return AdminFestivalRedirects.setlist(festivalId);
         }
         return "redirect:/admin/artists/" + artistId + "/setlist";
+    }
+
+    // 곡명 목록을 붙여 넣어 셋리스트에 추가한다. 결과는 줄마다 보여 주고, 같은 편집 화면으로 돌아와 체크 상태를 확인하게 한다.
+    @PostMapping("/{artistFestivalId}/bulk")
+    public String addSongsInBulk(@PathVariable Long artistId,
+                                 @PathVariable Long artistFestivalId,
+                                 @RequestParam(defaultValue = "") String songTitles,
+                                 @RequestParam(required = false) String sourceUrl,
+                                 @RequestParam(required = false) Long festivalId,
+                                 RedirectAttributes ra) {
+        if (!artistFestivalService.existsByIdAndArtistId(artistFestivalId, artistId)) {
+            ra.addFlashAttribute("errorMessage", "해당 아티스트의 셋리스트가 아닙니다.");
+            return "redirect:/admin/artists/" + artistId + "/setlist";
+        }
+        AdminActionUtils.tryBulkAction(
+                () -> {
+                    BulkResult result = setlistBulkService.addSongsToAppearance(artistFestivalId, songTitles, sourceUrl);
+                    adminLogService.log(AdminAction.ARTIST_SETLIST_SAVE, "ARTIST", artistId,
+                            "afId=" + artistFestivalId + " 붙여넣기 " + result.getSummary());
+                    return result;
+                },
+                e -> log.error("셋리스트 붙여넣기 실패: artistId={}, afId={}", artistId, artistFestivalId, e),
+                "셋리스트 붙여넣기 중 오류가 발생했습니다.",
+                ra);
+        return "redirect:/admin/artists/" + artistId + "/setlist/" + artistFestivalId
+                + (festivalId != null ? "?festivalId=" + festivalId : "");
     }
 }
