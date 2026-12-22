@@ -106,6 +106,21 @@ public class ArtistCandidateAdminController {
         return CandidateRedirects.detail(id);
     }
 
+    // 잘못 만들었거나 오타로 생긴 후보를 출연 기록째 지운다. 결과 메시지는 목록 위에 보인다.
+    @PostMapping("/{id}/delete")
+    public String delete(@PathVariable Long id, RedirectAttributes ra) {
+        AdminActionUtils.tryAction(
+                () -> {
+                    artistCandidateService.delete(id);
+                    adminLogService.log(AdminAction.ARTIST_CANDIDATE_DELETE, TARGET_TYPE, id, null);
+                },
+                "후보를 삭제했습니다.",
+                e -> log.error("후보 아티스트 삭제 실패: id={}", id, e),
+                "후보를 삭제하는 중 오류가 발생했습니다.",
+                ra);
+        return CandidateRedirects.list();
+    }
+
     @PostMapping("/{id}/ignore")
     public String ignore(@PathVariable Long id, RedirectAttributes ra) {
         AdminActionUtils.tryAction(
@@ -158,8 +173,8 @@ public class ArtistCandidateAdminController {
                             artistCandidateRegistrationService.mergeIntoArtist(id, artistId);
                     adminLogService.log(AdminAction.ARTIST_CANDIDATE_REGISTER, TARGET_TYPE, id,
                             "기존 아티스트 병합 artistId=" + artistId + " 출연 기록 " + result.transfer().getSummary());
-                    ra.addFlashAttribute("successMessage",
-                            "'" + result.artistName() + "' 아티스트에 병합하고 출연 기록을 옮겼습니다.");
+                    ra.addFlashAttribute("successMessage", result.successMessage(
+                            "'" + result.artistName() + "' 아티스트에 병합하고 출연 기록을 옮겼습니다."));
                     ra.addFlashAttribute("bulkResult", result.transfer());
                 },
                 null,

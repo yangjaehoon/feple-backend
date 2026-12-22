@@ -13,6 +13,7 @@ import static org.mockito.Mockito.times;
 import com.feple.feple_backend.admin.review.AdminReviewService;
 import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.artistcandidate.entity.CandidateAppearance;
+import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.festival.repository.FestivalRepository;
@@ -71,9 +72,10 @@ class CandidateAppearanceTransferTest {
 
     @Test
     void 출연_기록을_라인업과_타임테이블로_옮기고_알림은_보내지_않는다() {
-        List<Row> rows = transfer.transfer(target, List.of(
+        CandidateAppearanceTransfer.Outcome outcome = transfer.transfer(target, List.of(
                 timed(rockFestival, LocalTime.of(19, 0), LocalTime.of(19, 40), true),
                 CandidateAppearance.builder().festival(jazzFestival).build()));
+        List<Row> rows = outcome.rows();
 
         assertThat(rows).extracting(Row::status).containsExactly(Status.ADDED, Status.ADDED);
         then(artistFestivalService).should().linkArtistsWithoutNotification(1L, List.of(10L),
@@ -87,6 +89,35 @@ class CandidateAppearanceTransferTest {
         // 추정한 종료 시간은 비워서 넘겨 타임테이블에도 "종료 추정"으로 남게 한다
         assertThat(request.getEndTime()).isNull();
         then(adminReviewService).should().markNeedsReview(AdminReviewTarget.LINEUP, 1L, "https://src.example");
+        assertThat(outcome.reviewFestivals()).containsExactly(rockFestival.getTitle(), jazzFestival.getTitle());
+    }
+
+    @Test
+    void 라인업에_이미_있고_공연도_모두_건너뛰면_검수_필요로_표시하지_않는다() {
+        given(artistFestivalService.getArtistFestivals(1L)).willReturn(List.of(ArtistFestivalResponseDto.builder()
+                .artistId(10L).performanceDates(List.of("2026-08-07")).build()));
+        given(timetableService.getPerformanceKeys(1L)).willReturn(new HashSet<>(Set.of(
+                PerformanceKey.of(LocalDate.of(2026, 8, 7), "새밴드", LocalTime.of(19, 0)))));
+
+        CandidateAppearanceTransfer.Outcome outcome =
+                transfer.transfer(target, List.of(timed(rockFestival, LocalTime.of(19, 0), null, false)));
+
+        assertThat(outcome.rows()).extracting(Row::status).containsExactly(Status.SKIPPED);
+        assertThat(outcome.reviewFestivals()).isEmpty();
+        then(adminReviewService).should(never()).markNeedsReview(any(), any(), any());
+    }
+
+    @Test
+    void 공연은_모두_건너뛰어도_라인업에_새로_넣었으면_검수_필요로_표시한다() {
+        given(timetableService.getPerformanceKeys(1L)).willReturn(new HashSet<>(Set.of(
+                PerformanceKey.of(LocalDate.of(2026, 8, 7), "새밴드", LocalTime.of(19, 0)))));
+
+        CandidateAppearanceTransfer.Outcome outcome =
+                transfer.transfer(target, List.of(timed(rockFestival, LocalTime.of(19, 0), null, false)));
+
+        assertThat(outcome.rows()).extracting(Row::status).containsExactly(Status.SKIPPED);
+        assertThat(outcome.reviewFestivals()).containsExactly(rockFestival.getTitle());
+        then(adminReviewService).should().markNeedsReview(AdminReviewTarget.LINEUP, 1L, "https://src.example");
     }
 
     @Test
@@ -97,7 +128,7 @@ class CandidateAppearanceTransferTest {
 
         List<Row> rows = transfer.transfer(target, List.of(
                 timed(rockFestival, LocalTime.of(19, 0), LocalTime.of(20, 0), false),
-                timed(rockFestival, LocalTime.of(22, 0), LocalTime.of(23, 0), false)));
+                timed(rockFestival, LocalTime.of(22, 0), LocalTime.of(23, 0), false))).rows();
 
         assertThat(rows).extracting(Row::status).containsExactly(Status.SKIPPED, Status.ADDED);
         assertThat(rows.get(0).detail()).isEqualTo(CandidateAppearanceTransfer.TIMETABLE_CONFLICT);
@@ -121,7 +152,7 @@ class CandidateAppearanceTransferTest {
     void 삭제된_페스티벌의_기록은_옮기지_않는다() {
         rockFestival.softDelete();
 
-        List<Row> rows = transfer.transfer(target, List.of(timed(rockFestival, LocalTime.of(19, 0), null, false)));
+        List<Row> rows = transfer.transfer(target, List.of(timed(rockFestival, LocalTime.of(19, 0), null, false))).rows();
 
         assertThat(rows).extracting(Row::status).containsExactly(Status.SKIPPED);
         then(artistFestivalService).should(never()).linkArtistsWithoutNotification(any(), any(), any());

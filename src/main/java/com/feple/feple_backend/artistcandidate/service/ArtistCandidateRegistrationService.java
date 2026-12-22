@@ -24,8 +24,19 @@ public class ArtistCandidateRegistrationService {
     private final ArtistService artistService;
     private final CandidateAppearanceTransfer transfer;
 
-    /** 등록 결과. transfer는 출연 기록마다 옮겼는지·건너뛰었는지다. */
-    public record Result(Long artistId, String artistName, BulkResult transfer) {}
+    /**
+     * 등록 결과. transfer는 출연 기록마다 옮겼는지·건너뛰었는지, reviewFestivals는 라인업을 "검수 필요"로
+     * 표시한 페스티벌 이름이다.
+     */
+    public record Result(Long artistId, String artistName, BulkResult transfer, List<String> reviewFestivals) {
+
+        /** 화면 상단 메시지. 라인업 검수 상태가 바뀐 페스티벌이 있으면 함께 알린다. */
+        public String successMessage(String done) {
+            if (reviewFestivals.isEmpty()) return done;
+            return done + " 옮긴 페스티벌의 라인업은 '검수 필요'로 표시됩니다(이미 검수 완료인 곳은 그대로): "
+                    + String.join(", ", reviewFestivals);
+        }
+    }
 
     /** 새 아티스트를 만들고 후보의 출연 기록을 옮긴다. 프로필 이미지는 dto에 이미 올려 둔 키를 쓴다. */
     @Transactional
@@ -57,8 +68,9 @@ public class ArtistCandidateRegistrationService {
     }
 
     private Result complete(ArtistCandidate candidate, CandidateAppearanceTransfer.Target target) {
-        BulkResult rows = new BulkResult(transfer.transfer(target, candidate.getAppearances()));
+        CandidateAppearanceTransfer.Outcome outcome = transfer.transfer(target, candidate.getAppearances());
         candidate.markRegistered(target.artistId());
-        return new Result(target.artistId(), target.artistName(), rows);
+        return new Result(target.artistId(), target.artistName(), new BulkResult(outcome.rows()),
+                outcome.reviewFestivals());
     }
 }

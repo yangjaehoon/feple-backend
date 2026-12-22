@@ -47,8 +47,15 @@
                 <p th:unless="${registered}" class="hint">
                     "아티스트로 등록"을 누르면 이름·영문명·별명이 채워진 등록 폼이 열립니다. 저장하면 아래 출연 기록이
                     라인업·타임테이블로 옮겨지고, 이미 같은 날짜·시작 시간의 공연이 있는 기록은 건너뜁니다.
-                    옮길 때는 팔로워에게 라인업 추가 알림을 보내지 않습니다.
+                    옮길 때는 팔로워에게 라인업 추가 알림을 보내지 않고, 기록을 옮긴 페스티벌의 라인업은
+                    "검수 필요"로 표시됩니다(이미 검수 완료인 라인업은 그대로).
                 </p>
+                <!-- 상태와 관계없이 지울 수 있다. 이미 옮긴 라인업·타임테이블은 남는다. -->
+                <form th:action="@{/admin/artist-candidates/{id}/delete(id=${summary.id})}" method="post"
+                      class="candidate-delete"
+                      th:attr="data-confirm=|'${summary.name}' 후보와 출연 기록 ${summary.appearanceCount}건을 삭제할까요? 되돌릴 수 없습니다.${registered ? ' 이미 옮긴 라인업·타임테이블은 그대로 남습니다.' : ''}|">
+                    <button type="submit" class="btn btn-ghost-danger" aria-label="후보 삭제">후보 삭제</button>
+                </form>
             </div>
         </div>
 

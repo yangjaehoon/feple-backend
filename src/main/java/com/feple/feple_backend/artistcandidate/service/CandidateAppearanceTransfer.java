@@ -9,6 +9,7 @@ import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.festival.repository.FestivalRepository;
 import com.feple.feple_backend.global.EntityLoader;
 import com.feple.feple_backend.global.bulk.BulkResult.Row;
+import com.feple.feple_backend.global.bulk.BulkResult.Status;
 import com.feple.feple_backend.timetable.dto.TimetableEntryRequestDto;
 import com.feple.feple_backend.timetable.service.PerformanceKey;
 import com.feple.feple_backend.timetable.service.TimetableService;
@@ -52,15 +53,27 @@ class CandidateAppearanceTransfer {
     /** 옮길 아티스트. 타임테이블은 이름으로 라인업과 연결되므로 아티스트 이름이 필요하다. */
     record Target(Long artistId, String artistName) {}
 
-    List<Row> transfer(Target target, List<CandidateAppearance> appearances) {
+    /**
+     * 이전 결과. rows는 기록마다 옮겼는지·건너뛰었는지, reviewFestivals는 라인업·타임테이블이 바뀌어
+     * "검수 필요"로 표시한 페스티벌 이름이다(이미 "검수 완료"인 라인업은 그대로 둔다).
+     */
+    record Outcome(List<Row> rows, List<String> reviewFestivals) {}
+
+    Outcome transfer(Target target, List<CandidateAppearance> appearances) {
         // 여러 페스티벌의 행을 잠그므로, 동시에 다른 이전이 돌아도 교착되지 않게 id 순서로 잠근다
         Map<Long, List<CandidateAppearance>> byFestival = appearances.stream()
                 .collect(Collectors.groupingBy(CandidateAppearance::getFestivalId, TreeMap::new, Collectors.toList()));
         List<Row> rows = new ArrayList<>();
-        byFestival.forEach((festivalId, festivalAppearances) ->
-                rows.addAll(transferToFestival(festivalId, target, festivalAppearances)));
+        List<String> reviewFestivals = new ArrayList<>();
+        byFestival.forEach((festivalId, festivalAppearances) -> {
+            FestivalTransfer result = transferToFestival(festivalId, target, festivalAppearances);
+            rows.addAll(result.rows());
+            if (result.changed()) {
+                reviewFestivals.add(festivalAppearances.get(0).getFestivalTitle());
+            }
+        });
         evictTimetablesAfterCommit(byFestival.keySet());
-        return rows;
+        return new Outcome(rows, reviewFestivals);
     }
 
     // createEntry가 지우는 캐시는 트랜잭션이 끝나기 전에 지워져, 그사이 앱이 읽은 옛 타임테이블이 다시 캐시될 수
@@ -81,25 +94,36 @@ class CandidateAppearanceTransfer {
         });
     }
 
+    // 한 페스티벌의 이전 결과. changed는 라인업(아티스트·출연일)이나 타임테이블이 실제로 바뀌었는지다.
+    private record FestivalTransfer(List<Row> rows, boolean changed) {}
+
     // 페스티벌 행을 잠가 일괄 입력과 동시에 돌아도 같은 공연이 두 번 들어가지 않게 한다(TimetableBulkWriter와 같은 잠금)
-    private List<Row> transferToFestival(Long festivalId, Target target, List<CandidateAppearance> appearances) {
+    private FestivalTransfer transferToFestival(Long festivalId, Target target, List<CandidateAppearance> appearances) {
         Festival festival = EntityLoader.getOrThrow(festivalRepository::findByIdForUpdate, festivalId, "페스티벌");
         if (festival.isDeleted()) {
-            return appearances.stream().map(appearance -> Row.skipped(describe(appearance), DELETED_FESTIVAL)).toList();
+            return new FestivalTransfer(appearances.stream()
+                    .map(appearance -> Row.skipped(describe(appearance), DELETED_FESTIVAL)).toList(), false);
         }
         LineupState lineup = currentLineup(festivalId, target.artistId());
         Set<PerformanceKey> performances = timetableService.getPerformanceKeys(festivalId);
+        List<LocalDate> dates = appearances.stream().map(CandidateAppearance::getPerformanceDate)
+                .filter(Objects::nonNull).distinct().toList();
+        // 기록을 모두 건너뛰어도 아래 link가 아티스트·출연일을 라인업에 더할 수 있으므로 미리 판단해 둔다
+        boolean lineupChanged = !lineup.listed() || !lineup.dates().containsAll(dates);
         // 라인업에 먼저 넣어야 공연을 저장할 때 출연일·스테이지가 라인업에 함께 등록된다
         artistFestivalService.linkArtistsWithoutNotification(festivalId, List.of(target.artistId()),
-                Map.of(target.artistId(), appearances.stream().map(CandidateAppearance::getPerformanceDate)
-                        .filter(Objects::nonNull).distinct().toList()));
+                Map.of(target.artistId(), dates));
         List<Row> rows = appearances.stream()
                 .map(appearance -> appearance.hasTime()
                         ? toTimetable(festival, target, appearance, performances)
                         : toLineup(appearance, lineup))
                 .toList();
-        adminReviewService.markNeedsReview(AdminReviewTarget.LINEUP, festivalId, firstSourceUrl(appearances));
-        return rows;
+        // 라인업이나 타임테이블이 바뀌었을 때만 검수 필요로 표시한다
+        boolean changed = lineupChanged || rows.stream().anyMatch(row -> row.status() == Status.ADDED);
+        if (changed) {
+            adminReviewService.markNeedsReview(AdminReviewTarget.LINEUP, festivalId, firstSourceUrl(appearances));
+        }
+        return new FestivalTransfer(rows, changed);
     }
 
     // 옮기기 전 라인업 상태. dates는 이번 이전에서 더한 날짜도 담아 같은 날짜를 두 번 "추가"로 보이지 않게 한다.
