@@ -19,6 +19,7 @@ import com.feple.feple_backend.artist.dto.ArtistDataGap;
 import com.feple.feple_backend.artist.dto.ArtistRequestDto;
 import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.entity.Artist;
+import com.feple.feple_backend.artist.event.ArtistDeletedEvent;
 import com.feple.feple_backend.artist.event.ArtistDirectoryChangedEvent;
 import com.feple.feple_backend.artist.repository.ArtistRepository;
 import com.feple.feple_backend.artist.song.repository.SongRepository;
@@ -429,6 +430,7 @@ class ArtistServiceImplTest {
         service.deleteArtist(1L);
 
         assertThat(a.isDeleted()).isTrue();
+        verify(eventPublisher).publishEvent(new ArtistDeletedEvent(1L));
         verify(eventPublisher).publishEvent(any(ArtistDirectoryChangedEvent.class));
     }
 

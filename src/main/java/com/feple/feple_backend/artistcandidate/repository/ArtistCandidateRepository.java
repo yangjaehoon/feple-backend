@@ -49,6 +49,9 @@ public interface ArtistCandidateRepository extends JpaRepository<ArtistCandidate
             nativeQuery = true)
     void insertIfAbsent(@Param("name") String name, @Param("nameKey") String nameKey);
 
+    @Query("SELECT c FROM ArtistCandidate c WHERE c.registeredArtistId = :artistId")
+    List<ArtistCandidate> findByRegisteredArtistId(@Param("artistId") Long artistId);
+
     // insertIfAbsent 직후에 읽는다. REPEATABLE READ의 일반 SELECT는 트랜잭션 시작 시점의 스냅샷을 읽어 다른
     // 요청이 방금 커밋한 후보를 못 보므로, 최신 행을 읽는 잠금 읽기로 가져온다.
     @Lock(LockModeType.PESSIMISTIC_WRITE)

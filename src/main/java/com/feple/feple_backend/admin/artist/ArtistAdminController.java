@@ -148,7 +148,8 @@ public class ArtistAdminController {
         adminLogService.log(AdminAction.ARTIST_CANDIDATE_REGISTER, "ARTIST_CANDIDATE", candidateId,
                 "artistId=" + result.artistId() + " 출연 기록 " + result.transfer().getSummary());
         saveInitialReview(result.artistId(), review);
-        ra.addFlashAttribute("successMessage", "'" + dto.getName() + "' 아티스트를 등록하고 출연 기록을 옮겼습니다.");
+        ra.addFlashAttribute("successMessage",
+                result.successMessage("'" + dto.getName() + "' 아티스트를 등록하고 출연 기록을 옮겼습니다."));
         ra.addFlashAttribute("bulkResult", result.transfer());
         return CandidateRedirects.detail(candidateId);
     }

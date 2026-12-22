@@ -1,6 +1,7 @@
 package com.feple.feple_backend.artistcandidate.service;
 
 import com.feple.feple_backend.artist.ArtistNameMatcher;
+import com.feple.feple_backend.artist.event.ArtistDeletedEvent;
 import com.feple.feple_backend.artistcandidate.dto.CandidateDetailDto;
 import com.feple.feple_backend.artistcandidate.dto.CandidateListQuery;
 import com.feple.feple_backend.artistcandidate.dto.CandidateSummaryDto;
@@ -14,6 +15,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -106,6 +108,27 @@ public class ArtistCandidateService {
     @Transactional
     public void deleteAppearance(Long id, Long appearanceId) {
         loadWithAppearances(id).removeAppearance(appearanceId);
+    }
+
+    /**
+     * 후보를 지운다(출연 기록도 함께). 잘못 만들었거나 오타로 생긴 후보를 정리할 때 쓴다. 등록 완료된 후보를
+     * 지워도 이미 라인업·타임테이블로 옮긴 공연은 그대로 남는다. 일괄 입력과 같은 순서로 잠근다.
+     */
+    @Transactional
+    public void delete(Long id) {
+        repository.delete(candidateLocks.lock(List.of(id)).get(id));
+    }
+
+    /**
+     * 아티스트가 삭제되면 그 아티스트로 등록된 후보도 지운다(삭제와 같은 트랜잭션). 옮긴 라인업·타임테이블은
+     * 아티스트와 함께 휴지통에 있다가 아티스트를 복구하면 그대로 돌아오므로 후보는 더 할 일이 없다.
+     * 후보로 되돌리면 복구한 아티스트와 연결이 끊기고, 다시 등록해도 남아 있는 타임테이블과 겹쳐 옮겨지지 않는다.
+     * 후보가 지워지면 그 이름은 다음 일괄 입력에서 새 후보로 모인다.
+     */
+    @EventListener
+    @Transactional
+    public void onArtistDeleted(ArtistDeletedEvent event) {
+        repository.deleteAll(repository.findByRegisteredArtistId(event.artistId()));
     }
 
     @Transactional

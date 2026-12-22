@@ -11,6 +11,7 @@ import com.feple.feple_backend.artist.dto.ArtistRequestDto;
 import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.entity.Artist;
 import com.feple.feple_backend.artist.entity.ArtistUpdateFields;
+import com.feple.feple_backend.artist.event.ArtistDeletedEvent;
 import com.feple.feple_backend.artist.event.ArtistDirectoryChangedEvent;
 import com.feple.feple_backend.artist.repository.ArtistRepository;
 import com.feple.feple_backend.artist.song.repository.SongRepository;
@@ -339,6 +340,7 @@ public class ArtistServiceImpl implements ArtistService, ArtistAdminService {
         // 관리자가 휴지통에서 그대로 복구할 수 있다.
         Artist artist = EntityLoader.getOrThrow(artistRepository::findByIdAndDeletedAtIsNull, id, "아티스트");
         artist.softDelete();
+        eventPublisher.publishEvent(new ArtistDeletedEvent(id));
         eventPublisher.publishEvent(new ArtistDirectoryChangedEvent());
     }
 

@@ -66,7 +66,8 @@ public final class CandidateAppearanceBatch {
         // 이름이 바뀌었거나 삭제된 경우다. 등록 완료된 후보에 기록을 쌓지 않는다.
         if (candidate.isRegistered()) {
             throw new InvalidRequestException("이미 아티스트로 등록된 후보와 이름이 같습니다. "
-                    + "등록된 아티스트의 이름·별명을 확인해주세요: " + trimmed);
+                    + "등록된 아티스트의 이름·별명을 확인하거나, 필요 없는 후보면 후보 아티스트 화면에서 삭제해주세요: "
+                    + trimmed);
         }
         return candidate;
     }
