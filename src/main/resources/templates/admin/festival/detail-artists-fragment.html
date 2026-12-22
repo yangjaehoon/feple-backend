@@ -79,7 +79,7 @@
     <!-- 라인업 한 번에 입력 — 타임테이블이 나오기 전, 라인업만 발표된 시기에 쓴다 -->
     <details class="card-body lineup-bulk">
         <summary class="form-label">라인업 한 번에 입력</summary>
-        <form th:action="@{/admin/festivals/{id}/artists/bulk(id=${festival.id})}" method="post">
+        <form id="lineup-bulk-form" th:action="@{/admin/festivals/{id}/artists/bulk(id=${festival.id})}" method="post">
             <div class="form-field">
                 <label class="form-label" for="lineupText">라인업 (날짜, 아티스트)</label>
                 <textarea id="lineupText" name="lineupText" rows="6" required class="form-textarea"
@@ -107,6 +107,7 @@
                     아티스트 DB에 없는 이름의 줄을 실패로 두지 않고 <a th:href="@{/admin/artist-candidates}">후보 아티스트</a>의 출연 기록으로 저장합니다.
                 </div>
             </div>
+            <button type="submit" name="preview" value="true" class="btn btn-secondary" aria-label="라인업 미리보기">미리보기 (저장 안 함)</button>
             <button type="submit" class="btn btn-primary" aria-label="라인업 한 번에 입력">한 번에 입력</button>
         </form>
     </details>

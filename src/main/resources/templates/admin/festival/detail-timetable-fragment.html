@@ -48,7 +48,7 @@
         </div>
 
         <!-- 타임테이블 일괄 입력 폼 -->
-        <form th:action="@{/admin/festivals/{id}/timetable/bulk(id=${festival.id})}" method="post" class="card-mb">
+        <form id="timetable-bulk-input-form" th:action="@{/admin/festivals/{id}/timetable/bulk(id=${festival.id})}" method="post" class="card-mb">
             <div class="form-field">
                 <label class="form-label" for="timetableText">타임테이블 한 번에 입력</label>
                 <textarea id="timetableText" name="timetableText" rows="6" required class="form-textarea"
@@ -88,6 +88,7 @@
                     이름·영문명·별명이 같은 후보가 있으면 그 후보에 붙습니다. 나중에 아티스트로 등록하면 라인업·타임테이블로 옮겨집니다.
                 </div>
             </div>
+            <button type="submit" name="preview" value="true" class="btn btn-secondary" aria-label="타임테이블 미리보기">미리보기 (저장 안 함)</button>
             <button type="submit" class="btn btn-primary" aria-label="타임테이블 한 번에 입력">한 번에 입력</button>
         </form>
 

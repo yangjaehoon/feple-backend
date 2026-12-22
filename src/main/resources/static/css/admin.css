@@ -2064,3 +2064,8 @@ a:focus-visible {
 .festival-completeness li.missing span[aria-hidden] { color: var(--danger, #dc2626); font-weight: 700; }
 .timetable-batch-undo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
 .timetable-batch-undo .hint { flex-basis: 100%; margin: 0; }
+.bulk-result-body { display: flex; flex-direction: column; gap: 8px; }
+.bulk-result-body .hint, .bulk-check { margin: 0; }
+.bulk-check { font-weight: 600; }
+.bulk-result-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bulk-failed-only tbody tr:not([data-status="FAILED"]) { display: none; }

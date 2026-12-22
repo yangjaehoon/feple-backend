@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
@@ -26,6 +27,7 @@ import com.feple.feple_backend.global.bulk.BulkResult.Status;
 import com.feple.feple_backend.stage.entity.Stage;
 import com.feple.feple_backend.stage.service.StageService;
 import com.feple.feple_backend.timetable.dto.TimetableEntryRequestDto;
+import com.feple.feple_backend.timetable.dto.TimetableEntryResponseDto;
 import com.feple.feple_backend.timetable.entity.TimetableEntry;
 import com.feple.feple_backend.timetable.repository.TimetableRepository;
 import java.time.LocalDate;
@@ -64,7 +66,7 @@ class TimetableBulkServiceTest {
     void setUp() {
         service = new TimetableBulkService(timetableService, stageService, artistFestivalService, artistRepository,
                 new TimetableBulkWriter(festivalRepository, timetableRepository, timetableService, artistFestivalService,
-                        adminReviewService, stageService, artistCandidateService));
+                        adminReviewService, stageService, artistCandidateService), artistCandidateService);
         given(timetableService.getFestivalOrThrow(7L)).willReturn(festival);
         given(festivalRepository.findByIdForUpdate(7L)).willReturn(Optional.of(festival));
         given(stageService.getStages(7L)).willReturn(List.of(
@@ -254,5 +256,14 @@ class TimetableBulkServiceTest {
         assertThat(statuses(result)).containsExactly(Status.FAILED);
         assertThat(result.rows().get(0).detail()).contains(ArtistCandidateService.SAVE_UNREGISTERED_LABEL);
         then(artistCandidateService).should(never()).startBatch(any());
+    }
+
+    @Test
+    void 저장_확인용_건수는_공연과_후보_출연_기록을_센다() {
+        given(timetableService.getEntries(8L)).willReturn(List.of(
+                mock(TimetableEntryResponseDto.class)));
+        given(artistCandidateService.countAppearancesInFestival(8L)).willReturn(2);
+
+        assertThat(service.countEntries(8L)).isEqualTo(3);
     }
 }

@@ -61,6 +61,20 @@ class AdminActionResultInterceptorTest {
     }
 
     @Test
+    void 일괄_입력_미리보기는_저장하지_않았다고_남기고_저장은_다시_센_건수를_덧붙인다() {
+        BulkResult allAdded = new BulkResult(List.of(BulkResult.Row.added("a", "b")));
+        BulkOutcome preview = new BulkOutcome(BulkOutcome.Mode.PREVIEW, "f", "/x", List.of(), List.of(), null);
+        BulkOutcome saved = new BulkOutcome(BulkOutcome.Mode.SAVED, "f", null, List.of(), List.of(),
+                new BulkOutcome.SavedCheck("예매 링크 수", 1, 2));
+
+        AdminActionResult previewed = shown(render("v", "bulkResult", allAdded, "bulkOutcome", preview));
+        assertThat(previewed.status()).isEqualTo(AdminActionResult.PREVIEW);
+        assertThat(previewed.message()).startsWith("일괄 입력 미리보기(저장 안 함)");
+        assertThat(shown(render("v", "bulkResult", allAdded, "bulkOutcome", saved)).message())
+                .isEqualTo("일괄 입력 " + allAdded.getSummary() + " · 저장 뒤 다시 센 예매 링크 수: 1 → 2 (+1)");
+    }
+
+    @Test
     void 리다이렉트는_건너뛴다() {
         ModelAndView redirect = render("redirect:/admin", "successMessage", "x");
 

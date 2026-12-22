@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.feple.feple_backend.admin.log.AdminAction;
 import com.feple.feple_backend.admin.log.AdminLogService;
+import com.feple.feple_backend.admin.support.BulkInputRunner;
 import com.feple.feple_backend.artist.song.service.SetlistBulkService;
 import com.feple.feple_backend.global.bulk.BulkResult;
 import java.util.List;
@@ -18,9 +19,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionOperations;
 
 @ExtendWith(MockitoExtension.class)
 class FestivalSetlistAdminControllerTest {
@@ -28,6 +31,7 @@ class FestivalSetlistAdminControllerTest {
     @Mock SetlistBulkService setlistBulkService;
     @Mock AdminLogService adminLogService;
 
+    @Spy BulkInputRunner bulkInputRunner = new BulkInputRunner(TransactionOperations.withoutTransaction());
     @InjectMocks FestivalSetlistAdminController controller;
 
     MockMvc mockMvc;

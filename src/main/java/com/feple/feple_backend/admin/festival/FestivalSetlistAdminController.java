@@ -4,9 +4,11 @@ import com.feple.feple_backend.admin.account.AdminPermission;
 import com.feple.feple_backend.admin.account.RequiresAdminPermission;
 import com.feple.feple_backend.admin.log.AdminAction;
 import com.feple.feple_backend.admin.log.AdminLogService;
-import com.feple.feple_backend.admin.support.AdminActionUtils;
+import com.feple.feple_backend.admin.support.BulkInputRequest;
+import com.feple.feple_backend.admin.support.BulkInputRunner;
+import com.feple.feple_backend.admin.support.BulkInputTask;
 import com.feple.feple_backend.artist.song.service.SetlistBulkService;
-import com.feple.feple_backend.global.bulk.BulkResult;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -29,23 +31,26 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequestMapping("/admin/festivals/{festivalId}/setlist")
 public class FestivalSetlistAdminController {
 
+    // 화면의 "셋리스트 한 번에 입력" 폼 id(detail-setlist-fragment.html)
+    static final String BULK_INPUT_FORM_ID = "setlist-bulk-form";
+
     private final SetlistBulkService setlistBulkService;
     private final AdminLogService adminLogService;
+    private final BulkInputRunner bulkInputRunner;
 
     @PostMapping("/bulk")
     public String addSetlistInBulk(@PathVariable Long festivalId,
                                    @RequestParam(defaultValue = "") String setlistText,
                                    @RequestParam(required = false) String sourceUrl,
+                                   HttpServletRequest request,
                                    RedirectAttributes ra) {
-        AdminActionUtils.tryBulkAction(
-                () -> {
-                    BulkResult result = setlistBulkService.addSongs(festivalId, setlistText, sourceUrl);
-                    adminLogService.log(AdminAction.ARTIST_SETLIST_SAVE, "FESTIVAL", festivalId,
-                            "일괄 입력 " + result.getSummary());
-                    return result;
-                },
-                e -> log.error("셋리스트 일괄 입력 실패: festivalId={}", festivalId, e),
-                "셋리스트 일괄 입력 중 오류가 발생했습니다.",
+        bulkInputRunner.run(BulkInputRequest.from(request, BULK_INPUT_FORM_ID, "setlistText"),
+                BulkInputTask.of(() -> setlistBulkService.addSongs(festivalId, setlistText, sourceUrl),
+                                e -> log.error("셋리스트 일괄 입력 실패: festivalId={}", festivalId, e),
+                                "셋리스트 일괄 입력 중 오류가 발생했습니다.")
+                        .whenSaved(result -> adminLogService.log(AdminAction.ARTIST_SETLIST_SAVE, "FESTIVAL",
+                                festivalId, "일괄 입력 " + result.getSummary()))
+                        .checkedBy("이 페스티벌의 셋리스트 곡 수", () -> setlistBulkService.countSongsInFestival(festivalId)),
                 ra);
         return AdminFestivalRedirects.setlist(festivalId);
     }

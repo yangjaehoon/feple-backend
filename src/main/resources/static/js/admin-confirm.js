@@ -93,14 +93,18 @@
 
     // data-confirm 없는 폼 제출 시 로딩 상태
     // bubble phase + setTimeout: 페이지별 검증 핸들러가 e.preventDefault()를 호출했으면 버튼 상태를 변경하지 않음
+    // 누른 버튼(e.submitter)에 "처리 중"을 표시하고, 같은 폼의 다른 제출 버튼(일괄 입력의 미리보기·저장 등)도 잠가 두 번 제출되지 않게 한다
     document.addEventListener('submit', function (e) {
         var form = e.target;
         if (form.hasAttribute('data-confirm')) return;
         var capturedEvent = e;
+        var pressed = e.submitter || form.querySelector('button[type=submit], input[type=submit]');
         setTimeout(function () {
             if (capturedEvent.defaultPrevented) return;
-            var btn = form.querySelector('button[type=submit], input[type=submit]');
-            setButtonLoading(btn);
+            setButtonLoading(pressed);
+            Array.prototype.forEach.call(form.elements, function (el) {
+                if (el !== pressed && (el.type === 'submit') && !el.disabled) el.disabled = true;
+            });
         }, 0);
     });
 

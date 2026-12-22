@@ -9,6 +9,9 @@ import com.feple.feple_backend.admin.support.AdminActionUtils;
 import com.feple.feple_backend.admin.support.AdminConstants;
 import com.feple.feple_backend.admin.support.AdminPages;
 import com.feple.feple_backend.admin.support.BindingResultUtils;
+import com.feple.feple_backend.admin.support.BulkInputRequest;
+import com.feple.feple_backend.admin.support.BulkInputRunner;
+import com.feple.feple_backend.admin.support.BulkInputTask;
 import com.feple.feple_backend.artist.service.ArtistService;
 import com.feple.feple_backend.artist.song.dto.SaveSongDto;
 import com.feple.feple_backend.artist.song.dto.SongResponseDto;
@@ -16,8 +19,8 @@ import com.feple.feple_backend.artist.song.service.SongAdminService;
 import com.feple.feple_backend.artist.song.service.SongBulkService;
 import com.feple.feple_backend.artist.song.service.SongRequestAdminService;
 import com.feple.feple_backend.artist.song.service.SongService;
-import com.feple.feple_backend.global.bulk.BulkResult;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -52,12 +55,16 @@ public class ArtistSongAdminController {
     private static final int SONG_PAGE_SIZE = 50;
 
 
+    // 화면의 "한 번에 등록" 폼 id(songs.html)
+    static final String SONG_BULK_FORM_ID = "song-bulk-form";
+
     private final SongService songService;
     private final SongAdminService songAdminService;
     private final SongBulkService songBulkService;
     private final ArtistService artistService;
     private final SongRequestAdminService songRequestAdminService;
     private final AdminLogService adminLogService;
+    private final BulkInputRunner bulkInputRunner;
 
     @GetMapping
     public String songsPage(@PathVariable Long artistId,
@@ -96,16 +103,16 @@ public class ArtistSongAdminController {
     @PostMapping("/bulk")
     public String saveSongsInBulk(@PathVariable Long artistId,
                                   @RequestParam(defaultValue = "") String songText,
+                                  HttpServletRequest request,
                                   RedirectAttributes ra) {
-        AdminActionUtils.tryBulkAction(
-                () -> {
-                    BulkResult result = songBulkService.registerSongs(artistId, songText);
-                    adminLogService.log(AdminAction.ARTIST_SONG_CREATE, "ARTIST", artistId,
-                            "일괄 등록 " + result.getSummary());
-                    return result;
-                },
-                e -> log.error("곡 일괄 등록 실패 artistId={}", artistId, e),
-                "곡 일괄 등록 중 오류가 발생했습니다.",
+        bulkInputRunner.run(BulkInputRequest.from(request, SONG_BULK_FORM_ID, "songText"),
+                BulkInputTask.of(() -> songBulkService.registerSongs(artistId, songText),
+                                e -> log.error("곡 일괄 등록 실패 artistId={}", artistId, e),
+                                "곡 일괄 등록 중 오류가 발생했습니다.")
+                        .previewedBy(() -> songBulkService.previewSongs(artistId, songText))
+                        .whenSaved(result -> adminLogService.log(AdminAction.ARTIST_SONG_CREATE, "ARTIST", artistId,
+                                "일괄 등록 " + result.getSummary()))
+                        .checkedBy("등록된 곡 수", () -> songService.getSongsByArtistId(artistId).size()),
                 ra);
         return songsRedirect(artistId);
     }

@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionOperations;
 
 @ExtendWith(MockitoExtension.class)
 class SongBulkServiceTest {
@@ -41,7 +42,8 @@ class SongBulkServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new SongBulkService(youtubeSearchService, new SongBulkWriter(artistRepository, songRepository));
+        service = new SongBulkService(youtubeSearchService, new SongBulkWriter(artistRepository, songRepository),
+                TransactionOperations.withoutTransaction());
     }
 
     private void givenRegistered(Song... songs) {
@@ -128,5 +130,16 @@ class SongBulkServiceTest {
 
     private static SongBulkService.SongLine parse(String line) {
         return SongBulkService.SongLine.parse(CsvLine.parse(line, 1).get(0));
+    }
+
+    @Test
+    void 미리보기도_같은_결과를_돌려준다() {
+        givenRegistered();
+        given(youtubeSearchService.fetchVideos(List.of(ID_A))).willReturn(Map.of(ID_A, video(ID_A, "영상 제목")));
+        given(songRepository.save(any())).willAnswer(invocation -> invocation.getArgument(0));
+
+        BulkResult result = service.previewSongs(1L, "https://youtu.be/" + ID_A);
+
+        assertThat(statuses(result)).containsExactly(Status.ADDED);
     }
 }

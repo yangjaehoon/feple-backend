@@ -1,11 +1,11 @@
 package com.feple.feple_backend.artist.song.service;
 
+import com.feple.feple_backend.admin.support.BulkInputRunner;
 import com.feple.feple_backend.artist.song.dto.SaveSongDto;
 import com.feple.feple_backend.artist.song.dto.YoutubeVideoDto;
 import com.feple.feple_backend.global.bulk.BulkResult;
 import com.feple.feple_backend.global.bulk.BulkResult.Row;
 import com.feple.feple_backend.global.bulk.CsvLine;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionOperations;
 
 /** 한 줄에 하나씩 적은 YouTube URL(선택: 곡명)을 미리보기 없이 바로 곡으로 등록한다. */
 @Service
@@ -30,19 +31,29 @@ public class SongBulkService {
 
     private final YoutubeSearchService youtubeSearchService;
     private final SongBulkWriter songBulkWriter;
+    private final TransactionOperations transactionOperations;
 
     // 트랜잭션을 걸지 않는다 — YouTube 응답을 기다리는 동안 DB 커넥션을 붙잡지 않기 위해
     // 조회를 모두 끝낸 뒤 저장만 SongBulkWriter의 짧은 트랜잭션에 맡긴다.
     public BulkResult registerSongs(Long artistId, String text) {
+        return new BulkResult(songBulkWriter.saveAll(artistId, prepare(text)));
+    }
+
+    /**
+     * 저장하지 않고 결과만 본다. YouTube 조회는 트랜잭션 밖에서 하고, 저장 단계만 되돌릴 트랜잭션에서 실행한다.
+     * 확인 뒤 저장할 때 YouTube를 한 번 더 조회한다(영상 50개당 1단위라 할당량 부담은 작다).
+     */
+    public BulkResult previewSongs(Long artistId, String text) {
+        List<SongBulkWriter.Candidate> candidates = prepare(text);
+        return new BulkResult(BulkInputRunner.previewInRolledBackTransaction(transactionOperations,
+                () -> songBulkWriter.saveAll(artistId, candidates)));
+    }
+
+    private List<SongBulkWriter.Candidate> prepare(String text) {
         List<SongLine> lines = CsvLine.parse(text, MAX_LINES).stream().map(SongLine::parse).toList();
         Map<String, YoutubeVideoDto> videos = youtubeSearchService.fetchVideos(
                 lines.stream().map(SongLine::videoId).filter(Objects::nonNull).distinct().toList());
-
-        List<SongBulkWriter.Candidate> candidates = new ArrayList<>();
-        for (SongLine line : lines) {
-            candidates.add(toCandidate(line, videos));
-        }
-        return new BulkResult(songBulkWriter.saveAll(artistId, candidates));
+        return lines.stream().map(line -> toCandidate(line, videos)).toList();
     }
 
     private static SongBulkWriter.Candidate toCandidate(SongLine line, Map<String, YoutubeVideoDto> videos) {

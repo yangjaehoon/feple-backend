@@ -86,6 +86,16 @@ public class LineupBulkService {
         return new BulkResult(rows);
     }
 
+    /**
+     * 저장 확인용 — 라인업 출연(아티스트·날짜, 날짜 없는 아티스트는 1건)과 후보 출연 기록 수. 일괄 입력이 쓰는 것을
+     * 그대로 세서, 출연일만 추가한 줄이나 후보로 저장한 줄도 건수에 드러난다.
+     */
+    @Transactional(readOnly = true)
+    public int countLineupEntries(Long festivalId) {
+        int appearances = currentLineup(festivalId).values().stream().mapToInt(dates -> Math.max(1, dates.size())).sum();
+        return appearances + artistCandidateService.countAppearancesInFestival(festivalId);
+    }
+
     private static boolean isHeader(CsvLine line) {
         return line.field(0).equals(HEADER_FIRST_COLUMN)
                 || (line.fields().size() == 1 && line.field(0).equals(HEADER_NAME_ONLY));

@@ -138,4 +138,14 @@ class LineupBulkServiceTest {
         then(artistCandidateService).should(never()).startBatch(any());
         then(artistFestivalService).should(never()).linkArtistsToFestival(any(), anyList(), anyMap());
     }
+
+    @Test
+    void 저장_확인용_건수는_출연일과_후보_출연_기록을_센다() {
+        given(artistFestivalService.getArtistFestivals(8L)).willReturn(List.of(
+                ArtistFestivalResponseDto.builder().artistId(1L).performanceDates(List.of("2026-08-07", "2026-08-08")).build(),
+                ArtistFestivalResponseDto.builder().artistId(2L).build()));
+        given(artistCandidateService.countAppearancesInFestival(8L)).willReturn(3);
+
+        assertThat(service.countLineupEntries(8L)).isEqualTo(2 + 1 + 3);
+    }
 }

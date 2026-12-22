@@ -78,7 +78,8 @@ public class SetlistBulkService {
                 Map.of(appearance.getArtistId(), songs), songIdsByAppearanceId, new LinkedHashSet<>());
         List<Row> rows = new ArrayList<>();
         for (CsvLine line : lines) {
-            titlesOf(line, songs).forEach(title -> rows.add(addSong(appearance, title, lineup)));
+            // 한 아티스트의 공연이라 곡명만 적는다 — 실패한 줄을 입력칸에 다시 채워도 그대로 읽힌다
+            titlesOf(line, songs).forEach(title -> rows.add(addSong(appearance, title, CsvLine.format(title), lineup)));
         }
         markNeedsReview(lineup, sourceUrl);
         return new BulkResult(rows);
@@ -129,11 +130,12 @@ public class SetlistBulkService {
                     : "이름이 같은 참여 아티스트가 여러 명입니다: " + line.field(0)));
         }
         ArtistFestival appearance = lineup.appearances().get(matched.get(0));
-        return titles.stream().map(title -> addSong(appearance, title, lineup)).toList();
+        // 곡마다 "아티스트, 곡명"으로 적는다 — 실패한 곡만 입력칸에 다시 채워도 그대로 읽힌다
+        return titles.stream()
+                .map(title -> addSong(appearance, title, CsvLine.format(line.field(0), title), lineup)).toList();
     }
 
-    private Row addSong(ArtistFestival appearance, String title, Lineup lineup) {
-        String input = appearance.getArtistName() + " - " + title;
+    private Row addSong(ArtistFestival appearance, String title, String input, Lineup lineup) {
         List<Song> songs = lineup.songsByArtistId().getOrDefault(appearance.getArtistId(), List.of());
         List<Song> matched = SongTitleMatcher.find(title, songs);
         if (matched.isEmpty()) {
@@ -163,5 +165,17 @@ public class SetlistBulkService {
 
     private static String describe(List<Song> songs) {
         return songs.stream().limit(MAX_CANDIDATES_SHOWN).map(Song::getTitle).collect(Collectors.joining(" / "));
+    }
+
+    /** 저장 확인용 — 이 페스티벌 공연들의 셋리스트 곡 수 */
+    @Transactional(readOnly = true)
+    public int countSongsInFestival(Long festivalId) {
+        return Math.toIntExact(artistFestivalSongRepository.countByFestivalId(festivalId));
+    }
+
+    /** 저장 확인용 — 이 공연의 셋리스트 곡 수 */
+    @Transactional(readOnly = true)
+    public int countSongsInAppearance(Long artistFestivalId) {
+        return Math.toIntExact(artistFestivalSongRepository.countByArtistFestivalId(artistFestivalId));
     }
 }

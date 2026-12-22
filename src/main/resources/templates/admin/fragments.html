@@ -242,10 +242,42 @@
 <div th:fragment="alerts">
     <div th:if="${successMessage}" class="alert alert-success" role="status" data-status="success" th:text="${successMessage}"></div>
     <div th:if="${errorMessage}"   class="alert alert-danger"  role="alert"  data-status="error" th:text="${errorMessage}"></div>
-    <!-- 여러 줄 일괄 입력 결과 (AdminActionUtils.tryBulkAction) -->
-    <div th:if="${bulkResult != null}" class="card card-mb" role="status" data-status="bulk">
+    <!-- 여러 줄 일괄 입력 결과 (BulkInputRunner). admin-bulk-result.js가 입력 폼 바로 위로 옮긴다 -->
+    <div th:if="${bulkResult != null}" id="bulk-result" class="card card-mb bulk-result" role="status" data-status="bulk">
         <div class="card-header">
-            <div class="card-title">일괄 입력 결과: <span th:text="${bulkResult.summary}"></span></div>
+            <div class="card-title">
+                <th:block th:if="${bulkOutcome != null}">
+                    <span th:if="${bulkOutcome.preview}" class="badge badge-warning" data-status="bulk-preview">미리보기 · 아직 저장하지 않음</span>
+                    <span th:unless="${bulkOutcome.preview}" class="badge badge-success" data-status="bulk-saved">저장 결과</span>
+                </th:block>
+                <span th:if="${bulkOutcome == null}">처리 결과:</span>
+                <span th:text="${bulkResult.summary}"></span>
+            </div>
+        </div>
+        <div class="card-body bulk-result-body">
+            <th:block th:if="${bulkOutcome != null}">
+                <th:block th:if="${bulkOutcome.preview}">
+                    <p class="hint">
+                        아래는 지금 저장하면 생길 결과이며, 아직 아무것도 저장하지 않았습니다. 그대로 저장하려면 "이대로 저장"을,
+                        고치려면 입력칸(다시 채워 두었습니다)에서 고친 뒤 다시 미리보기 하세요.
+                    </p>
+                    <form th:action="${bulkOutcome.confirmAction}" method="post" class="bulk-confirm">
+                        <input type="hidden" th:each="field : ${bulkOutcome.confirmFields}"
+                               th:name="${field.name}" th:value="${field.value}"/>
+                        <button type="submit" class="btn btn-primary" aria-label="미리보기한 내용 그대로 저장">이대로 저장</button>
+                    </form>
+                </th:block>
+                <p th:if="${bulkOutcome.check != null}" class="bulk-check" data-status="bulk-check"
+                   th:text="${bulkOutcome.check.message}"></p>
+                <p th:if="${bulkOutcome.refillsFailedLines}" class="hint">
+                    실패한 줄만 입력칸에 다시 채웠습니다. 이유를 보고 고친 뒤 다시 입력하세요.
+                </p>
+            </th:block>
+            <div th:if="${bulkResult.hasFailures}" class="bulk-result-tools">
+                <button type="button" class="btn btn-secondary btn-sm" id="bulk-failed-only" aria-pressed="false">실패한 줄만 보기</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="bulk-copy-failed">실패한 줄 복사</button>
+                <span id="bulk-copy-status" class="hint" role="status"></span>
+            </div>
         </div>
         <div class="table-wrap">
             <table>
@@ -261,13 +293,20 @@
                     <td><span class="badge"
                               th:classappend="${row.status.name() == 'ADDED'} ? 'badge-success' : (${row.status.name() == 'FAILED'} ? 'badge-danger' : (${row.status.name() == 'CANDIDATE'} ? 'badge-primary' : 'badge-warning'))"
                               th:text="${row.status.label}"></span></td>
-                    <td th:text="${row.input}"></td>
+                    <td class="bulk-input" th:text="${row.input}"></td>
                     <td th:text="${row.detail}"></td>
                 </tr>
                 </tbody>
             </table>
         </div>
     </div>
+    <!-- 입력 폼에 다시 채울 값(미리보기·거부는 제출한 그대로, 저장은 실패한 줄만) -->
+    <ul th:if="${bulkOutcome != null}" id="bulk-refill" hidden
+        th:attr="data-form=${bulkOutcome.formId},data-mode=${bulkOutcome.mode}">
+        <li th:each="field : ${bulkOutcome.refillFields}" th:attr="data-name=${field.name}" th:text="${field.value}"></li>
+    </ul>
+    <!-- 후보 등록·병합처럼 입력 폼 없이 결과만 보여주는 화면도 실패한 줄 거르기·복사를 쓴다 -->
+    <script th:if="${bulkResult != null or bulkOutcome != null}" th:src="@{/js/admin-bulk-result.js}" defer></script>
 </div>
 
 <!-- ── 출처·검수: 상태 배지 ── -->

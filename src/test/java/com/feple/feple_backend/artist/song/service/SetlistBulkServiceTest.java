@@ -96,6 +96,8 @@ class SetlistBulkServiceTest {
 
         assertThat(result.rows()).extracting(BulkResult.Row::status).containsOnly(Status.FAILED);
         assertThat(result.rows().get(0).detail()).contains("좋은 날 MV / [MV] 좋은 날");
+        // 실패한 곡은 "아티스트, 곡명"으로 남아, 입력칸에 다시 채워도 그대로 읽힌다
+        assertThat(result.rows().get(1).input()).isEqualTo("아이유, 없는 곡");
         assertThat(result.rows().get(1).detail()).contains("등록된 곡 중에 없습니다");
         assertThat(result.rows().get(2).detail()).contains("비슷한 곡", "Love Dive");
         assertThat(result.rows().get(3).detail()).contains("참여 아티스트가 아닙니다");

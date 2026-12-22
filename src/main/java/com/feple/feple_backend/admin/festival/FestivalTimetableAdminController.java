@@ -7,11 +7,14 @@ import com.feple.feple_backend.admin.log.AdminLogService;
 import com.feple.feple_backend.admin.support.AdminActionUtils;
 import com.feple.feple_backend.admin.support.AdminConstants;
 import com.feple.feple_backend.admin.support.BindingResultUtils;
-import com.feple.feple_backend.global.bulk.BulkResult;
+import com.feple.feple_backend.admin.support.BulkInputRequest;
+import com.feple.feple_backend.admin.support.BulkInputRunner;
+import com.feple.feple_backend.admin.support.BulkInputTask;
 import com.feple.feple_backend.timetable.dto.TimetableEntryRequestDto;
 import com.feple.feple_backend.timetable.dto.TimetableInputBatch;
 import com.feple.feple_backend.timetable.service.TimetableBulkService;
 import com.feple.feple_backend.timetable.service.TimetableService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -35,10 +38,13 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class FestivalTimetableAdminController {
 
     static final int BULK_DELETE_MAX = 500;
+    // 화면의 "타임테이블 한 번에 입력" 폼 id(detail-timetable-fragment.html)
+    static final String BULK_INPUT_FORM_ID = "timetable-bulk-input-form";
 
     private final TimetableService timetableService;
     private final TimetableBulkService timetableBulkService;
     private final AdminLogService adminLogService;
+    private final BulkInputRunner bulkInputRunner;
 
     @PostMapping
     public String createTimetableEntry(@PathVariable Long festivalId,
@@ -64,16 +70,15 @@ public class FestivalTimetableAdminController {
     @PostMapping("/bulk")
     public String createTimetableEntriesInBulk(@PathVariable Long festivalId,
                                                @ModelAttribute TimetableBulkForm form,
+                                               HttpServletRequest request,
                                                RedirectAttributes ra) {
-        AdminActionUtils.tryBulkAction(
-                () -> {
-                    BulkResult result = timetableBulkService.addEntries(festivalId, form.toInput());
-                    adminLogService.log(AdminAction.FESTIVAL_TIMETABLE_ADD, "FESTIVAL", festivalId,
-                            "일괄 입력 " + result.getSummary());
-                    return result;
-                },
-                e -> log.error("타임테이블 일괄 입력 실패: festivalId={}", festivalId, e),
-                "타임테이블 일괄 입력 중 오류가 발생했습니다.",
+        bulkInputRunner.run(BulkInputRequest.from(request, BULK_INPUT_FORM_ID, "timetableText"),
+                BulkInputTask.of(() -> timetableBulkService.addEntries(festivalId, form.toInput()),
+                                e -> log.error("타임테이블 일괄 입력 실패: festivalId={}", festivalId, e),
+                                "타임테이블 일괄 입력 중 오류가 발생했습니다.")
+                        .whenSaved(result -> adminLogService.log(AdminAction.FESTIVAL_TIMETABLE_ADD, "FESTIVAL",
+                                festivalId, "일괄 입력 " + result.getSummary()))
+                        .checkedBy("타임테이블 공연과 후보 출연 기록 수", () -> timetableBulkService.countEntries(festivalId)),
                 ra);
         return AdminFestivalRedirects.timetable(festivalId);
     }

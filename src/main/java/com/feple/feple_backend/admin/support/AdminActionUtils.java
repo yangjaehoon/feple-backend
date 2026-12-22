@@ -1,6 +1,5 @@
 package com.feple.feple_backend.admin.support;
 
-import com.feple.feple_backend.global.bulk.BulkResult;
 import com.feple.feple_backend.global.exception.BadWordException;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.global.exception.ResourceNotFoundException;
@@ -72,17 +71,6 @@ public final class AdminActionUtils {
         } catch (Exception e) {
             applyErrorMessage(e, onError, failMsg, ra);
         }
-    }
-
-    /**
-     * 여러 줄을 한 번에 입력하는 작업 — 줄마다 다른 결과를 alerts 프래그먼트가 표로 보여주도록
-     * BulkResult를 flash attribute로 넘긴다. 작업 자체가 실패했을 때의 처리는 tryAction과 같다.
-     */
-    public static void tryBulkAction(AdminTaskWithResult<BulkResult> action,
-                                     Consumer<Exception> onError,
-                                     String failMsg,
-                                     RedirectAttributes ra) {
-        tryAction(() -> ra.addFlashAttribute("bulkResult", action.run()), null, onError, failMsg, ra);
     }
 
     /**
