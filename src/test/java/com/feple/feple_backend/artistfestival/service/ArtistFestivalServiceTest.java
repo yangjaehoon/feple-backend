@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 
 import com.feple.feple_backend.artist.entity.Artist;
 import com.feple.feple_backend.artist.repository.ArtistRepository;
+import com.feple.feple_backend.artist.song.repository.ArtistFestivalSongRepository;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalCreateRequestDto;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
 import com.feple.feple_backend.artistfestival.dto.ArtistNameOption;
@@ -26,6 +27,7 @@ import com.feple.feple_backend.festival.repository.FestivalRepository;
 import com.feple.feple_backend.file.service.FileStorageService;
 import com.feple.feple_backend.global.KoreaClock;
 import com.feple.feple_backend.global.exception.ConflictException;
+import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.timetable.entity.TimetableEntry;
 import com.feple.feple_backend.timetable.entity.TimetableEntryMember;
 import com.feple.feple_backend.timetable.repository.TimetableRepository;
@@ -57,6 +59,7 @@ class ArtistFestivalServiceTest {
     // 나머지 추상 메서드는 기존처럼 스텁 안 하면 null/기본값 반환이라 동작에 영향 없음.
     @Mock(answer = Answers.CALLS_REAL_METHODS) ArtistFestivalRepository artistFestivalRepository;
     @Mock FestivalRepository festivalRepository;
+    @Mock ArtistFestivalSongRepository artistFestivalSongRepository;
     @Mock ArtistRepository artistRepository;
     @Mock FileStorageService fileStorageService;
     @Mock TimetableRepository timetableRepository;
@@ -755,6 +758,19 @@ class ArtistFestivalServiceTest {
         ArgumentCaptor<ArtistFestival> captor = ArgumentCaptor.forClass(ArtistFestival.class);
         then(artistFestivalRepository).should().delete(captor.capture());
         assertThat(captor.getValue()).isEqualTo(af);
+    }
+
+    // 회귀: 셋리스트가 남은 아티스트를 제외하면 FK 오류로 "오류가 발생했습니다"만 보였다
+    @Test
+    void 참여정보_삭제_셋리스트가_있으면_이유를_알리고_지우지_않는다() {
+        ArtistFestival af = artistFestival(artist(1L, "아이유"), festival(100L, null));
+        given(artistFestivalRepository.findById(10L)).willReturn(Optional.of(af));
+        given(artistFestivalSongRepository.existsByArtistFestivalId(10L)).willReturn(true);
+
+        assertThatThrownBy(() -> service.removeArtistFromFestival(100L, 10L))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("셋리스트를 먼저 삭제해주세요");
+        then(artistFestivalRepository).should(never()).delete(any());
     }
 
     @Test

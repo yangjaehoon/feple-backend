@@ -44,6 +44,8 @@ public class TimetableBulkService {
     private static final DateTimeFormatter TIME =
             DateTimeFormatter.ofPattern("H:mm[:ss]").withResolverStyle(ResolverStyle.STRICT);
     private static final String END_OF_DAY = "24:00";
+    // 일괄 입력 폼의 체크박스 문구 — 실패 안내에서 같은 이름으로 가리킨다
+    public static final String CREATE_MISSING_STAGES_LABEL = "등록되지 않은 스테이지는 새로 추가";
 
     private final TimetableService timetableService;
     private final StageService stageService;
@@ -51,34 +53,49 @@ public class TimetableBulkService {
     private final ArtistRepository artistRepository;
     private final TimetableBulkWriter timetableBulkWriter;
 
-    private record Catalog(Festival festival, List<Stage> stages, List<Artist> artists, Set<Long> lineupArtistIds) {}
+    /**
+     * 일괄 입력 내용. createMissingStages면 등록되지 않은 스테이지를 새로 만든다 — 끄면 오타로 스테이지가
+     * 생기지 않도록 등록된 스테이지만 받는다.
+     */
+    public record BulkInput(String text, String sourceUrl, boolean createMissingStages) {}
 
-    public BulkResult addEntries(Long festivalId, String text, String sourceUrl) {
-        List<CsvLine> lines = CsvLine.parse(text, MAX_LINES).stream()
-                .filter(line -> !line.field(0).equals(HEADER_FIRST_COLUMN)).toList();
-        Catalog catalog = loadCatalog(festivalId);
-        List<TimetableBulkWriter.Draft> drafts = lines.stream().map(line -> toDraft(line, catalog)).toList();
-        return new BulkResult(timetableBulkWriter.saveAll(festivalId, drafts, sourceUrl));
+    private record Catalog(Festival festival, List<Stage> stages, List<Artist> artists, Set<Long> lineupArtistIds,
+                           boolean createMissingStages) {}
+
+    // 줄에 적힌 스테이지. isNew면 저장할 때 새로 만든다. 비어 있으면 스테이지 미지정이다.
+    private record StageChoice(String name, boolean isNew) {
+        static final StageChoice NONE = new StageChoice("", false);
     }
 
-    private Catalog loadCatalog(Long festivalId) {
+    public BulkResult addEntries(Long festivalId, BulkInput input) {
+        List<CsvLine> lines = CsvLine.parse(input.text(), MAX_LINES).stream()
+                .filter(line -> !line.field(0).equals(HEADER_FIRST_COLUMN)).toList();
+        Catalog catalog = loadCatalog(festivalId, input.createMissingStages());
+        List<TimetableBulkWriter.Draft> drafts = lines.stream().map(line -> toDraft(line, catalog)).toList();
+        return new BulkResult(timetableBulkWriter.saveAll(festivalId, drafts, input.sourceUrl()));
+    }
+
+    private Catalog loadCatalog(Long festivalId, boolean createMissingStages) {
         return new Catalog(timetableService.getFestivalOrThrow(festivalId), stageService.getStages(festivalId),
                 artistRepository.findAllWithAliases(),
                 artistFestivalService.getArtistFestivals(festivalId).stream()
-                        .map(ArtistFestivalResponseDto::getArtistId).collect(Collectors.toSet()));
+                        .map(ArtistFestivalResponseDto::getArtistId).collect(Collectors.toSet()),
+                createMissingStages);
     }
 
     private static TimetableBulkWriter.Draft toDraft(CsvLine line, Catalog catalog) {
         try {
             TimetableEntryRequestDto request = new TimetableEntryRequestDto();
             request.setFestivalDate(parseDate(line.field(0), catalog.festival()));
-            request.setStageName(findStageName(line.field(1), catalog.stages()));
+            StageChoice stage = findStage(line.field(1), catalog);
+            request.setStageName(stage.name());
             Artist artist = findArtist(line.field(2), catalog);
             request.setArtistName(artist.getName());
             request.setStartTime(parseStartTime(line.field(3)));
             request.setEndTime(parseEndTime(line.field(4)));
             PerformanceTime time = PerformanceTime.of(request.getStartTime(), request.getEndTime());
-            return new TimetableBulkWriter.Draft(artist.getId(), request, Row.added(line.raw(), describe(request, time)));
+            return new TimetableBulkWriter.Draft(artist.getId(), request, stage.isNew(),
+                    Row.added(line.raw(), describe(request, time, stage)));
         } catch (InvalidRequestException e) {
             return TimetableBulkWriter.Draft.rejected(Row.failed(line.raw(), e.getMessage()));
         }
@@ -118,21 +135,29 @@ public class TimetableBulkService {
         }
     }
 
-    // 오타로 새 스테이지가 생기지 않도록 등록된 스테이지만 받는다. 비워 두면 스테이지 미지정이다.
-    private static String findStageName(String text, List<Stage> stages) {
-        if (text.isEmpty()) return "";
+    // 등록된 스테이지와 대소문자·공백을 무시하고 비교한다. 비워 두면 스테이지 미지정이다.
+    private static StageChoice findStage(String text, Catalog catalog) {
+        if (text.isEmpty()) return StageChoice.NONE;
         String normalized = ArtistNameMatcher.normalize(text);
-        List<String> names = stages.stream().map(Stage::getName).toList();
-        List<String> matched = names.stream()
+        List<String> matched = catalog.stages().stream().map(Stage::getName)
                 .filter(name -> ArtistNameMatcher.normalize(name).equals(normalized)).toList();
-        if (matched.isEmpty()) {
-            throw new InvalidRequestException("등록되지 않은 스테이지입니다: " + text
-                    + " (등록된 스테이지: " + String.join(", ", names) + ")");
-        }
         if (matched.size() > 1) {
             throw new InvalidRequestException("이름이 같은 스테이지가 여러 개입니다. 하나만 남기고 삭제해주세요: " + text);
         }
-        return matched.get(0);
+        return matched.isEmpty() ? newStage(text, catalog) : new StageChoice(matched.get(0), false);
+    }
+
+    private static StageChoice newStage(String text, Catalog catalog) {
+        if (!catalog.createMissingStages()) {
+            String registered = catalog.stages().isEmpty() ? "없음"
+                    : catalog.stages().stream().map(Stage::getName).collect(Collectors.joining(", "));
+            throw new InvalidRequestException("등록되지 않은 스테이지입니다: " + text + " (등록된 스테이지: " + registered
+                    + "). \"" + CREATE_MISSING_STAGES_LABEL + "\"를 선택하면 함께 추가합니다.");
+        }
+        if (text.length() > StageService.MAX_NAME_LENGTH) {
+            throw new InvalidRequestException("스테이지 이름은 " + StageService.MAX_NAME_LENGTH + "자 이하여야 합니다: " + text);
+        }
+        return new StageChoice(text, true);
     }
 
     private static Artist findArtist(String text, Catalog catalog) {
@@ -167,8 +192,10 @@ public class TimetableBulkService {
         return catalog.artists().stream().filter(other -> ArtistNameMatcher.normalize(other.getName()).equals(name));
     }
 
-    private static String describe(TimetableEntryRequestDto request, PerformanceTime time) {
-        String stage = request.getStageName().isEmpty() ? "스테이지 미지정" : request.getStageName();
+    private static String describe(TimetableEntryRequestDto request, PerformanceTime time, StageChoice choice) {
+        // 새로 만든 스테이지는 오타일 수 있으니 결과에서 눈에 띄게 알린다
+        String stage = choice.name().isEmpty() ? "스테이지 미지정"
+                : choice.name() + (choice.isNew() ? " (새 스테이지)" : "");
         return request.getArtistName() + " · " + request.getFestivalDate() + " " + time.start() + " ~ " + time.end()
                 + (time.estimated() ? " (종료 추정)" : "") + " · " + stage;
     }

@@ -8,12 +8,15 @@ import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.festival.repository.FestivalRepository;
 import com.feple.feple_backend.global.EntityLoader;
 import com.feple.feple_backend.global.bulk.BulkResult.Row;
+import com.feple.feple_backend.stage.entity.Stage;
+import com.feple.feple_backend.stage.service.StageService;
 import com.feple.feple_backend.timetable.dto.TimetableEntryRequestDto;
 import com.feple.feple_backend.timetable.repository.TimetableRepository;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -31,12 +34,16 @@ class TimetableBulkWriter {
     private final TimetableService timetableService;
     private final ArtistFestivalService artistFestivalService;
     private final AdminReviewService adminReviewService;
+    private final StageService stageService;
 
-    /** 저장할 공연과 저장됐을 때 보여줄 결과(row). 해석에 실패한 줄은 request가 없고 row가 실패 이유다. */
-    record Draft(Long artistId, TimetableEntryRequestDto request, Row row) {
+    /**
+     * 저장할 공연과 저장됐을 때 보여줄 결과(row). 해석에 실패한 줄은 request가 없고 row가 실패 이유다.
+     * createsStage면 줄의 스테이지가 아직 없어 저장할 때 새로 만든다.
+     */
+    record Draft(Long artistId, TimetableEntryRequestDto request, boolean createsStage, Row row) {
 
         static Draft rejected(Row failure) {
-            return new Draft(null, null, failure);
+            return new Draft(null, null, false, failure);
         }
     }
 
@@ -70,10 +77,23 @@ class TimetableBulkWriter {
             }
         }
         if (!accepted.isEmpty()) {
+            createMissingStages(festivalId, accepted);
             save(festival, accepted);
             adminReviewService.markNeedsReview(AdminReviewTarget.LINEUP, festivalId, sourceUrl);
         }
         return rows;
+    }
+
+    // 같은 스테이지를 대소문자·공백만 다르게 여러 줄에 적어도 하나만 만든다. 페스티벌 행을 잠근 뒤라
+    // 같은 내용이 동시에 제출돼도 두 번 만들지 않는다.
+    private void createMissingStages(Long festivalId, List<Draft> drafts) {
+        if (drafts.stream().noneMatch(Draft::createsStage)) return;
+        Map<String, String> stageNames = stageService.getStages(festivalId).stream()
+                .collect(Collectors.toMap(stage -> ArtistNameMatcher.normalize(stage.getName()), Stage::getName,
+                        (first, second) -> first));
+        drafts.stream().filter(Draft::createsStage).map(Draft::request).forEach(request -> request.setStageName(
+                stageNames.computeIfAbsent(ArtistNameMatcher.normalize(request.getStageName()),
+                        key -> stageService.createStage(festivalId, request.getStageName()).getName())));
     }
 
     private static PerformanceKey keyOf(TimetableEntryRequestDto request) {

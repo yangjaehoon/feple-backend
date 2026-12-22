@@ -71,7 +71,7 @@ class AdminReviewServiceTest {
     @Test
     void 일괄_입력_표시는_메모와_기존_출처를_유지한다() {
         AdminReview review = givenSavedReview(
-                new AdminReviewDto(AdminReviewStatus.REVIEWED, "https://old.example", "메모"));
+                new AdminReviewDto(null, "https://old.example", "메모"));
 
         service.markNeedsReview(AdminReviewTarget.ARTIST, 1L, " ");
         assertThat(AdminReviewDto.from(review))
@@ -79,6 +79,16 @@ class AdminReviewServiceTest {
 
         service.markNeedsReview(AdminReviewTarget.ARTIST, 1L, "https://new.example");
         assertThat(review.getSourceUrl()).isEqualTo("https://new.example");
+    }
+
+    @Test
+    void 일괄_입력_표시는_검수_완료를_덮어쓰지_않는다() {
+        AdminReview review = givenSavedReview(new AdminReviewDto(AdminReviewStatus.REVIEWED, null, "메모"));
+
+        service.markNeedsReview(AdminReviewTarget.ARTIST, 1L, "https://new.example");
+
+        assertThat(AdminReviewDto.from(review))
+                .isEqualTo(new AdminReviewDto(AdminReviewStatus.REVIEWED, "https://new.example", "메모"));
     }
 
     @Test

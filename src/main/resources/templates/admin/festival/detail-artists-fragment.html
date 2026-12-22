@@ -55,11 +55,19 @@
                                     th:if="${festival.startDate != festival.endDate}">+ 날짜</button>
                         </div>
                     </td>
-                    <td>
+                    <!-- 셋리스트가 있으면 제외할 수 없다(서버도 거부) — 이유와 셋리스트 편집 링크를 보여준다 -->
+                    <td th:with="hasSetlist=${(setlistCounts.get(af.artistFestivalId) ?: 0) > 0}">
                         <button type="submit"
-                                th:attr="form='delete-af-' + ${af.artistFestivalId}, data-confirm=|참여 아티스트 '${af.artistName}'을(를) 제외할까요?|"
+                                th:attr="form='delete-af-' + ${af.artistFestivalId}, data-confirm=|참여 아티스트 '${af.artistName}'을(를) 제외할까요?|,
+                                         aria-describedby=${hasSetlist} ? |delete-af-hint-${af.artistFestivalId}| : null"
                                 th:aria-label="|${af.artistName} 참여 삭제|"
+                                th:disabled="${hasSetlist}"
                                 class="btn btn-ghost-danger btn-sm">삭제</button>
+                        <div th:if="${hasSetlist}" th:id="|delete-af-hint-${af.artistFestivalId}|" class="hint">
+                            셋리스트를 먼저 삭제해야 합니다.
+                            <a th:href="@{/admin/artists/{aId}/setlist/{afId}(aId=${af.artistId}, afId=${af.artistFestivalId}, festivalId=${festival.id})}"
+                               th:aria-label="|${af.artistName} 셋리스트 편집|">셋리스트 편집</a>
+                        </div>
                     </td>
                 </tr>
                 <tr th:replace="${#lists.isEmpty(participatingArtists)} ? ~{admin/fragments :: emptyRow(4, '참여 아티스트가 없습니다.')} : ~{}"></tr>
