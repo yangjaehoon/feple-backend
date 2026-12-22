@@ -32,6 +32,7 @@ public enum AdminAction {
     LINEUP_OCR_APPLY("라인업 OCR 적용"),
     UNMATCHED_SUGGESTION_DELETE("미매칭 제안 삭제"),
     REVIEW_UPDATE("출처·검수 정보 저장"),
+    REVIEW_BULK_UPDATE("검수 상태 일괄 변경"),
 
     ARTIST_CREATE("아티스트 등록"),
     ARTIST_UPDATE("아티스트 수정"),

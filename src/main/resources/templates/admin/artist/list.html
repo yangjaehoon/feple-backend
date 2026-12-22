@@ -150,10 +150,30 @@
                 <a th:href="@{/admin/artists/deleted}" class="btn btn-secondary btn-sm">🗑 휴지통</a>
             </div>
 
+            <!-- 고른 아티스트의 검수 상태를 한꺼번에 바꾼다. 바꾼 뒤 지금 보던 목록으로 돌아온다. -->
+            <form id="bulk-form" th:action="@{/admin/artists/reviews/bulk}" method="post">
+                <input type="hidden" name="page" th:value="${artistsPage.number}"/>
+                <input type="hidden" name="keyword" th:value="${keyword}"/>
+                <input type="hidden" name="sort" th:value="${sort}"/>
+                <input type="hidden" name="genre" th:if="${genre != null}" th:value="${genre.name()}"/>
+                <input type="hidden" name="gap" th:if="${gap != null}" th:value="${gap.name()}"/>
+            </form>
+            <div class="bulk-toolbar" id="bulk-toolbar" data-unit="팀">
+                <span class="bulk-count" id="select-count">0팀 선택됨</span>
+                <label for="bulk-action" class="sr-only">선택한 아티스트에 적용할 검수 상태</label>
+                <select id="bulk-action" name="action" form="bulk-form" class="compact-input">
+                    <option th:each="a : ${bulkActions}" th:value="${a.name()}" th:text="${a.label}"></option>
+                </select>
+                <button type="submit" form="bulk-form" class="btn btn-primary btn-sm">검수 상태 적용</button>
+            </div>
+
             <div class="table-wrap">
                 <table>
                     <thead>
                     <tr>
+                        <th class="col-w36 cell-tight">
+                            <input type="checkbox" id="select-all" title="이 페이지 전체 선택" aria-label="이 페이지 전체 선택" class="cb-input"/>
+                        </th>
                         <th class="col-w220">
                             아티스트
                             <a th:href="@{/admin/artists(keyword=${keyword}, sort=${sort == 'name' ? 'name_desc' : 'name'}, genre=${genre != null ? genre.name() : null}, gap=${gap != null ? gap.name() : null})}"
@@ -184,6 +204,10 @@
                     </thead>
                     <tbody>
                     <tr th:each="artist : ${artists}" th:attr="data-id=${artist.id}">
+                        <td class="cell-tight">
+                            <input type="checkbox" name="ids" th:value="${artist.id}" form="bulk-form"
+                                   class="row-check cb-input" th:aria-label="|${artist.name} 선택|"/>
+                        </td>
                         <td>
                             <div class="avatar-cell">
                                 <img th:if="${artist.profileImageUrl != null}"
@@ -222,7 +246,7 @@
                         </td>
                     </tr>
                     <tr th:if="${#lists.isEmpty(artists)}" class="empty-row">
-                        <td colspan="5">
+                        <td colspan="6">
                             <span th:if="${keyword != null and !#strings.isEmpty(keyword)}">검색 결과가 없습니다.</span>
                             <span th:if="${#strings.isEmpty(keyword) and gap != null}">조건에 맞는 아티스트가 없습니다.</span>
                             <th:block th:if="${#strings.isEmpty(keyword) and gap == null}">
@@ -280,5 +304,6 @@ window.ArtistSuggestionUrls = { dismissBase: /*[[@{/admin/artists/suggestions}]]
 /*]]>*/
 </script>
 <script th:src="@{/js/admin-dismiss-modal.js}"></script>
+<script th:src="@{/js/admin-bulk.js}"></script>
 </body>
 </html>

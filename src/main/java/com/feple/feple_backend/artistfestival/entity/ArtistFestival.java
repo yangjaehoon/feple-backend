@@ -81,6 +81,8 @@ public class ArtistFestival {
                 .collect(Collectors.joining(", "));
     }
     public String getArtistProfileImageKey() { return artist.getProfileImageKey(); }
+    /** 아티스트나 페스티벌이 휴지통에 있는지 */
+    public boolean isArtistOrFestivalDeleted() { return artist.isDeleted() || festival.isDeleted(); }
     public Long getFestivalId() { return festival.getId(); }
     public String getFestivalTitle() { return festival.getTitle(); }
     public String getFestivalDescription() { return festival.getDescription(); }

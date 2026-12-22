@@ -85,7 +85,7 @@ class AdminTemplateRenderSmokeTest {
     // 페이지네이션 프래그먼트가 .content/.number/.totalPages 등을 실제로 계산하므로 Page여야 하는 키
     private static final Set<String> PAGE_KEYS = Set.of(
             "users", "posts", "artistsPage", "festivalsPage", "notices", "logs",
-            "reports", "requests", "suggestions", "certifications", "songsPage");
+            "reports", "requests", "suggestions", "certifications", "songsPage", "reviewItemsPage");
 
     // 조회용 map 키. get()은 Self, getOrDefault(k, 0)은 기본값(숫자)을 돌려준다.
     private static final Set<String> LOOKUP_MAP_KEYS = Set.of(
