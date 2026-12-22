@@ -47,10 +47,19 @@ public class AdminActionResultInterceptor implements HandlerInterceptor {
             return result(AdminActionResult.ERROR, String.join(" / ", errors.stream().map(String::valueOf).toList()));
         }
         if (model.get("bulkResult") instanceof BulkResult bulk) {
-            return result(bulkStatus(bulk), "일괄 입력 " + bulk.getSummary());
+            return bulkResult(bulk, model.get("bulkOutcome") instanceof BulkOutcome outcome ? outcome : null);
         }
         if (model.get("successMessage") instanceof String message) return result(AdminActionResult.SUCCESS, message);
         return null;
+    }
+
+    // 미리보기는 저장하지 않았다고 분명히 남기고, 저장했으면 다시 센 건수를 덧붙인다
+    private static AdminActionResult bulkResult(BulkResult bulk, BulkOutcome outcome) {
+        if (outcome != null && outcome.isPreview()) {
+            return result(AdminActionResult.PREVIEW, "일괄 입력 미리보기(저장 안 함) " + bulk.getSummary());
+        }
+        String check = outcome != null && outcome.check() != null ? " · " + outcome.check().getMessage() : "";
+        return result(bulkStatus(bulk), "일괄 입력 " + bulk.getSummary() + check);
     }
 
     private static String bulkStatus(BulkResult bulk) {

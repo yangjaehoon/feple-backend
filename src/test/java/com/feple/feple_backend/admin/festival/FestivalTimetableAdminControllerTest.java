@@ -1,5 +1,7 @@
 package com.feple.feple_backend.admin.festival;
 
+import static org.hamcrest.Matchers.hasProperty;
+import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.*;
 import static org.mockito.Mockito.never;
@@ -7,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.feple.feple_backend.admin.log.AdminLogService;
+import com.feple.feple_backend.admin.support.BulkInputRunner;
 import com.feple.feple_backend.global.bulk.BulkResult;
 import com.feple.feple_backend.timetable.service.TimetableBulkService;
 import com.feple.feple_backend.timetable.service.TimetableService;
@@ -17,9 +20,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionOperations;
 
 @ExtendWith(MockitoExtension.class)
 class FestivalTimetableAdminControllerTest {
@@ -28,6 +33,7 @@ class FestivalTimetableAdminControllerTest {
     @Mock TimetableBulkService timetableBulkService;
     @Mock AdminLogService adminLogService;
 
+    @Spy BulkInputRunner bulkInputRunner = new BulkInputRunner(TransactionOperations.withoutTransaction());
     @InjectMocks FestivalTimetableAdminController controller;
 
     MockMvc mockMvc;
@@ -91,6 +97,20 @@ class FestivalTimetableAdminControllerTest {
                         .param("sourceUrl", "https://src.example").param("createMissingStages", "true"))
                 .andExpect(redirectedUrl("/admin/festivals/1#timetable"))
                 .andExpect(flash().attribute("bulkResult", result));
+    }
+
+    @Test
+    void 타임테이블_일괄_입력_미리보기는_결과만_보여주고_로그를_남기지_않는다() throws Exception {
+        BulkResult result = new BulkResult(List.of(BulkResult.Row.added("줄", "추가")));
+        given(timetableBulkService.addEntries(1L, new TimetableBulkService.BulkInput("줄", null, false, false)))
+                .willReturn(result);
+
+        mockMvc.perform(post("/admin/festivals/1/timetable/bulk").param("timetableText", "줄").param("preview", "true"))
+                .andExpect(redirectedUrl("/admin/festivals/1#timetable"))
+                .andExpect(flash().attribute("bulkResult", result))
+                .andExpect(flash().attribute("bulkOutcome", hasProperty("preview", is(true))));
+
+        then(adminLogService).shouldHaveNoInteractions();
     }
 
     @Test

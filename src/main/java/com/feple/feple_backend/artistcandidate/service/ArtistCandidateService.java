@@ -45,6 +45,12 @@ public class ArtistCandidateService {
     private final ArtistCandidateRepository repository;
     private final CandidateLocks candidateLocks;
 
+    /** 일괄 입력 저장 확인용 — 이 페스티벌에 남은 후보 출연 기록 수 */
+    @Transactional(readOnly = true)
+    public int countAppearancesInFestival(Long festivalId) {
+        return Math.toIntExact(repository.countAppearancesInFestival(festivalId));
+    }
+
     /**
      * 일괄 입력 한 번에 쓸 후보 저장기. 부르는 쪽 트랜잭션 안에서 페스티벌 행을 잠근 뒤 만든다.
      * 등록되지 않은 후보를 출연 기록과 함께 한 번만 읽어 둔다.

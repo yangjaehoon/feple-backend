@@ -5,6 +5,9 @@ import com.feple.feple_backend.admin.account.RequiresAdminPermission;
 import com.feple.feple_backend.admin.log.AdminAction;
 import com.feple.feple_backend.admin.log.AdminLogService;
 import com.feple.feple_backend.admin.support.AdminActionUtils;
+import com.feple.feple_backend.admin.support.BulkInputRequest;
+import com.feple.feple_backend.admin.support.BulkInputRunner;
+import com.feple.feple_backend.admin.support.BulkInputTask;
 import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.service.ArtistAdminService;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalCreateRequestDto;
@@ -13,7 +16,7 @@ import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
 import com.feple.feple_backend.artistfestival.service.LineupBulkService;
 import com.feple.feple_backend.festival.dto.FestivalResponseDto;
 import com.feple.feple_backend.festival.service.FestivalAdminService;
-import com.feple.feple_backend.global.bulk.BulkResult;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -43,11 +46,15 @@ public class FestivalArtistAdminController {
     private static final String BATCH_FAILURE_HINT =
             "같은 날짜를 두 번 입력했거나, 타임테이블이 있는 날짜를 지웠거나, 등록되지 않은 스테이지인지 확인해 주세요.";
 
+    // 화면의 "라인업 한 번에 입력" 폼 id(detail-artists-fragment.html)
+    static final String BULK_INPUT_FORM_ID = "lineup-bulk-form";
+
     private final FestivalAdminService festivalService;
     private final ArtistAdminService artistService;
     private final ArtistFestivalService artistFestivalService;
     private final LineupBulkService lineupBulkService;
     private final AdminLogService adminLogService;
+    private final BulkInputRunner bulkInputRunner;
 
     @GetMapping("/new")
     public String addArtistForm(@PathVariable Long festivalId, Model model) {
@@ -95,16 +102,16 @@ public class FestivalArtistAdminController {
     @PostMapping("/bulk")
     public String addLineupInBulk(@PathVariable Long festivalId,
                                   @ModelAttribute LineupBulkForm form,
+                                  HttpServletRequest request,
                                   RedirectAttributes ra) {
-        AdminActionUtils.tryBulkAction(
-                () -> {
-                    BulkResult result = lineupBulkService.addLineup(festivalId, form.toInput());
-                    adminLogService.log(AdminAction.FESTIVAL_ARTIST_ADD, "FESTIVAL", festivalId,
-                            "라인업 일괄 입력 " + result.getSummary());
-                    return result;
-                },
-                e -> log.error("라인업 일괄 입력 실패: festivalId={}", festivalId, e),
-                "라인업 일괄 입력 중 오류가 발생했습니다.",
+        bulkInputRunner.run(BulkInputRequest.from(request, BULK_INPUT_FORM_ID, "lineupText"),
+                BulkInputTask.of(() -> lineupBulkService.addLineup(festivalId, form.toInput()),
+                                e -> log.error("라인업 일괄 입력 실패: festivalId={}", festivalId, e),
+                                "라인업 일괄 입력 중 오류가 발생했습니다.")
+                        .whenSaved(result -> adminLogService.log(AdminAction.FESTIVAL_ARTIST_ADD, "FESTIVAL",
+                                festivalId, "라인업 일괄 입력 " + result.getSummary()))
+                        .checkedBy("라인업 출연(아티스트·날짜)과 후보 출연 기록 수",
+                                () -> lineupBulkService.countLineupEntries(festivalId)),
                 ra);
         return AdminFestivalRedirects.artists(festivalId);
     }

@@ -35,4 +35,10 @@ public interface ArtistFestivalSongRepository extends JpaRepository<ArtistFestiv
     @Transactional
     @Query("DELETE FROM ArtistFestivalSong afs WHERE afs.artistFestival.id = :artistFestivalId")
     void deleteByArtistFestivalId(@Param("artistFestivalId") Long artistFestivalId);
+
+    @Query("SELECT COUNT(afs) FROM ArtistFestivalSong afs WHERE afs.artistFestival.festival.id = :festivalId")
+    long countByFestivalId(@Param("festivalId") Long festivalId);
+
+    @Query("SELECT COUNT(afs) FROM ArtistFestivalSong afs WHERE afs.artistFestival.id = :artistFestivalId")
+    long countByArtistFestivalId(@Param("artistFestivalId") Long artistFestivalId);
 }

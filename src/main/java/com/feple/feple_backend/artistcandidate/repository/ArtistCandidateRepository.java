@@ -65,4 +65,8 @@ public interface ArtistCandidateRepository extends JpaRepository<ArtistCandidate
     // 후보를 바꾸기 전에 그 후보들의 출연 페스티벌을 먼저 잠그기 위해 쓴다(잠금 순서는 CandidateLocks 참고)
     @Query("SELECT DISTINCT a.festival.id FROM CandidateAppearance a WHERE a.candidate.id IN :candidateIds")
     List<Long> findFestivalIds(@Param("candidateIds") Collection<Long> candidateIds);
+
+    // 저장 확인용 — 이 페스티벌에 남은 후보 출연 기록 수
+    @Query("SELECT COUNT(a) FROM CandidateAppearance a WHERE a.festival.id = :festivalId")
+    long countAppearancesInFestival(@Param("festivalId") Long festivalId);
 }

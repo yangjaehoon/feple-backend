@@ -39,7 +39,7 @@
                 <div class="card-title">곡명 붙여넣기</div>
             </div>
             <div class="card-body">
-                <form th:action="@{/admin/artists/{aId}/setlist/{afId}/bulk(aId=${artist.id}, afId=${artistFestival.id})}"
+                <form id="appearance-setlist-bulk-form" th:action="@{/admin/artists/{aId}/setlist/{afId}/bulk(aId=${artist.id}, afId=${artistFestival.id})}"
                       method="post">
                     <input th:if="${festivalId != null}" type="hidden" name="festivalId" th:value="${festivalId}"/>
                     <div class="form-field">
@@ -58,6 +58,7 @@
                         <input type="url" id="setlistPasteSourceUrl" name="sourceUrl" maxlength="1000"
                                class="compact-input" placeholder="https://"/>
                     </div>
+                    <button type="submit" name="preview" value="true" class="btn btn-secondary" aria-label="셋리스트 붙여 넣기 미리보기">미리보기 (저장 안 함)</button>
                     <button type="submit" class="btn btn-primary" aria-label="붙여 넣은 곡을 셋리스트에 추가">셋리스트에 추가</button>
                 </form>
             </div>

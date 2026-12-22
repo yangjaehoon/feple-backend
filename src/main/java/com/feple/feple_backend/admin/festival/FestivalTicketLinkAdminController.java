@@ -6,10 +6,13 @@ import com.feple.feple_backend.admin.log.AdminAction;
 import com.feple.feple_backend.admin.log.AdminLogService;
 import com.feple.feple_backend.admin.support.AdminActionUtils;
 import com.feple.feple_backend.admin.support.BindingResultUtils;
-import com.feple.feple_backend.global.bulk.BulkResult;
+import com.feple.feple_backend.admin.support.BulkInputRequest;
+import com.feple.feple_backend.admin.support.BulkInputRunner;
+import com.feple.feple_backend.admin.support.BulkInputTask;
 import com.feple.feple_backend.ticketlink.dto.TicketLinkRequestDto;
 import com.feple.feple_backend.ticketlink.service.FestivalTicketLinkService;
 import com.feple.feple_backend.ticketlink.service.TicketLinkBulkService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,9 +34,13 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequestMapping("/admin/festivals/{festivalId}/ticket-links")
 public class FestivalTicketLinkAdminController {
 
+    // 화면의 "한 번에 입력" 폼 id(detail-ticket-links-fragment.html)
+    static final String BULK_INPUT_FORM_ID = "ticket-link-bulk-form";
+
     private final FestivalTicketLinkService ticketLinkService;
     private final TicketLinkBulkService ticketLinkBulkService;
     private final AdminLogService adminLogService;
+    private final BulkInputRunner bulkInputRunner;
 
     @PostMapping
     public String createTicketLink(@PathVariable Long festivalId,
@@ -60,16 +67,15 @@ public class FestivalTicketLinkAdminController {
     @PostMapping("/bulk")
     public String addTicketLinksInBulk(@PathVariable Long festivalId,
                                        @RequestParam(name = "ticketLinkText", required = false) String text,
+                                       HttpServletRequest request,
                                        RedirectAttributes ra) {
-        AdminActionUtils.tryBulkAction(
-                () -> {
-                    BulkResult result = ticketLinkBulkService.addLinks(festivalId, text);
-                    adminLogService.log(AdminAction.FESTIVAL_TICKET_LINK_ADD, "FESTIVAL", festivalId,
-                            "예매 링크 일괄 입력 " + result.getSummary());
-                    return result;
-                },
-                e -> log.error("예매 링크 일괄 입력 실패 festivalId={}", festivalId, e),
-                "예매 링크 일괄 입력 중 오류가 발생했습니다.",
+        bulkInputRunner.run(BulkInputRequest.from(request, BULK_INPUT_FORM_ID, "ticketLinkText"),
+                BulkInputTask.of(() -> ticketLinkBulkService.addLinks(festivalId, text),
+                                e -> log.error("예매 링크 일괄 입력 실패 festivalId={}", festivalId, e),
+                                "예매 링크 일괄 입력 중 오류가 발생했습니다.")
+                        .whenSaved(result -> adminLogService.log(AdminAction.FESTIVAL_TICKET_LINK_ADD, "FESTIVAL",
+                                festivalId, "예매 링크 일괄 입력 " + result.getSummary()))
+                        .checkedBy("예매 링크 수", () -> ticketLinkService.getTicketLinks(festivalId).size()),
                 ra);
         return AdminFestivalRedirects.ticketLinks(festivalId);
     }

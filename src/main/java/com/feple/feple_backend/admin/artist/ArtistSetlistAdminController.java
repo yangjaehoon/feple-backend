@@ -9,6 +9,9 @@ import com.feple.feple_backend.admin.review.AdminReviewDto;
 import com.feple.feple_backend.admin.review.AdminReviewService;
 import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.admin.support.AdminActionUtils;
+import com.feple.feple_backend.admin.support.BulkInputRequest;
+import com.feple.feple_backend.admin.support.BulkInputRunner;
+import com.feple.feple_backend.admin.support.BulkInputTask;
 import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.service.ArtistService;
 import com.feple.feple_backend.artist.song.entity.ArtistFestivalSong;
@@ -17,7 +20,7 @@ import com.feple.feple_backend.artist.song.service.SetlistBulkService;
 import com.feple.feple_backend.artist.song.service.SongService;
 import com.feple.feple_backend.artistfestival.entity.ArtistFestival;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
-import com.feple.feple_backend.global.bulk.BulkResult;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -42,6 +45,9 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequiredArgsConstructor
 public class ArtistSetlistAdminController {
 
+    // 화면의 "곡명 붙여 넣기" 폼 id(setlist/edit.html)
+    static final String BULK_INPUT_FORM_ID = "appearance-setlist-bulk-form";
+
     private final SongService songService;
     private final SetlistAdminService setlistAdminService;
     private final ArtistService artistService;
@@ -49,6 +55,7 @@ public class ArtistSetlistAdminController {
     private final AdminReviewService adminReviewService;
     private final SetlistBulkService setlistBulkService;
     private final AdminLogService adminLogService;
+    private final BulkInputRunner bulkInputRunner;
 
     @GetMapping
     public String setlistIndex(@PathVariable Long artistId, Model model, RedirectAttributes ra) {
@@ -130,20 +137,19 @@ public class ArtistSetlistAdminController {
                                  @RequestParam(defaultValue = "") String songTitles,
                                  @RequestParam(required = false) String sourceUrl,
                                  @RequestParam(required = false) Long festivalId,
+                                 HttpServletRequest request,
                                  RedirectAttributes ra) {
         if (!artistFestivalService.existsByIdAndArtistId(artistFestivalId, artistId)) {
             ra.addFlashAttribute("errorMessage", "해당 아티스트의 셋리스트가 아닙니다.");
             return "redirect:/admin/artists/" + artistId + "/setlist";
         }
-        AdminActionUtils.tryBulkAction(
-                () -> {
-                    BulkResult result = setlistBulkService.addSongsToAppearance(artistFestivalId, songTitles, sourceUrl);
-                    adminLogService.log(AdminAction.ARTIST_SETLIST_SAVE, "ARTIST", artistId,
-                            "afId=" + artistFestivalId + " 붙여넣기 " + result.getSummary());
-                    return result;
-                },
-                e -> log.error("셋리스트 붙여넣기 실패: artistId={}, afId={}", artistId, artistFestivalId, e),
-                "셋리스트 붙여넣기 중 오류가 발생했습니다.",
+        bulkInputRunner.run(BulkInputRequest.from(request, BULK_INPUT_FORM_ID, "songTitles"),
+                BulkInputTask.of(() -> setlistBulkService.addSongsToAppearance(artistFestivalId, songTitles, sourceUrl),
+                                e -> log.error("셋리스트 붙여넣기 실패: artistId={}, afId={}", artistId, artistFestivalId, e),
+                                "셋리스트 붙여넣기 중 오류가 발생했습니다.")
+                        .whenSaved(result -> adminLogService.log(AdminAction.ARTIST_SETLIST_SAVE, "ARTIST", artistId,
+                                "afId=" + artistFestivalId + " 붙여넣기 " + result.getSummary()))
+                        .checkedBy("이 공연의 셋리스트 곡 수", () -> setlistBulkService.countSongsInAppearance(artistFestivalId)),
                 ra);
         return "redirect:/admin/artists/" + artistId + "/setlist/" + artistFestivalId
                 + (festivalId != null ? "?festivalId=" + festivalId : "");

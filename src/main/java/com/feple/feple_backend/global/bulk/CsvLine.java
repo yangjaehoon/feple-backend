@@ -36,6 +36,19 @@ public record CsvLine(String raw, List<String> fields) {
         return lines;
     }
 
+    /**
+     * 값들을 다시 한 줄로 쓴다(parse가 같은 값으로 읽도록 쉼표·큰따옴표가 든 값은 큰따옴표로 감싼다).
+     * 실패한 줄을 입력칸에 다시 채울 때 쓴다.
+     */
+    public static String format(String... values) {
+        List<String> quoted = new ArrayList<>();
+        for (String value : values) {
+            boolean needsQuote = value.indexOf(',') >= 0 || value.indexOf('\t') >= 0 || value.indexOf(QUOTE) >= 0;
+            quoted.add(needsQuote ? QUOTE + value.replace("\"", "\"\"") + QUOTE : value);
+        }
+        return String.join(", ", quoted);
+    }
+
     /** index번째 값. 줄이 짧아 값이 없으면 빈 문자열을 반환한다. */
     public String field(int index) {
         return index < fields.size() ? fields.get(index) : "";

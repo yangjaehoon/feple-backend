@@ -11,6 +11,7 @@ import com.feple.feple_backend.admin.review.AdminReviewDto;
 import com.feple.feple_backend.admin.review.AdminReviewService;
 import com.feple.feple_backend.admin.review.AdminReviewStatus;
 import com.feple.feple_backend.admin.review.AdminReviewTarget;
+import com.feple.feple_backend.admin.support.BulkInputRunner;
 import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.service.ArtistService;
 import com.feple.feple_backend.artist.song.service.SetlistAdminService;
@@ -27,9 +28,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionOperations;
 
 @ExtendWith(MockitoExtension.class)
 class ArtistSetlistAdminControllerTest {
@@ -42,6 +45,7 @@ class ArtistSetlistAdminControllerTest {
     @Mock SetlistBulkService setlistBulkService;
     @Mock AdminLogService adminLogService;
 
+    @Spy BulkInputRunner bulkInputRunner = new BulkInputRunner(TransactionOperations.withoutTransaction());
     @InjectMocks ArtistSetlistAdminController controller;
 
     MockMvc mockMvc;

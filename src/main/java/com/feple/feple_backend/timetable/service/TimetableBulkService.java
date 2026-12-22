@@ -27,6 +27,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * "날짜, 스테이지, 아티스트, 시작, 종료(선택)" 줄로 타임테이블을 한 번에 등록한다. 줄을 해석하는 일만 하고,
@@ -52,6 +53,7 @@ public class TimetableBulkService {
     private final ArtistFestivalService artistFestivalService;
     private final ArtistRepository artistRepository;
     private final TimetableBulkWriter timetableBulkWriter;
+    private final ArtistCandidateService artistCandidateService;
 
     /**
      * 일괄 입력 내용. createMissingStages면 등록되지 않은 스테이지를 새로 만든다 — 끄면 오타로 스테이지가
@@ -66,6 +68,12 @@ public class TimetableBulkService {
     // 줄에 적힌 스테이지. isNew면 저장할 때 새로 만든다. 비어 있으면 스테이지 미지정이다.
     private record StageChoice(String name, boolean isNew) {
         static final StageChoice NONE = new StageChoice("", false);
+    }
+
+    /** 저장 확인용 — 타임테이블 공연과 후보 출연 기록 수(후보로 저장한 줄도 건수에 드러난다) */
+    @Transactional(readOnly = true)
+    public int countEntries(Long festivalId) {
+        return timetableService.getEntries(festivalId).size() + artistCandidateService.countAppearancesInFestival(festivalId);
     }
 
     public BulkResult addEntries(Long festivalId, BulkInput input) {

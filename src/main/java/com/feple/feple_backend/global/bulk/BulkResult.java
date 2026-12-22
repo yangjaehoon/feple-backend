@@ -58,6 +58,15 @@ public record BulkResult(List<Row> rows) {
         return count(Status.ADDED) + count(Status.CANDIDATE);
     }
 
+    public boolean hasFailures() {
+        return count(Status.FAILED) > 0;
+    }
+
+    /** 실패한 줄의 원래 입력 — 입력칸에 다시 채워 고쳐 넣게 한다. */
+    public List<String> failedLines() {
+        return rows.stream().filter(row -> row.status() == Status.FAILED).map(Row::input).toList();
+    }
+
     // 후보 저장은 그 기능을 쓸 때만 보여준다
     public String getSummary() {
         long candidates = count(Status.CANDIDATE);

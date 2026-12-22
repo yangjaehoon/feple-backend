@@ -64,7 +64,7 @@ class TimetableBulkServiceTest {
     void setUp() {
         service = new TimetableBulkService(timetableService, stageService, artistFestivalService, artistRepository,
                 new TimetableBulkWriter(festivalRepository, timetableRepository, timetableService, artistFestivalService,
-                        adminReviewService, stageService, artistCandidateService));
+                        adminReviewService, stageService, artistCandidateService), artistCandidateService);
         given(timetableService.getFestivalOrThrow(7L)).willReturn(festival);
         given(festivalRepository.findByIdForUpdate(7L)).willReturn(Optional.of(festival));
         given(stageService.getStages(7L)).willReturn(List.of(

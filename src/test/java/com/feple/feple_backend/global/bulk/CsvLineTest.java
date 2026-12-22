@@ -39,4 +39,11 @@ class CsvLineTest {
         assertThatThrownBy(() -> CsvLine.parse("a\nb\nc", 2))
                 .isInstanceOf(InvalidRequestException.class).hasMessageContaining("최대 2줄");
     }
+
+    @Test
+    void format은_parse가_같은_값으로_다시_읽도록_쓴다() {
+        String line = CsvLine.format("아이유", "하나, 둘", "말\"따옴표\"");
+
+        assertThat(CsvLine.parse(line, 1).get(0).fields()).containsExactly("아이유", "하나, 둘", "말\"따옴표\"");
+    }
 }
