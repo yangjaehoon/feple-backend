@@ -234,12 +234,13 @@ class AdminTemplateRenderSmokeTest {
         Map<String, Object> model = model("admin/festival/list", req, res);
         model.put("activeTab", "list");
         model.put("festivalsPage", new PageImpl<>(List.of(Self.INSTANCE), PageRequest.of(0, 20), 40));
+        model.put("pageParams", "tab=list&phase=UPCOMING");
 
         String html = engine.process("admin/festival/list",
                 new WebContext(webApp.buildExchange(req, res), Locale.KOREAN, model));
 
         assertThat(html)
-                .contains("href=\"/admin/festivals?page=1&amp;tab=list\"")
+                .contains("href=\"/admin/festivals?page=1&amp;tab=list&amp;phase=UPCOMING\"")
                 .contains("id=\"tab-list\" class=\"tab-panel active\"")
                 .contains("id=\"tab-checklist\" class=\"tab-panel\"");
     }

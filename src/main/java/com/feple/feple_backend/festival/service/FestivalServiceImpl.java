@@ -160,6 +160,13 @@ public class FestivalServiceImpl implements FestivalService, FestivalAdminServic
 
     @Override
     @Transactional(readOnly = true)
+    public List<FestivalResponseDto> getEveryFestivalForAdmin() {
+        return festivalRepository.findAllByDeletedAtIsNull(Pageable.unpaged(Sort.by(Sort.Direction.DESC, "startDate")))
+                .map(this::toDto).getContent();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<FestivalResponseDto> getAllActiveFestivalsForAdmin() {
         return getAllFestivalsForAdmin().stream()
                 .filter(f -> !f.isEnded())

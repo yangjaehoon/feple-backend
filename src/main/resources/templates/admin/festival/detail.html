@@ -29,6 +29,22 @@
             <a th:if="${section != null}" th:href="@{/admin/festivals/{id}(id=${festival.id})}" class="detail-nav-link">전체 보기</a>
         </nav>
 
+        <!-- 완성도 체크리스트: 비어 있는 정보를 한눈에 보고 해당 섹션으로 간다 -->
+        <section class="festival-completeness" aria-labelledby="festival-completeness-title">
+            <h2 id="festival-completeness-title" class="festival-completeness-title">완성도</h2>
+            <ul>
+                <li th:each="item : ${checklistItems}" th:classappend="${item.done} ? ' done' : ' missing'">
+                    <!-- 전체 보기에서는 같은 페이지 안에서 이동해 목록으로 돌아갈 주소(returnUrl)를 잃지 않는다 -->
+                    <a th:href="${section == null} ? '#' + ${item.section} : @{/admin/festivals/{id}(id=${festival.id}, section=${item.section})}"
+                       th:aria-label="|${item.label} ${item.done ? '채움' : '비어 있음'}${item.detail != null ? ' (' + item.detail + ')' : ''}|">
+                        <span aria-hidden="true" th:text="${item.done} ? '✓' : '✗'"></span>
+                        <span th:text="${item.label}"></span>
+                        <span class="cell-secondary" th:if="${item.detail != null}" th:text="${item.detail}"></span>
+                    </a>
+                </li>
+            </ul>
+        </section>
+
         <th:block th:if="${section == null or section == 'info'}"><div th:replace="~{admin/festival/detail-info-fragment :: infoCard}"></div></th:block>
         <th:block th:if="${section == null or section == 'review'}"><div th:replace="~{admin/festival/detail-review-fragment :: reviewCard}"></div></th:block>
         <th:block th:if="${section == null or section == 'artists'}"><div th:replace="~{admin/festival/detail-artists-fragment :: artistsCard}"></div></th:block>

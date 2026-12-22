@@ -29,10 +29,29 @@
                 <div class="card-header">
                     <div class="card-title">전체 페스티벌</div>
                 </div>
+                <!-- 진행 상태 필터. 숫자는 그 상태의 페스티벌 수(오늘 기준, 휴지통 제외) -->
+                <div class="type-tab-wrap" role="group" aria-label="진행 상태로 거르기">
+                    <a th:href="@{/admin/festivals(tab='list', keyword=${keyword}, gap=${festivalGap != null ? festivalGap.name() : null})}"
+                       class="type-tab" th:classappend="${phase == null} ? ' active'">상태 전체</a>
+                    <a th:each="p : ${allPhases}"
+                       th:href="@{/admin/festivals(tab='list', keyword=${keyword}, phase=${p.name()}, gap=${festivalGap != null ? festivalGap.name() : null})}"
+                       class="type-tab" th:classappend="${phase == p} ? ' active'"
+                       th:text="|${p.label} ${phaseCounts.get(p)}개|"></a>
+                </div>
+                <!-- 빠진 정보 필터: 이 정보가 없는 페스티벌만 -->
+                <div class="type-tab-wrap" role="group" aria-label="빠진 정보로 거르기">
+                    <a th:href="@{/admin/festivals(tab='list', keyword=${keyword}, phase=${phase != null ? phase.name() : null})}"
+                       class="type-tab" th:classappend="${festivalGap == null} ? ' active'">빠진 정보 무관</a>
+                    <a th:each="g : ${allFestivalGaps}"
+                       th:href="@{/admin/festivals(tab='list', keyword=${keyword}, phase=${phase != null ? phase.name() : null}, gap=${g.name()})}"
+                       class="type-tab" th:classappend="${festivalGap == g} ? ' active'" th:text="${g.label}"></a>
+                </div>
                 <div class="search-bar">
                     <form th:action="@{/admin/festivals}" method="get">
                         <input type="hidden" name="tab" value="list"/>
-                        <th:block th:replace="~{admin/fragments :: searchInputs(${keyword}, '페스티벌명 검색...', @{/admin/festivals(tab='list')})}"></th:block>
+                        <input type="hidden" name="phase" th:if="${phase != null}" th:value="${phase.name()}"/>
+                        <input type="hidden" name="gap" th:if="${festivalGap != null}" th:value="${festivalGap.name()}"/>
+                        <th:block th:replace="~{admin/fragments :: searchInputs(${keyword}, '페스티벌명 검색...', @{/admin/festivals(tab='list', phase=${phase != null ? phase.name() : null}, gap=${festivalGap != null ? festivalGap.name() : null})})}"></th:block>
                     </form>
                 </div>
                 <!-- CSV 내보내기 / 휴지통 -->
@@ -46,6 +65,7 @@
                         <tr>
                             <th class="col-w200">페스티벌</th>
                             <th class="col-w80">상태</th>
+                            <th class="col-w220">빠진 정보</th>
                             <th class="col-w100">❤ 좋아요</th>
                             <th class="col-w80">상세</th>
                         </tr>
@@ -55,12 +75,12 @@
                             <!-- 종료 구분선: 첫 번째 종료 항목 앞에만 표시 -->
                             <tr th:if="${festival.ended
                                          and (stat.first or !festivalsPage.content[stat.index - 1].ended)}">
-                                <td colspan="4" class="table-section-sep">─── 종료된 페스티벌</td>
+                                <td colspan="5" class="table-section-sep">─── 종료된 페스티벌</td>
                             </tr>
 
                             <tr th:classappend="${festival.ended} ? 'row-ended' : ''" th:attr="data-id=${festival.id}">
                                 <td>
-                                    <a th:href="@{/admin/festivals/{id}(id=${festival.id}, page=${festivalsPage.number}, keyword=${keyword}, tab='list')}"
+                                    <a th:href="@{/admin/festivals/{id}(id=${festival.id}, page=${festivalsPage.number}, keyword=${keyword}, tab='list', phase=${phase != null ? phase.name() : null}, gap=${festivalGap != null ? festivalGap.name() : null})}"
                                        th:text="${festival.title}"
                                        class="table-title-link"></a>
                                     <div class="cell-secondary cell-row">
@@ -74,6 +94,13 @@
                                     <span th:if="${festival.ongoing}"  class="badge badge-ongoing">진행 중</span>
                                     <span th:if="${festival.upcoming}" class="badge badge-upcoming">예정</span>
                                 </td>
+                                <td th:with="done=${completenessMap.get(festival.id)}">
+                                    <th:block th:if="${done != null}">
+                                        <span th:each="g : ${done.missing()}" class="badge badge-warning festival-gap"
+                                              th:text="${g.label}"></span>
+                                        <span th:if="${done.missing().isEmpty()}" class="cell-secondary">없음</span>
+                                    </th:block>
+                                </td>
                                 <td>
                                     <span class="badge badge-primary"
                                           th:text="'❤ ' + ${festival.likeCount}"
@@ -81,16 +108,17 @@
                                     <span class="cell-secondary" th:if="${festival.likeCount == 0}">0</span>
                                 </td>
                                 <td>
-                                    <a th:href="@{/admin/festivals/{id}(id=${festival.id}, page=${festivalsPage.number}, keyword=${keyword}, tab='list')}"
+                                    <a th:href="@{/admin/festivals/{id}(id=${festival.id}, page=${festivalsPage.number}, keyword=${keyword}, tab='list', phase=${phase != null ? phase.name() : null}, gap=${festivalGap != null ? festivalGap.name() : null})}"
                                        th:aria-label="|${festival.title} 상세|"
                                        class="btn btn-secondary btn-sm">상세</a>
                                 </td>
                             </tr>
                         </th:block>
                         <tr class="empty-row" th:if="${festivalsPage.totalElements == 0}">
-                            <td colspan="4">
+                            <td colspan="5">
                                 <span th:if="${keyword != null and !#strings.isEmpty(keyword)}">검색 결과가 없습니다.</span>
-                                <th:block th:unless="${keyword != null and !#strings.isEmpty(keyword)}">
+                                <span th:if="${#strings.isEmpty(keyword) and (phase != null or festivalGap != null)}">조건에 맞는 페스티벌이 없습니다.</span>
+                                <th:block th:unless="${(keyword != null and !#strings.isEmpty(keyword)) or phase != null or festivalGap != null}">
                                     등록된 페스티벌이 없습니다.
                                     <a th:href="@{/admin/festivals/new}" class="btn btn-primary btn-sm empty-cta">+ 페스티벌 등록</a>
                                 </th:block>
@@ -99,7 +127,7 @@
                         </tbody>
                     </table>
                 </div>
-                <div th:insert="~{admin/fragments :: pagination(${festivalsPage}, '/admin/festivals', ${keyword != null and !#strings.isEmpty(keyword)} ? 'tab=list&amp;keyword=' + ${keyword} : 'tab=list')}"></div>
+                <div th:insert="~{admin/fragments :: pagination(${festivalsPage}, '/admin/festivals', ${pageParams})}"></div>
             </div>
         </div>
 
@@ -121,7 +149,7 @@
                             <th class="col-w90">3차 라인업</th>
                             <th class="col-w90">부스 지도</th>
                             <th class="col-w90">타임테이블</th>
-                            <th class="col-w80">진행률</th>
+                            <th class="col-w80" title="체크한 항목 수 / 전체 항목 수">완료 항목</th>
                             <th class="left col-w200">메모</th>
                         </tr>
                         </thead>
