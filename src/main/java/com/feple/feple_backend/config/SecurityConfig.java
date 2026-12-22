@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.feple.feple_backend.admin.auth.AdminLoginFailureHandler;
 import com.feple.feple_backend.admin.auth.AdminLoginSuccessHandler;
 import com.feple.feple_backend.admin.auth.AdminLogoutSuccessHandler;
+import com.feple.feple_backend.admin.auth.AdminSessionEndHandler;
 import com.feple.feple_backend.auth.jwt.JwtAuthenticationFilter;
 import com.feple.feple_backend.auth.jwt.JwtProvider;
 import com.feple.feple_backend.file.CdnProperties;
@@ -52,6 +53,7 @@ public class SecurityConfig {
     private final AdminLoginFailureHandler adminLoginFailureHandler;
     private final AdminLoginSuccessHandler adminLoginSuccessHandler;
     private final AdminLogoutSuccessHandler adminLogoutSuccessHandler;
+    private final AdminSessionEndHandler adminSessionEndHandler;
     // JPA 리포지토리/JPA 의존 서비스를 이 @Configuration 생성자에서 즉시(eager) 주입하면,
     // EnableJpaRepositories가 jpaSharedEM_entityManagerFactory 등록을 마치기 전에
     // (SecurityFilterChain·필터 빈 처리 중) 먼저 해석돼 "Cannot resolve reference to bean
@@ -68,6 +70,7 @@ public class SecurityConfig {
                           AdminLoginFailureHandler adminLoginFailureHandler,
                           AdminLoginSuccessHandler adminLoginSuccessHandler,
                           AdminLogoutSuccessHandler adminLogoutSuccessHandler,
+                          AdminSessionEndHandler adminSessionEndHandler,
                           @Lazy UserRepository userRepository,
                           @Lazy UserAccessTrackingService userAccessTrackingService,
                           ObjectMapper objectMapper,
@@ -77,6 +80,7 @@ public class SecurityConfig {
         this.adminLoginFailureHandler = adminLoginFailureHandler;
         this.adminLoginSuccessHandler = adminLoginSuccessHandler;
         this.adminLogoutSuccessHandler = adminLogoutSuccessHandler;
+        this.adminSessionEndHandler = adminSessionEndHandler;
         this.userRepository = userRepository;
         this.userAccessTrackingService = userAccessTrackingService;
         this.objectMapper = objectMapper;
@@ -155,8 +159,12 @@ public class SecurityConfig {
                 .sessionFixation().changeSessionId()
                 .maximumSessions(1)
                 .sessionRegistry(adminSessionRegistry())
-                .expiredUrl("/admin/login?expired=true"))
+                .expiredSessionStrategy(adminSessionEndHandler))
+            // 세션이 끝난 뒤의 요청이 로그인 화면으로 조용히 넘어가 성공처럼 보이지 않도록 이유를 알린다.
+            // invalidSessionStrategy는 만료된 세션으로 온 저장 요청의 CSRF 토큰 누락 처리에도 쓰인다.
+            .sessionManagement(sm -> sm.invalidSessionStrategy(adminSessionEndHandler))
             .exceptionHandling(ex -> ex
+                .authenticationEntryPoint(adminSessionEndHandler)
                 .accessDeniedPage("/admin/access-denied"));
 
         return http.build();

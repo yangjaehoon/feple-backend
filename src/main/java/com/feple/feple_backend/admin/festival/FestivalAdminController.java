@@ -24,7 +24,10 @@ import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.global.exception.ResourceNotFoundException;
 import com.feple.feple_backend.timetable.entity.PerformanceTime;
 import jakarta.validation.Valid;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -48,6 +51,22 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequiredArgsConstructor
 @RequestMapping("/admin/festivals")
 public class FestivalAdminController {
+
+    // 상세 화면을 한 섹션만 그릴 때 쓰는 이름(화면 안의 앵커 id와 같다) → 표시 이름. 순서대로 링크를 만든다.
+    private static final Map<String, String> DETAIL_SECTIONS = detailSections();
+
+    private static Map<String, String> detailSections() {
+        Map<String, String> sections = new LinkedHashMap<>();
+        sections.put("info", "기본 정보");
+        sections.put("review", "출처·검수");
+        sections.put("artists", "참여 아티스트");
+        sections.put("timetable", "타임테이블");
+        sections.put("booths", "부스");
+        sections.put("ticket-links", "예매 링크");
+        sections.put("setlist", "셋리스트");
+        return Collections.unmodifiableMap(sections);
+    }
+
 
     private final FestivalAdminService festivalService;
     private final ArtistAdminService artistService;
@@ -298,6 +317,7 @@ public class FestivalAdminController {
 
     @GetMapping("/{id}")
     public String festivalDetail(@PathVariable Long id,
+                                 @RequestParam(required = false) String section,
                                  @ModelAttribute FestivalListParams params,
                                  Model model, RedirectAttributes ra) {
         return AdminActionUtils.tryRender(
@@ -322,6 +342,8 @@ public class FestivalAdminController {
                     model.addAttribute("setlistReviews", adminReviewService.getReviews(AdminReviewTarget.SETLIST,
                             detail.participatingArtists().stream().map(ArtistFestivalResponseDto::getArtistFestivalId).toList()));
                     model.addAttribute("returnUrl", params.toListUrl());
+                    model.addAttribute("detailSections", DETAIL_SECTIONS);
+                    model.addAttribute("section", DETAIL_SECTIONS.containsKey(section) ? section : null);
                 },
                 "admin/festival/detail",
                 e -> log.error("페스티벌 상세 조회 실패. id={}", id, e),

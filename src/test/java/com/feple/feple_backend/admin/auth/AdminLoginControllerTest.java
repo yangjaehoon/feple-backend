@@ -45,4 +45,13 @@ class AdminLoginControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(view().name("admin/auth/access-denied"));
     }
+
+    @Test
+    void 세션이_끝나서_온_로그인_화면은_401로_응답한다() throws Exception {
+        mockMvc.perform(get("/admin/login").param("timeout", "true").param("unsaved", "true"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(view().name("admin/auth/login"));
+        mockMvc.perform(get("/admin/login").param("expired", "true"))
+                .andExpect(status().isUnauthorized());
+    }
 }

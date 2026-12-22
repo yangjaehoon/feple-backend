@@ -53,13 +53,15 @@
                     <div class="form-desc">이 페스티벌에서 부른 곡을 선택하세요.</div>
 
                     <div class="song-select-grid" role="group" aria-label="이 페스티벌에서 부른 곡">
-                        <label th:each="song : ${songs}" class="song-row">
-                            <input type="checkbox" name="songIds" th:value="${song.id}"
+                        <label th:each="song : ${songs}" class="song-row" th:for="|song-${song.id}|"
+                               th:attr="data-id=${song.id}">
+                            <input type="checkbox" name="songIds" th:value="${song.id}" th:id="|song-${song.id}|"
+                                   th:aria-label="|${song.title}|"
                                    th:checked="${selectedSongIds.contains(song.id)}"
                                    class="song-check"/>
                             <img th:if="${song.thumbnailUrl != null}"
                                  th:src="${song.thumbnailUrl}"
-                                 class="song-thumb" alt="thumbnail"/>
+                                 class="song-thumb" alt=""/>
                             <div class="item-body">
                                 <div class="song-title-text" th:text="${song.title}"></div>
                                 <div th:if="${song.festivalCount > 0}"

@@ -320,12 +320,14 @@
     });
 
     function collectOcrEntries() {
+        // 기본 날짜를 값만 바꾼 경우(change 이벤트 없음)에도 빈 날짜 행에 반영되게 적용 시점에 채운다
+        var defaultDate = document.getElementById('selDate').value || '';
         var entries = [];
         document.getElementById('ocrParseBody').querySelectorAll('tr').forEach(function (tr) {
             entries.push({
                 artist:    tr.querySelector('[data-field="artist"]').value.trim(),
                 stage:     tr.querySelector('[data-field="stage"]').value.trim(),
-                date:      tr.querySelector('[data-field="date"]').value,
+                date:      tr.querySelector('[data-field="date"]').value || defaultDate,
                 startTime: tr.querySelector('[data-field="startTime"]').value,
                 endTime:   tr.querySelector('[data-field="endTime"]').value
             });

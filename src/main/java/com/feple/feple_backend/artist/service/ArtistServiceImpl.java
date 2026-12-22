@@ -3,6 +3,7 @@ package com.feple.feple_backend.artist.service;
 import com.feple.feple_backend.admin.review.AdminReviewService;
 import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.admin.support.AdminConstants;
+import com.feple.feple_backend.admin.support.AdminPages;
 import com.feple.feple_backend.artist.ArtistNameMatcher;
 import com.feple.feple_backend.artist.dto.ArtistAdminListQuery;
 import com.feple.feple_backend.artist.dto.ArtistDataGap;
@@ -39,7 +40,6 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -170,7 +170,8 @@ public class ArtistServiceImpl implements ArtistService, ArtistAdminService {
         if (comparator != null) {
             dtos.sort(comparator);
         }
-        return sliceIntoPage(dtos, query.page());
+        // 누락 정보를 채우면 그 아티스트가 필터에서 빠져 보던 페이지가 없어질 수 있어, 범위를 넘으면 마지막 페이지를 준다
+        return AdminPages.slice(dtos, query.page(), ADMIN_PAGE_SIZE);
     }
 
     private List<Artist> findForInMemoryList(ArtistAdminListQuery query) {
@@ -195,15 +196,6 @@ public class ArtistServiceImpl implements ArtistService, ArtistAdminService {
     }
 
     // DB 페이지네이션 없이 이미 메모리에 올라온 전체 목록을 ADMIN_PAGE_SIZE 단위로 잘라 Page로 감싼다.
-    // 누락 정보를 채우면 그 아티스트가 필터에서 빠져 보던 페이지가 없어질 수 있으므로, 범위를 넘으면 마지막 페이지를 준다.
-    private Page<ArtistResponseDto> sliceIntoPage(List<ArtistResponseDto> dtos, int requestedPage) {
-        int lastPage = Math.max(0, (dtos.size() - 1) / ADMIN_PAGE_SIZE);
-        int page  = Math.min(requestedPage, lastPage);
-        int start = page * ADMIN_PAGE_SIZE;
-        int end   = Math.min(start + ADMIN_PAGE_SIZE, dtos.size());
-        return new PageImpl<>(dtos.subList(start, end), PageRequest.of(page, ADMIN_PAGE_SIZE), dtos.size());
-    }
-
     // 일반 케이스: DB 레벨 페이지네이션
     private Page<ArtistResponseDto> getAdminArtistListFromDb(ArtistAdminListQuery query) {
         PageRequest pageable = PageRequest.of(query.page(), ADMIN_PAGE_SIZE, AdminArtistSort.from(query.sort()).dbSort());

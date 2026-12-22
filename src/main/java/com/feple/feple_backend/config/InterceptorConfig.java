@@ -1,6 +1,7 @@
 package com.feple.feple_backend.config;
 
 import com.feple.feple_backend.admin.account.AdminPermissionInterceptor;
+import com.feple.feple_backend.admin.support.AdminActionResultInterceptor;
 import com.feple.feple_backend.auth.ratelimit.AdminWriteOperationRateLimitInterceptor;
 import com.feple.feple_backend.auth.ratelimit.WriteOperationRateLimitInterceptor;
 import lombok.RequiredArgsConstructor;
@@ -13,12 +14,17 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class InterceptorConfig implements WebMvcConfigurer {
 
     private final AdminPermissionInterceptor adminPermissionInterceptor;
+    private final AdminActionResultInterceptor adminActionResultInterceptor;
     private final WriteOperationRateLimitInterceptor mutationRateLimitInterceptor;
     private final AdminWriteOperationRateLimitInterceptor adminMutationRateLimitInterceptor;
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(adminPermissionInterceptor)
+                .addPathPatterns("/admin/**")
+                .excludePathPatterns("/admin/login", "/admin/logout", "/admin/access-denied");
+
+        registry.addInterceptor(adminActionResultInterceptor)
                 .addPathPatterns("/admin/**")
                 .excludePathPatterns("/admin/login", "/admin/logout", "/admin/access-denied");
 

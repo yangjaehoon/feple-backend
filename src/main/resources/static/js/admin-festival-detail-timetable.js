@@ -105,7 +105,8 @@
     }
 
     // 출연일이 하루면 자동 입력하고, 여러 날이면 어느 날 공연인지 고르게 한다.
-    function onArtistChange(select) {
+    // preferredDate가 출연일 중 하나면 그 날을 고른 상태로 둔다.
+    function onArtistChange(select, preferredDate) {
         var hiddenNameInput = document.getElementById('artistNameHidden');
         if (hiddenNameInput) hiddenNameInput.value = select.value;
         select.style.borderColor = '';
@@ -116,10 +117,20 @@
         dateSelect.replaceChildren.apply(dateSelect, days.map(function (day) {
             return new Option(day.date, day.date);
         }));
+        var preferredIndex = days.findIndex(function (day) { return day.date === preferredDate; });
+        dateSelect.selectedIndex = Math.max(preferredIndex, 0);
         dateSelect.hidden = !multiDay;
         document.getElementById('datePreview').hidden = multiDay;
         dateSelect.onchange = function () { applyDay(days[dateSelect.selectedIndex]); };
-        applyDay(days[0] || { date: '', stage: '' });
+        applyDay(days[dateSelect.selectedIndex] || { date: '', stage: '' });
+    }
+
+    // 자동화 도구가 값만 바꾸면 change 이벤트가 나지 않아 숨은 칸이 비어 있을 수 있다.
+    // 그래서 저장하는 순간의 선택값으로 아티스트·날짜·스테이지를 다시 채운다.
+    function syncArtistSelection() {
+        var select = document.getElementById('artistSelect');
+        if (!select || !select.value) return;
+        onArtistChange(select, document.getElementById('artistDateSelect').value);
     }
 
     /* ── 스테이지 색상 ── */
@@ -177,6 +188,7 @@
     var timetableForm = document.getElementById('timetable-add-form');
     if (timetableForm) {
         timetableForm.addEventListener('submit', function (e) {
+            syncArtistSelection();
             var crewName = document.getElementById('crewNameInput');
             var hiddenName = document.getElementById('artistNameHidden');
             if (crewName && crewName.value.trim()) {

@@ -173,6 +173,12 @@
 
     <!-- 하단 로그아웃 -->
     <div class="sb-footer">
+        <!-- 최근 처리 결과 (AdminActionResultInterceptor) — 알림을 닫거나 화면을 옮겨도 남는다 -->
+        <div th:if="${lastActionResult != null}" id="last-action-result" class="sb-last-result" role="status"
+             th:attr="data-status=${lastActionResult.status()},data-at=${lastActionResult.at()}">
+            <div class="sb-last-result-head" th:text="|최근 처리 결과 · ${lastActionResult.statusLabel()} · ${lastActionResult.timeText()}|"></div>
+            <div class="sb-last-result-msg" th:text="${lastActionResult.message()}"></div>
+        </div>
         <form th:action="@{/admin/logout}" method="post" class="sb-logout-form">
             <button type="submit" class="sb-logout-btn">로그아웃</button>
         </form>
@@ -213,10 +219,10 @@
 
 <!-- ── 알림 메시지 ── -->
 <div th:fragment="alerts">
-    <div th:if="${successMessage}" class="alert alert-success" role="status" th:text="${successMessage}"></div>
-    <div th:if="${errorMessage}"   class="alert alert-danger"  role="alert"  th:text="${errorMessage}"></div>
+    <div th:if="${successMessage}" class="alert alert-success" role="status" data-status="success" th:text="${successMessage}"></div>
+    <div th:if="${errorMessage}"   class="alert alert-danger"  role="alert"  data-status="error" th:text="${errorMessage}"></div>
     <!-- 여러 줄 일괄 입력 결과 (AdminActionUtils.tryBulkAction) -->
-    <div th:if="${bulkResult != null}" class="card card-mb" role="status">
+    <div th:if="${bulkResult != null}" class="card card-mb" role="status" data-status="bulk">
         <div class="card-header">
             <div class="card-title">일괄 입력 결과: <span th:text="${bulkResult.summary}"></span></div>
         </div>
@@ -230,7 +236,7 @@
                 </tr>
                 </thead>
                 <tbody>
-                <tr th:each="row : ${bulkResult.rows}">
+                <tr th:each="row : ${bulkResult.rows}" th:attr="data-status=${row.status.name()}">
                     <td><span class="badge"
                               th:classappend="${row.status.name() == 'ADDED'} ? 'badge-success' : (${row.status.name() == 'FAILED'} ? 'badge-danger' : 'badge-warning')"
                               th:text="${row.status.label}"></span></td>

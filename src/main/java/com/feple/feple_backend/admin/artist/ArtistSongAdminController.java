@@ -7,9 +7,11 @@ import com.feple.feple_backend.admin.log.AdminLogService;
 import com.feple.feple_backend.admin.song.SongApproveMessage;
 import com.feple.feple_backend.admin.support.AdminActionUtils;
 import com.feple.feple_backend.admin.support.AdminConstants;
+import com.feple.feple_backend.admin.support.AdminPages;
 import com.feple.feple_backend.admin.support.BindingResultUtils;
 import com.feple.feple_backend.artist.service.ArtistService;
 import com.feple.feple_backend.artist.song.dto.SaveSongDto;
+import com.feple.feple_backend.artist.song.dto.SongResponseDto;
 import com.feple.feple_backend.artist.song.service.SongAdminService;
 import com.feple.feple_backend.artist.song.service.SongBulkService;
 import com.feple.feple_backend.artist.song.service.SongRequestAdminService;
@@ -19,6 +21,7 @@ import com.feple.feple_backend.global.exception.InvalidRequestException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -46,6 +49,9 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequiredArgsConstructor
 public class ArtistSongAdminController {
 
+    private static final int SONG_PAGE_SIZE = 50;
+
+
     private final SongService songService;
     private final SongAdminService songAdminService;
     private final SongBulkService songBulkService;
@@ -56,12 +62,16 @@ public class ArtistSongAdminController {
     @GetMapping
     public String songsPage(@PathVariable Long artistId,
                             @RequestParam(required = false) String videoUrl,
+                            @RequestParam(defaultValue = "0") int page,
                             Model model,
                             RedirectAttributes ra) {
         return AdminActionUtils.tryRender(
                 () -> {
                     model.addAttribute("artist", artistService.getArtistById(artistId));
-                    model.addAttribute("songs", songService.getSongsByArtistId(artistId));
+                    // 곡이 많으면 화면이 길어져 AI 브라우저가 끝까지 읽지 못하므로 나눠 보여준다
+                    Page<SongResponseDto> songsPage = AdminPages.slice(songService.getSongsByArtistId(artistId), page, SONG_PAGE_SIZE);
+                    model.addAttribute("songsPage", songsPage);
+                    model.addAttribute("songs", songsPage.getContent());
                     model.addAttribute("videoUrl", videoUrl);
                     model.addAttribute("pendingRequests", songRequestAdminService.getPendingRequests(artistId));
                     addPreview(videoUrl, model);
