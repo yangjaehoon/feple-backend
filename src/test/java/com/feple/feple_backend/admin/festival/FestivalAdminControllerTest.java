@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.*;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -11,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.feple.feple_backend.admin.checklist.FestivalChecklistService;
 import com.feple.feple_backend.admin.log.AdminLogService;
+import com.feple.feple_backend.admin.review.AdminReviewDto;
 import com.feple.feple_backend.admin.review.AdminReviewService;
 import com.feple.feple_backend.artist.service.ArtistAdminService;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
@@ -59,6 +61,8 @@ class FestivalAdminControllerTest {
                 festivalSuggestionAdminService,
                 adminReviewService, adminLogService, new KakaoMapsProperties(""));
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        // 검수 정보가 없으면 서비스는 null이 아니라 EMPTY를 돌려준다(상세의 완성도 체크리스트가 쓴다)
+        lenient().when(adminReviewService.getReview(any(), anyLong())).thenReturn(AdminReviewDto.EMPTY);
     }
 
     // ── GET /admin/festivals/new ──────────────────────────────────────────────
