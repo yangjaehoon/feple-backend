@@ -84,10 +84,22 @@ class FestivalTimetableAdminControllerTest {
     void 타임테이블_일괄_입력_결과를_전달한다() throws Exception {
         BulkResult result = new BulkResult(List.of(BulkResult.Row.failed("줄", "이유")));
         given(timetableBulkService.addEntries(1L,
-                new TimetableBulkService.BulkInput("줄", "https://src.example", true))).willReturn(result);
+                new TimetableBulkService.BulkInput("줄", "https://src.example", true, false))).willReturn(result);
 
         mockMvc.perform(post("/admin/festivals/1/timetable/bulk").param("timetableText", "줄")
                         .param("sourceUrl", "https://src.example").param("createMissingStages", "true"))
+                .andExpect(redirectedUrl("/admin/festivals/1#timetable"))
+                .andExpect(flash().attribute("bulkResult", result));
+    }
+
+    @Test
+    void 타임테이블_일괄_입력은_후보_저장_체크박스를_전달한다() throws Exception {
+        BulkResult result = new BulkResult(List.of(BulkResult.Row.candidate("줄", "후보로 저장: 새밴드 (현재 1회)")));
+        given(timetableBulkService.addEntries(1L,
+                new TimetableBulkService.BulkInput("줄", null, false, true))).willReturn(result);
+
+        mockMvc.perform(post("/admin/festivals/1/timetable/bulk").param("timetableText", "줄")
+                        .param("saveUnregisteredAsCandidates", "true"))
                 .andExpect(redirectedUrl("/admin/festivals/1#timetable"))
                 .andExpect(flash().attribute("bulkResult", result));
     }

@@ -55,7 +55,7 @@ public class AdminActionResultInterceptor implements HandlerInterceptor {
 
     private static String bulkStatus(BulkResult bulk) {
         if (bulk.count(BulkResult.Status.FAILED) == 0) return AdminActionResult.SUCCESS;
-        return bulk.count(BulkResult.Status.ADDED) > 0 ? AdminActionResult.PARTIAL : AdminActionResult.ERROR;
+        return bulk.savedCount() > 0 ? AdminActionResult.PARTIAL : AdminActionResult.ERROR;
     }
 
     private static AdminActionResult result(String status, String message) {

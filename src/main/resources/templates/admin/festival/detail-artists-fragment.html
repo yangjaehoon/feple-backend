@@ -76,6 +76,41 @@
         </div>
     </form>
 
+    <!-- 라인업 한 번에 입력 — 타임테이블이 나오기 전, 라인업만 발표된 시기에 쓴다 -->
+    <details class="card-body lineup-bulk">
+        <summary class="form-label">라인업 한 번에 입력</summary>
+        <form th:action="@{/admin/festivals/{id}/artists/bulk(id=${festival.id})}" method="post">
+            <div class="form-field">
+                <label class="form-label" for="lineupText">라인업 (날짜, 아티스트)</label>
+                <textarea id="lineupText" name="lineupText" rows="6" required class="form-textarea"
+                          aria-describedby="lineupText-hint"
+                          placeholder="2026-08-07, 아이유&#10;2026-08-08, 잔나비&#10;, 날짜 미정인 아티스트"></textarea>
+                <div id="lineupText-hint" class="hint">
+                    한 줄에 "날짜, 아티스트" 형식으로 최대 200줄. 날짜를 비우거나 이름만 적으면 날짜 미정으로 넣습니다.
+                    아티스트는 이름·영문명·별명으로 찾습니다. 시작 전 페스티벌이면 새로 추가된 아티스트의 팔로워에게 알림이 갑니다.
+                    이미 라인업에 있는 출연일은 건너뛰고, 실패한 줄은 이유를 알려줍니다.
+                </div>
+            </div>
+            <div class="form-field">
+                <label class="form-label" for="lineupSourceUrl">출처 URL (선택)</label>
+                <input type="url" id="lineupSourceUrl" name="sourceUrl" maxlength="1000" class="compact-input"
+                       placeholder="https://"/>
+                <div class="hint">추가되면 라인업이 "검수 필요"로 표시됩니다. 이미 "검수 완료"면 그대로 둡니다.</div>
+            </div>
+            <div class="form-field">
+                <label class="form-label">
+                    <input type="checkbox" name="saveUnregisteredAsCandidates" value="true"
+                           aria-describedby="lineupSaveCandidates-hint"/>
+                    <span th:text="${saveUnregisteredLabel}"></span>
+                </label>
+                <div id="lineupSaveCandidates-hint" class="hint">
+                    아티스트 DB에 없는 이름의 줄을 실패로 두지 않고 <a th:href="@{/admin/artist-candidates}">후보 아티스트</a>의 출연 기록으로 저장합니다.
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary" aria-label="라인업 한 번에 입력">한 번에 입력</button>
+        </form>
+    </details>
+
     <!-- "+ 날짜" 버튼이 복제하는 빈 행 (admin-festival-detail-artists.js) -->
     <template id="lineup-day-template">
         <div th:replace="~{:: lineupDayRow(null, null, null)}"></div>

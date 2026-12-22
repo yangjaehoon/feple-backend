@@ -20,6 +20,11 @@
 
                     <input type="hidden" name="suggestionId" th:if="${suggestionId != null}" th:value="${suggestionId}"/>
                     <input type="hidden" name="unmatchedSuggestionId" th:if="${unmatchedSuggestionId != null}" th:value="${unmatchedSuggestionId}"/>
+                    <input type="hidden" name="candidateId" th:if="${candidateId != null}" th:value="${candidateId}"/>
+
+                    <div th:if="${candidateId != null}" class="alert alert-success" role="status">
+                        후보 아티스트를 등록합니다. 저장하면 후보의 출연 기록이 라인업·타임테이블로 옮겨집니다(팔로워 알림은 보내지 않습니다).
+                    </div>
 
                     <div class="form-grid">
                         <div class="form-group">
@@ -81,6 +86,10 @@
                                 <li th:each="duplicate : ${duplicateArtists}">
                                     <a th:href="@{/admin/artists/{id}/edit(id=${duplicate.id})}" target="_blank"
                                        th:text="${duplicate.name + (duplicate.nameEn != null ? ' (' + duplicate.nameEn + ')' : '')}"></a>
+                                    <!-- 후보에서 들어왔으면 새로 등록하지 않고 이 아티스트에 병합할 수 있다(폼은 아래, 중첩 form 방지) -->
+                                    <button th:if="${candidateId != null}" type="submit" class="btn btn-primary btn-sm"
+                                            th:attr="form=|merge-artist-${duplicate.id}|, data-confirm=|후보를 '${duplicate.name}' 아티스트에 병합할까요?|"
+                                            th:aria-label="|${duplicate.name}에 병합|">기존 아티스트에 병합</button>
                                 </li>
                             </ul>
                             <label>
@@ -93,9 +102,16 @@
 
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary">등록하기</button>
-                        <a th:href="@{/admin/artists}" class="btn btn-secondary">취소</a>
+                        <a th:href="${candidateId != null} ? @{/admin/artist-candidates/{id}(id=${candidateId})} : @{/admin/artists}"
+                           class="btn btn-secondary">취소</a>
                     </div>
                 </form>
+                <th:block th:if="${candidateId != null and duplicateArtists != null}">
+                    <form th:each="duplicate : ${duplicateArtists}" th:id="|merge-artist-${duplicate.id}|"
+                          th:action="@{/admin/artist-candidates/{id}/merge-artist(id=${candidateId})}" method="post" hidden>
+                        <input type="hidden" name="artistId" th:value="${duplicate.id}"/>
+                    </form>
+                </th:block>
             </div>
         </div>
     </div>

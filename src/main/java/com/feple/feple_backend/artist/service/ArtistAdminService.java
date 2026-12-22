@@ -16,6 +16,8 @@ public interface ArtistAdminService {
     Page<ArtistResponseDto> getAdminArtistList(ArtistAdminListQuery query);
     ArtistRequestDto getArtistForEdit(Long id);
     void updateArtist(Long id, ArtistRequestDto dto);
+    /** 이름·영문명·별명에 아직 없는 표기만 별명으로 더한다 */
+    void addAliases(Long id, List<String> names);
 
     /** 등록하려는 이름·영문명·별명이 이미 등록된 아티스트의 이름·영문명·별명과 겹치는 아티스트 */
     List<ArtistResponseDto> findDuplicates(ArtistRequestDto dto);

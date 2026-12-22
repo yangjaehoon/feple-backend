@@ -65,6 +65,11 @@
            th:classappend="${active == 'artists'} ? ' active'">
             <span class="sb-icon">🎤</span> 아티스트
         </a>
+        <a sec:authorize="hasAuthority('PERM_ARTISTS_READ')"
+           th:href="@{/admin/artist-candidates}" class="sb-link"
+           th:classappend="${active == 'artist-candidates'} ? ' active'">
+            <span class="sb-icon">🧩</span> 후보 아티스트
+        </a>
         <a sec:authorize="hasAuthority('PERM_POSTS_READ')"
            th:href="@{/admin/posts}" class="sb-link"
            th:classappend="${active == 'posts'} ? ' active'">
@@ -238,7 +243,7 @@
                 <tbody>
                 <tr th:each="row : ${bulkResult.rows}" th:attr="data-status=${row.status.name()}">
                     <td><span class="badge"
-                              th:classappend="${row.status.name() == 'ADDED'} ? 'badge-success' : (${row.status.name() == 'FAILED'} ? 'badge-danger' : 'badge-warning')"
+                              th:classappend="${row.status.name() == 'ADDED'} ? 'badge-success' : (${row.status.name() == 'FAILED'} ? 'badge-danger' : (${row.status.name() == 'CANDIDATE'} ? 'badge-primary' : 'badge-warning'))"
                               th:text="${row.status.label}"></span></td>
                     <td th:text="${row.input}"></td>
                     <td th:text="${row.detail}"></td>

@@ -1,34 +1,37 @@
 package com.feple.feple_backend.timetable.service;
 
+import com.feple.feple_backend.admin.review.AdminReviewDto;
 import com.feple.feple_backend.artist.ArtistNameMatcher;
 import com.feple.feple_backend.artist.entity.Artist;
 import com.feple.feple_backend.artist.repository.ArtistRepository;
+import com.feple.feple_backend.artistcandidate.service.ArtistCandidateService;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
+import com.feple.feple_backend.artistfestival.service.LineupArtistResolver;
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.global.bulk.BulkResult;
 import com.feple.feple_backend.global.bulk.BulkResult.Row;
 import com.feple.feple_backend.global.bulk.CsvLine;
+import com.feple.feple_backend.global.bulk.FestivalDateField;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.stage.entity.Stage;
 import com.feple.feple_backend.stage.service.StageService;
 import com.feple.feple_backend.timetable.dto.TimetableEntryRequestDto;
 import com.feple.feple_backend.timetable.entity.PerformanceTime;
-import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.List;
-import java.util.Set;
+import java.util.Optional;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
  * "날짜, 스테이지, 아티스트, 시작, 종료(선택)" 줄로 타임테이블을 한 번에 등록한다. 줄을 해석하는 일만 하고,
- * 저장은 짧은 트랜잭션으로 끝나도록 TimetableBulkWriter에 맡긴다.
+ * 저장은 짧은 트랜잭션으로 끝나도록 TimetableBulkWriter에 맡긴다. 선택하면 등록되지 않은 아티스트의 줄은
+ * 실패로 두지 않고 후보 아티스트의 출연 기록으로 저장한다.
  */
 @Service
 @RequiredArgsConstructor
@@ -37,9 +40,6 @@ public class TimetableBulkService {
     static final int MAX_LINES = 200;
     private static final String HEADER_FIRST_COLUMN = "날짜";
 
-    // 2026-08-07, 2026.8.7, 2026/8/7을 모두 받는다. STRICT라 2월 30일처럼 없는 날짜는 거부한다.
-    private static final DateTimeFormatter DATE =
-            DateTimeFormatter.ofPattern("u-M-d").withResolverStyle(ResolverStyle.STRICT);
     // STRICT가 아니면 시작 시간 24:00이 같은 날 0시로 바뀌어 그날 첫 공연이 돼 버린다
     private static final DateTimeFormatter TIME =
             DateTimeFormatter.ofPattern("H:mm[:ss]").withResolverStyle(ResolverStyle.STRICT);
@@ -55,12 +55,13 @@ public class TimetableBulkService {
 
     /**
      * 일괄 입력 내용. createMissingStages면 등록되지 않은 스테이지를 새로 만든다 — 끄면 오타로 스테이지가
-     * 생기지 않도록 등록된 스테이지만 받는다.
+     * 생기지 않도록 등록된 스테이지만 받는다. saveUnregisteredAsCandidates면 등록되지 않은 아티스트의 줄을
+     * 후보 출연 기록으로 저장한다.
      */
-    public record BulkInput(String text, String sourceUrl, boolean createMissingStages) {}
+    public record BulkInput(String text, String sourceUrl, boolean createMissingStages,
+                            boolean saveUnregisteredAsCandidates) {}
 
-    private record Catalog(Festival festival, List<Stage> stages, List<Artist> artists, Set<Long> lineupArtistIds,
-                           boolean createMissingStages) {}
+    private record Catalog(Festival festival, List<Stage> stages, LineupArtistResolver artists, BulkInput input) {}
 
     // 줄에 적힌 스테이지. isNew면 저장할 때 새로 만든다. 비어 있으면 스테이지 미지정이다.
     private record StageChoice(String name, boolean isNew) {
@@ -68,52 +69,43 @@ public class TimetableBulkService {
     }
 
     public BulkResult addEntries(Long festivalId, BulkInput input) {
+        String sourceUrl = AdminReviewDto.requireValidSourceUrl(input.sourceUrl());
         List<CsvLine> lines = CsvLine.parse(input.text(), MAX_LINES).stream()
                 .filter(line -> !line.field(0).equals(HEADER_FIRST_COLUMN)).toList();
-        Catalog catalog = loadCatalog(festivalId, input.createMissingStages());
+        Catalog catalog = loadCatalog(festivalId, input);
         List<TimetableBulkWriter.Draft> drafts = lines.stream().map(line -> toDraft(line, catalog)).toList();
-        return new BulkResult(timetableBulkWriter.saveAll(festivalId, drafts, input.sourceUrl()));
+        return new BulkResult(timetableBulkWriter.saveAll(festivalId, drafts, sourceUrl));
     }
 
-    private Catalog loadCatalog(Long festivalId, boolean createMissingStages) {
+    private Catalog loadCatalog(Long festivalId, BulkInput input) {
         return new Catalog(timetableService.getFestivalOrThrow(festivalId), stageService.getStages(festivalId),
-                artistRepository.findAllWithAliases(),
-                artistFestivalService.getArtistFestivals(festivalId).stream()
-                        .map(ArtistFestivalResponseDto::getArtistId).collect(Collectors.toSet()),
-                createMissingStages);
+                new LineupArtistResolver(artistRepository.findAllWithAliases(),
+                        artistFestivalService.getArtistFestivals(festivalId).stream()
+                                .map(ArtistFestivalResponseDto::getArtistId).collect(Collectors.toSet())),
+                input);
     }
 
     private static TimetableBulkWriter.Draft toDraft(CsvLine line, Catalog catalog) {
         try {
             TimetableEntryRequestDto request = new TimetableEntryRequestDto();
-            request.setFestivalDate(parseDate(line.field(0), catalog.festival()));
+            Festival festival = catalog.festival();
+            request.setFestivalDate(FestivalDateField.parse(line.field(0), festival.getStartDate(), festival.getEndDate()));
             StageChoice stage = findStage(line.field(1), catalog);
             request.setStageName(stage.name());
-            Artist artist = findArtist(line.field(2), catalog);
-            request.setArtistName(artist.getName());
+            Optional<Artist> artist = findArtist(line.field(2), catalog);
+            request.setArtistName(artist.map(Artist::getName).orElse(line.field(2)));
             request.setStartTime(parseStartTime(line.field(3)));
             request.setEndTime(parseEndTime(line.field(4)));
             PerformanceTime time = PerformanceTime.of(request.getStartTime(), request.getEndTime());
-            return new TimetableBulkWriter.Draft(artist.getId(), request, stage.isNew(),
-                    Row.added(line.raw(), describe(request, time, stage)));
+            if (artist.isEmpty()) {
+                return TimetableBulkWriter.Draft.candidate(request, stage.isNew(),
+                        Row.candidate(line.raw(), describeSlot(request, time, stage)));
+            }
+            return new TimetableBulkWriter.Draft(artist.get().getId(), request, stage.isNew(),
+                    Row.added(line.raw(), request.getArtistName() + " · " + describeSlot(request, time, stage)));
         } catch (InvalidRequestException e) {
             return TimetableBulkWriter.Draft.rejected(Row.failed(line.raw(), e.getMessage()));
         }
-    }
-
-    private static LocalDate parseDate(String text, Festival festival) {
-        LocalDate date;
-        try {
-            date = LocalDate.parse(text.replaceAll("[./]", "-"), DATE);
-        } catch (DateTimeParseException e) {
-            throw new InvalidRequestException("날짜는 2026-08-07 형식으로 입력해주세요: " + text);
-        }
-        boolean beforeStart = festival.getStartDate() != null && date.isBefore(festival.getStartDate());
-        boolean afterEnd = festival.getEndDate() != null && date.isAfter(festival.getEndDate());
-        if (beforeStart || afterEnd) {
-            throw new InvalidRequestException("페스티벌 기간이 아닌 날짜입니다: " + text);
-        }
-        return date;
     }
 
     private static LocalTime parseStartTime(String text) {
@@ -148,7 +140,7 @@ public class TimetableBulkService {
     }
 
     private static StageChoice newStage(String text, Catalog catalog) {
-        if (!catalog.createMissingStages()) {
+        if (!catalog.input().createMissingStages()) {
             String registered = catalog.stages().isEmpty() ? "없음"
                     : catalog.stages().stream().map(Stage::getName).collect(Collectors.joining(", "));
             throw new InvalidRequestException("등록되지 않은 스테이지입니다: " + text + " (등록된 스테이지: " + registered
@@ -160,43 +152,24 @@ public class TimetableBulkService {
         return new StageChoice(text, true);
     }
 
-    private static Artist findArtist(String text, Catalog catalog) {
-        List<Artist> matched = ArtistNameMatcher.findExact(text, catalog.artists());
-        if (matched.isEmpty()) {
-            throw new InvalidRequestException("등록되지 않은 아티스트입니다. 먼저 아티스트를 등록해주세요: " + text);
+    // 비어 있으면 등록되지 않은 아티스트를 후보로 저장한다는 뜻이다(선택하지 않았으면 그 줄을 거부한다)
+    private static Optional<Artist> findArtist(String text, Catalog catalog) {
+        if (text.isEmpty()) {
+            throw new InvalidRequestException("아티스트를 입력해주세요.");
         }
-        return matched.size() == 1 && !hasNamesake(matched.get(0), catalog) ? matched.get(0)
-                : findInLineup(text, matched, catalog);
-    }
-
-    // 영문명·별명으로 한 명을 찾았더라도 이름이 같은 다른 아티스트가 있을 수 있다. 타임테이블은 이름으로
-    // 라인업과 연결되므로, 이럴 때는 그 이름으로 라인업에 있는 아티스트가 한 명이고 바로 그 사람이어야 한다.
-    private static Artist findInLineup(String text, List<Artist> matched, Catalog catalog) {
-        List<Artist> inLineup = matched.stream()
-                .flatMap(artist -> namesakes(artist, catalog)).distinct()
-                .filter(artist -> catalog.lineupArtistIds().contains(artist.getId())).toList();
-        if (inLineup.size() != 1 || !matched.contains(inLineup.get(0))) {
-            throw new InvalidRequestException(
-                    "이름이 같은 아티스트가 여러 명입니다. 출연하는 한 명만 라인업에 먼저 추가해주세요: " + text);
+        Optional<Artist> artist = catalog.artists().resolve(text);
+        if (artist.isEmpty() && !catalog.input().saveUnregisteredAsCandidates()) {
+            throw new InvalidRequestException(ArtistCandidateService.unregisteredMessage(text));
         }
-        return inLineup.get(0);
+        return artist;
     }
 
-    private static boolean hasNamesake(Artist artist, Catalog catalog) {
-        return namesakes(artist, catalog).count() > 1;
-    }
-
-    // 자기 자신을 포함해 이름이 같은 아티스트
-    private static Stream<Artist> namesakes(Artist artist, Catalog catalog) {
-        String name = ArtistNameMatcher.normalize(artist.getName());
-        return catalog.artists().stream().filter(other -> ArtistNameMatcher.normalize(other.getName()).equals(name));
-    }
-
-    private static String describe(TimetableEntryRequestDto request, PerformanceTime time, StageChoice choice) {
+    // 결과 표에 보일 공연 시간·스테이지
+    private static String describeSlot(TimetableEntryRequestDto request, PerformanceTime time, StageChoice choice) {
         // 새로 만든 스테이지는 오타일 수 있으니 결과에서 눈에 띄게 알린다
         String stage = choice.name().isEmpty() ? "스테이지 미지정"
                 : choice.name() + (choice.isNew() ? " (새 스테이지)" : "");
-        return request.getArtistName() + " · " + request.getFestivalDate() + " " + time.start() + " ~ " + time.end()
+        return request.getFestivalDate() + " " + time.start() + " ~ " + time.end()
                 + (time.estimated() ? " (종료 추정)" : "") + " · " + stage;
     }
 }

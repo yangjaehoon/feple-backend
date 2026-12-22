@@ -13,6 +13,10 @@ import com.feple.feple_backend.admin.review.AdminReviewService;
 import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.artist.entity.Artist;
 import com.feple.feple_backend.artist.repository.ArtistRepository;
+import com.feple.feple_backend.artistcandidate.dto.AppearanceFields;
+import com.feple.feple_backend.artistcandidate.dto.CandidateRecordOutcome;
+import com.feple.feple_backend.artistcandidate.service.ArtistCandidateService;
+import com.feple.feple_backend.artistcandidate.service.CandidateAppearanceBatch;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
 import com.feple.feple_backend.festival.entity.Festival;
@@ -46,6 +50,8 @@ class TimetableBulkServiceTest {
     @Mock FestivalRepository festivalRepository;
     @Mock TimetableRepository timetableRepository;
     @Mock AdminReviewService adminReviewService;
+    @Mock ArtistCandidateService artistCandidateService;
+    @Mock CandidateAppearanceBatch candidateBatch;
     @Captor ArgumentCaptor<TimetableEntryRequestDto> requests;
 
     private TimetableBulkService service;
@@ -57,7 +63,7 @@ class TimetableBulkServiceTest {
     void setUp() {
         service = new TimetableBulkService(timetableService, stageService, artistFestivalService, artistRepository,
                 new TimetableBulkWriter(festivalRepository, timetableRepository, timetableService, artistFestivalService,
-                        adminReviewService, stageService));
+                        adminReviewService, stageService, artistCandidateService));
         given(timetableService.getFestivalOrThrow(7L)).willReturn(festival);
         given(festivalRepository.findByIdForUpdate(7L)).willReturn(Optional.of(festival));
         given(stageService.getStages(7L)).willReturn(List.of(
@@ -73,7 +79,7 @@ class TimetableBulkServiceTest {
     }
 
     private static TimetableBulkService.BulkInput input(String text, String sourceUrl) {
-        return new TimetableBulkService.BulkInput(text, sourceUrl, false);
+        return new TimetableBulkService.BulkInput(text, sourceUrl, false, false);
     }
 
     private static List<Status> statuses(BulkResult result) {
@@ -161,7 +167,7 @@ class TimetableBulkServiceTest {
                 "2026-08-07,Beach,아이유,19:00",
                 "2026-08-07,beach ,아이유,21:00",
                 "2026-08-07,Pool,모르는가수,19:00",
-                "2026-08-08,main stage,아이유,19:00"), null, true));
+                "2026-08-08,main stage,아이유,19:00"), null, true, false));
 
         assertThat(statuses(result)).containsExactly(Status.ADDED, Status.ADDED, Status.FAILED, Status.ADDED);
         assertThat(result.rows().get(0).detail()).contains("Beach (새 스테이지)");
@@ -177,9 +183,72 @@ class TimetableBulkServiceTest {
     @Test
     void 새_스테이지_이름이_너무_길면_그_줄만_거부한다() {
         BulkResult result = service.addEntries(7L, new TimetableBulkService.BulkInput(
-                "2026-08-07," + "가".repeat(StageService.MAX_NAME_LENGTH + 1) + ",아이유,19:00", null, true));
+                "2026-08-07," + "가".repeat(StageService.MAX_NAME_LENGTH + 1) + ",아이유,19:00", null, true, false));
 
         assertThat(statuses(result)).containsExactly(Status.FAILED);
         then(stageService).should(never()).createStage(any(), any());
+    }
+
+    private static TimetableBulkService.BulkInput candidateInput(String text) {
+        return new TimetableBulkService.BulkInput(text, "https://src.example", false, true);
+    }
+
+    @Test
+    void 후보_저장을_선택하면_등록되지_않은_아티스트의_줄을_후보_출연_기록으로_저장한다() {
+        given(artistCandidateService.startBatch(festival)).willReturn(candidateBatch);
+        given(candidateBatch.record(eq("모르는가수"), any())).willReturn(new CandidateRecordOutcome("모르는가수", 2, true));
+
+        BulkResult result = service.addEntries(7L, candidateInput("2026-08-07,main stage,모르는가수,19:00,20:00"));
+
+        assertThat(statuses(result)).containsExactly(Status.CANDIDATE);
+        assertThat(result.rows().get(0).detail()).contains("후보로 저장: 모르는가수 (현재 2회)", "19:00 ~ 20:00", "Main Stage");
+        then(candidateBatch).should().record("모르는가수", new AppearanceFields(LocalDate.of(2026, 8, 7), "Main Stage",
+                LocalTime.of(19, 0), LocalTime.of(20, 0), false, "https://src.example"));
+        then(timetableService).should(never()).createEntry(any(Festival.class), any());
+        then(artistFestivalService).should(never()).linkArtistsToFestival(any(), any());
+    }
+
+    @Test
+    void 후보_줄과_아티스트_줄이_섞여도_입력한_순서대로_결과를_보여준다() {
+        given(artistCandidateService.startBatch(festival)).willReturn(candidateBatch);
+        given(candidateBatch.record(eq("모르는가수"), any())).willReturn(new CandidateRecordOutcome("모르는가수", 1, true));
+
+        BulkResult result = service.addEntries(7L, candidateInput(
+                "2026-08-07,,아이유,19:00\n2026-08-07,,모르는가수,18:00\n2026-08-08,,아이유,19:00"));
+
+        assertThat(statuses(result)).containsExactly(Status.ADDED, Status.CANDIDATE, Status.ADDED);
+        assertThat(result.getSummary()).contains("후보 저장 1건");
+        then(timetableService).should(times(2)).createEntry(eq(festival), any());
+    }
+
+    @Test
+    void 이미_저장된_후보_기록은_건너뜀으로_표시한다() {
+        given(artistCandidateService.startBatch(festival)).willReturn(candidateBatch);
+        given(candidateBatch.record(eq("모르는가수"), any())).willReturn(new CandidateRecordOutcome("모르는가수", 1, false));
+
+        BulkResult result = service.addEntries(7L, candidateInput("2026-08-07,,모르는가수,18:00"));
+
+        assertThat(statuses(result)).containsExactly(Status.SKIPPED);
+        assertThat(result.rows().get(0).detail()).contains("이미 저장된 후보 출연 기록", "현재 1회");
+    }
+
+    @Test
+    void 종료_시간을_비운_후보_기록은_추정한_종료_시간으로_저장한다() {
+        given(artistCandidateService.startBatch(festival)).willReturn(candidateBatch);
+        given(candidateBatch.record(eq("모르는가수"), any())).willReturn(new CandidateRecordOutcome("모르는가수", 1, true));
+
+        service.addEntries(7L, candidateInput("2026-08-07,,모르는가수,18:00"));
+
+        then(candidateBatch).should().record("모르는가수", new AppearanceFields(LocalDate.of(2026, 8, 7), null,
+                LocalTime.of(18, 0), LocalTime.of(18, 40), true, "https://src.example"));
+    }
+
+    @Test
+    void 후보_저장을_선택하지_않으면_체크박스_이름과_함께_거부한다() {
+        BulkResult result = service.addEntries(7L, input("2026-08-07,,모르는가수,18:00", null));
+
+        assertThat(statuses(result)).containsExactly(Status.FAILED);
+        assertThat(result.rows().get(0).detail()).contains(ArtistCandidateService.SAVE_UNREGISTERED_LABEL);
+        then(artistCandidateService).should(never()).startBatch(any());
     }
 }

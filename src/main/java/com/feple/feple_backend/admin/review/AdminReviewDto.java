@@ -40,6 +40,16 @@ public record AdminReviewDto(AdminReviewStatus reviewStatus, String sourceUrl, S
         }
     }
 
+    /**
+     * 출처 URL만 받는 곳(일괄 입력)에서 무엇이든 저장하기 전에 확인한다. 비어 있으면 null을, 아니면 다듬은 값을
+     * 돌려준다 — 저장 도중 검수 정보에서 거부되면 그때까지 저장한 내용이 함께 롤백되므로 미리 거른다.
+     */
+    public static String requireValidSourceUrl(String sourceUrl) {
+        AdminReviewDto review = new AdminReviewDto(null, sourceUrl, null);
+        review.validate();
+        return review.sourceUrl();
+    }
+
     /** 화면에서 링크로 열어도 되는 출처. 검증 전 입력값도 화면에 그려지므로 javascript: 같은 주소는 null로 돌려준다. */
     public String sourceLink() {
         if (sourceUrl == null) return null;
