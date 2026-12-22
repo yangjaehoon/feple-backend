@@ -236,11 +236,36 @@
             </form>
         </div>
 
+        <!-- 잘못 넣은 "한 번에 입력"을 통째로 되돌린다 -->
+        <form th:if="${!timetableInputBatches.isEmpty()}" class="timetable-batch-undo"
+              th:action="@{/admin/festivals/{id}/timetable/input-batches/delete(id=${festival.id})}" method="post"
+              data-confirm="고른 입력 건으로 저장한 공연을 모두 삭제할까요?">
+            <label class="form-label-sm" for="timetable-input-batch">입력 건 취소</label>
+            <select id="timetable-input-batch" name="inputAt" class="compact-input" aria-describedby="timetable-input-batch-hint">
+                <option th:each="batch : ${timetableInputBatches}" th:value="${batch.value()}" th:text="${batch.label()}"></option>
+            </select>
+            <button type="submit" class="btn btn-ghost-danger btn-sm" aria-label="고른 입력 건의 공연 모두 삭제">이 입력 건 공연 모두 삭제</button>
+            <div id="timetable-input-batch-hint" class="hint">
+                "한 번에 입력"으로 저장한 공연만 지웁니다(그 뒤 수정한 공연도 포함). 그때 라인업에 추가된 아티스트·새로 만든 스테이지·후보 출연 기록은 그대로 둡니다.
+            </div>
+        </form>
+
+        <!-- 선택 삭제: 체크한 공연을 한꺼번에 지운다 -->
+        <form id="timetable-bulk-form" th:action="@{/admin/festivals/{id}/timetable/bulk-delete(id=${festival.id})}"
+              method="post" data-confirm="선택한 공연을 모두 삭제할까요?"></form>
+        <div class="bulk-toolbar" id="bulk-toolbar" data-unit="개" data-scope="">
+            <span class="bulk-count" id="select-count">0개 선택됨</span>
+            <button type="submit" form="timetable-bulk-form" class="btn btn-ghost-danger btn-sm" aria-label="선택한 공연 삭제">선택 삭제</button>
+        </div>
+
         <!-- 목록 테이블 -->
         <div class="table-wrap">
             <table>
                 <thead>
                 <tr>
+                    <th class="col-check">
+                        <input type="checkbox" id="select-all" title="타임테이블 전체 선택" aria-label="타임테이블 전체 선택" class="cb-input"/>
+                    </th>
                     <th>구분</th>
                     <th>시간</th>
                     <th>아티스트 / 항목</th>
@@ -253,7 +278,7 @@
                     <!-- 날짜 구분 헤더: 첫 항목이거나 날짜가 바뀔 때 -->
                     <tr th:if="${stat.first or entry.festivalDate != timetableEntries[stat.index - 1].festivalDate}"
                         class="tt-date-row">
-                        <td colspan="5" class="tt-date-cell">
+                        <td colspan="6" class="tt-date-cell">
                             📅 <span th:text="${entry.festivalDate}"></span>
                         </td>
                     </tr>
@@ -261,6 +286,10 @@
                     <tr th:classappend="${entry.stageName == announcementStageName} ? 'bg-warning-subtle' : ''"
                         th:attr="data-id=${entry.id}"
                         th:style="${entry.stageName == announcementStageName and entry.color != null and !#strings.isEmpty(entry.color)} ? 'border-left: 4px solid ' + ${entry.color} + '; padding-left: 0;' : ''">
+                        <td>
+                            <input type="checkbox" name="entryIds" th:value="${entry.id}" form="timetable-bulk-form"
+                                   class="row-check cb-input" th:aria-label="|${entry.artistName} ${entry.festivalDate} ${entry.startTime} 선택|"/>
+                        </td>
                         <td>
                             <span th:if="${entry.stageName == announcementStageName}" class="ops-label">
                                 <span th:if="${entry.color != null and !#strings.isEmpty(entry.color)}"
@@ -303,7 +332,7 @@
                         </td>
                     </tr>
                 </th:block>
-                <tr th:replace="${timetableEntries.isEmpty()} ? ~{admin/fragments :: emptyRow(5, '등록된 타임테이블이 없습니다.')} : ~{}"></tr>
+                <tr th:replace="${timetableEntries.isEmpty()} ? ~{admin/fragments :: emptyRow(6, '등록된 타임테이블이 없습니다.')} : ~{}"></tr>
                 </tbody>
             </table>
         </div>

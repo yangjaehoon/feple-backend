@@ -151,7 +151,7 @@ class FestivalAdminControllerTest {
         FestivalDetailDto detail = new FestivalDetailDto(
                 mock(FestivalResponseDto.class), List.of(), List.of(), List.of(),
                 Map.of(), List.of(), List.of(), BoothType.values(), List.of(),
-                "google-key", Map.of(), "", FestivalRatingStatsDto.EMPTY);
+                "google-key", Map.of(), "", FestivalRatingStatsDto.EMPTY, List.of());
         given(festivalDetailAggregationService.getDetail(1L)).willReturn(detail);
 
         mockMvc.perform(get("/admin/festivals/1"))
@@ -166,7 +166,7 @@ class FestivalAdminControllerTest {
         FestivalDetailDto detail = new FestivalDetailDto(
                 mock(FestivalResponseDto.class), List.of(), List.of(), List.of(),
                 Map.of(), List.of(), List.of(), BoothType.values(), List.of(),
-                "google-key", Map.of(), "", FestivalRatingStatsDto.EMPTY);
+                "google-key", Map.of(), "", FestivalRatingStatsDto.EMPTY, List.of());
         given(festivalDetailAggregationService.getDetail(1L)).willReturn(detail);
 
         mockMvc.perform(get("/admin/festivals/1").param("section", "timetable"))

@@ -7,6 +7,7 @@ import com.feple.feple_backend.festival.dto.FestivalResponseDto;
 import com.feple.feple_backend.stage.entity.Stage;
 import com.feple.feple_backend.ticketlink.dto.TicketLinkResponseDto;
 import com.feple.feple_backend.timetable.dto.TimetableEntryResponseDto;
+import com.feple.feple_backend.timetable.dto.TimetableInputBatch;
 
 import java.util.List;
 import java.util.Map;
@@ -24,5 +25,6 @@ public record FestivalDetailDto(
         String googleMapsKey,
         Map<Long, Integer> setlistCounts,
         String announcementStageName,
-        FestivalRatingStatsDto ratingStats
+        FestivalRatingStatsDto ratingStats,
+        List<TimetableInputBatch> timetableInputBatches
 ) {}

@@ -5,12 +5,15 @@ import com.feple.feple_backend.admin.account.RequiresAdminPermission;
 import com.feple.feple_backend.admin.log.AdminAction;
 import com.feple.feple_backend.admin.log.AdminLogService;
 import com.feple.feple_backend.admin.support.AdminActionUtils;
+import com.feple.feple_backend.admin.support.AdminConstants;
 import com.feple.feple_backend.admin.support.BindingResultUtils;
 import com.feple.feple_backend.global.bulk.BulkResult;
 import com.feple.feple_backend.timetable.dto.TimetableEntryRequestDto;
+import com.feple.feple_backend.timetable.dto.TimetableInputBatch;
 import com.feple.feple_backend.timetable.service.TimetableBulkService;
 import com.feple.feple_backend.timetable.service.TimetableService;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,6 +23,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Slf4j
@@ -29,6 +33,8 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequiredArgsConstructor
 @RequestMapping("/admin/festivals/{festivalId}/timetable")
 public class FestivalTimetableAdminController {
+
+    static final int BULK_DELETE_MAX = 500;
 
     private final TimetableService timetableService;
     private final TimetableBulkService timetableBulkService;
@@ -68,6 +74,55 @@ public class FestivalTimetableAdminController {
                 },
                 e -> log.error("타임테이블 일괄 입력 실패: festivalId={}", festivalId, e),
                 "타임테이블 일괄 입력 중 오류가 발생했습니다.",
+                ra);
+        return AdminFestivalRedirects.timetable(festivalId);
+    }
+
+    // 목록에서 고른 공연을 한꺼번에 지운다
+    @PostMapping("/bulk-delete")
+    public String deleteTimetableEntriesInBulk(@PathVariable Long festivalId,
+                                               @RequestParam(name = "entryIds", required = false) List<Long> entryIds,
+                                               RedirectAttributes ra) {
+        String redirect = AdminFestivalRedirects.timetable(festivalId);
+        // 페스티벌 한 곳의 공연을 전부 골라도 되도록 공통 상한(BULK_ACTION_MAX_IDS) 대신 넉넉한 상한을 쓴다
+        if (entryIds == null || entryIds.isEmpty()) {
+            ra.addFlashAttribute("errorMessage", AdminConstants.MSG_EMPTY_SELECTION);
+            return redirect;
+        }
+        if (entryIds.size() > BULK_DELETE_MAX) {
+            ra.addFlashAttribute("errorMessage", "한 번에 " + BULK_DELETE_MAX + "개까지 지울 수 있습니다.");
+            return redirect;
+        }
+        AdminActionUtils.tryActionWithResult(
+                () -> {
+                    int deleted = timetableService.deleteEntries(festivalId, entryIds);
+                    adminLogService.log(AdminAction.FESTIVAL_TIMETABLE_DELETE, "FESTIVAL", festivalId,
+                            "일괄 삭제 " + deleted + "건 (선택 " + entryIds.size() + "건)");
+                    return deleted;
+                },
+                deleted -> "선택한 " + entryIds.size() + "개 중 " + deleted + "개 공연을 삭제했습니다.",
+                e -> log.error("타임테이블 일괄 삭제 실패: festivalId={}", festivalId, e),
+                "타임테이블 일괄 삭제에 실패했습니다.",
+                ra);
+        return redirect;
+    }
+
+    // "한 번에 입력" 한 건으로 저장한 공연을 통째로 지운다(잘못 넣은 입력 되돌리기)
+    @PostMapping("/input-batches/delete")
+    public String deleteTimetableInputBatch(@PathVariable Long festivalId,
+                                            @RequestParam(name = "inputAt", required = false) String inputAt,
+                                            RedirectAttributes ra) {
+        AdminActionUtils.tryActionWithResult(
+                () -> {
+                    int deleted = timetableService.deleteInputBatch(festivalId, TimetableInputBatch.parseValue(inputAt));
+                    adminLogService.log(AdminAction.FESTIVAL_TIMETABLE_DELETE, "FESTIVAL", festivalId,
+                            "입력 건 취소 " + inputAt + " " + deleted + "건");
+                    return deleted;
+                },
+                deleted -> deleted == 0 ? "이미 지워져 남은 공연이 없습니다."
+                        : "그 입력 건으로 저장한 공연 " + deleted + "개를 삭제했습니다.",
+                e -> log.error("타임테이블 입력 건 취소 실패: festivalId={}", festivalId, e),
+                "입력 건 취소에 실패했습니다.",
                 ra);
         return AdminFestivalRedirects.timetable(festivalId);
     }

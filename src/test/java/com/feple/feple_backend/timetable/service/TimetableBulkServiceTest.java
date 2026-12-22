@@ -29,6 +29,7 @@ import com.feple.feple_backend.timetable.dto.TimetableEntryRequestDto;
 import com.feple.feple_backend.timetable.entity.TimetableEntry;
 import com.feple.feple_backend.timetable.repository.TimetableRepository;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
@@ -94,7 +95,10 @@ class TimetableBulkServiceTest {
         assertThat(result.rows().get(1).detail()).contains("09:30 ~ 10:10 (종료 추정)", "스테이지 미지정");
         then(artistFestivalService).should().linkArtistsToFestival(7L, List.of(1L));
         then(adminReviewService).should().markNeedsReview(AdminReviewTarget.LINEUP, 7L, "https://src.example");
-        then(timetableService).should(times(2)).createEntry(eq(festival), requests.capture());
+        ArgumentCaptor<LocalDateTime> inputAt = ArgumentCaptor.forClass(LocalDateTime.class);
+        then(timetableService).should(times(2)).createEntry(eq(festival), requests.capture(), inputAt.capture());
+        // 같은 입력 건의 공연은 같은 입력 시각을 받아 나중에 한꺼번에 지울 수 있다
+        assertThat(inputAt.getAllValues()).doesNotContainNull().containsOnly(inputAt.getValue());
         assertThat(requests.getAllValues()).extracting(TimetableEntryRequestDto::getArtistName).containsOnly("아이유");
         assertThat(requests.getAllValues().get(0).getStageName()).isEqualTo("Main Stage");
         assertThat(requests.getAllValues().get(1).getEndTime()).isNull();
@@ -155,7 +159,7 @@ class TimetableBulkServiceTest {
                 detail -> assertThat(detail).contains("등록되지 않은 아티스트"),
                 detail -> assertThat(detail).contains("시작 시간"),
                 detail -> assertThat(detail).contains("종료 시간은 시작 시간보다"));
-        then(timetableService).should(never()).createEntry(any(Festival.class), any());
+        then(timetableService).should(never()).createEntry(any(Festival.class), any(), any());
         then(artistFestivalService).should(never()).linkArtistsToFestival(any(), any());
     }
 
@@ -175,7 +179,7 @@ class TimetableBulkServiceTest {
         // 실패한 줄의 스테이지(Pool)는 만들지 않는다
         then(stageService).should().createStage(7L, "Beach");
         then(stageService).should(never()).createStage(7L, "Pool");
-        then(timetableService).should(times(3)).createEntry(eq(festival), requests.capture());
+        then(timetableService).should(times(3)).createEntry(eq(festival), requests.capture(), any(LocalDateTime.class));
         assertThat(requests.getAllValues()).extracting(TimetableEntryRequestDto::getStageName)
                 .containsExactly("Beach", "Beach", "Main Stage");
     }
@@ -204,7 +208,7 @@ class TimetableBulkServiceTest {
         assertThat(result.rows().get(0).detail()).contains("후보로 저장: 모르는가수 (현재 2회)", "19:00 ~ 20:00", "Main Stage");
         then(candidateBatch).should().record("모르는가수", new AppearanceFields(LocalDate.of(2026, 8, 7), "Main Stage",
                 LocalTime.of(19, 0), LocalTime.of(20, 0), false, "https://src.example"));
-        then(timetableService).should(never()).createEntry(any(Festival.class), any());
+        then(timetableService).should(never()).createEntry(any(Festival.class), any(), any());
         then(artistFestivalService).should(never()).linkArtistsToFestival(any(), any());
     }
 
@@ -218,7 +222,7 @@ class TimetableBulkServiceTest {
 
         assertThat(statuses(result)).containsExactly(Status.ADDED, Status.CANDIDATE, Status.ADDED);
         assertThat(result.getSummary()).contains("후보 저장 1건");
-        then(timetableService).should(times(2)).createEntry(eq(festival), any());
+        then(timetableService).should(times(2)).createEntry(eq(festival), any(), any(LocalDateTime.class));
     }
 
     @Test

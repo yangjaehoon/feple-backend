@@ -16,7 +16,7 @@ class FestivalChecklistItemTest {
 
     private static FestivalDetailDto detail(FestivalResponseDto festival, List<ArtistFestivalResponseDto> lineup) {
         return new FestivalDetailDto(festival, lineup, lineup, List.of(), Map.of(), List.of(), List.of(), null,
-                List.of(), null, Map.of(), null, null);
+                List.of(), null, Map.of(), null, null, List.of());
     }
 
     @Test

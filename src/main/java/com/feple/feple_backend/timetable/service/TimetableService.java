@@ -8,18 +8,26 @@ import com.feple.feple_backend.festival.repository.FestivalRepository;
 import com.feple.feple_backend.global.EntityLoader;
 import com.feple.feple_backend.stage.entity.Stage;
 import com.feple.feple_backend.stage.service.StageService;
+import com.feple.feple_backend.timetable.dto.EstimatedEndEntry;
 import com.feple.feple_backend.timetable.dto.TimetableEntryRequestDto;
 import com.feple.feple_backend.timetable.dto.TimetableEntryResponseDto;
+import com.feple.feple_backend.timetable.dto.TimetableInputBatch;
 import com.feple.feple_backend.timetable.entity.PerformanceTime;
 import com.feple.feple_backend.timetable.entity.TimetableEntry;
 import com.feple.feple_backend.timetable.entity.TimetableEntryFields;
 import com.feple.feple_backend.timetable.repository.TimetableRepository;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
@@ -63,6 +71,14 @@ public class TimetableService {
     @Transactional
     @CacheEvict(value = "timetable", key = "#festival.id")
     public TimetableEntryResponseDto createEntry(Festival festival, TimetableEntryRequestDto req) {
+        return createEntry(festival, req, null);
+    }
+
+    /** inputBatchAt: "한 번에 입력"으로 저장할 때 그 입력 건의 시각(직접 추가면 null). */
+    @Transactional
+    @CacheEvict(value = "timetable", key = "#festival.id")
+    public TimetableEntryResponseDto createEntry(Festival festival, TimetableEntryRequestDto req,
+                                                 LocalDateTime inputBatchAt) {
         Long festivalId = festival.getId();
         PerformanceTime time = resolveTime(req);
         StageResolution stageResolution = resolveStage(festivalId, req.getStageName());
@@ -78,6 +94,7 @@ public class TimetableService {
                 .endTime(time.end())
                 .endTimeEstimated(time.estimated())
                 .color(color)
+                .inputBatchAt(inputBatchAt)
                 .build();
         TimetableEntry saved = timetableRepository.save(entry);
         syncMembers(saved, req.getMemberArtistIds());
@@ -208,5 +225,60 @@ public class TimetableService {
         Set<String> performers = findPerformersOnlyIn(entry);
         timetableRepository.delete(entry);
         unregisterPerformers(festivalId, performers, entry.getFestivalDate());
+    }
+
+    /** 고른 공연을 한꺼번에 지운다. 이 페스티벌의 공연이 아닌 id는 건너뛴다. 지운 공연 수를 돌려준다. */
+    @Transactional
+    @CacheEvict(value = "timetable", key = "#festivalId")
+    public int deleteEntries(Long festivalId, Collection<Long> entryIds) {
+        Set<Long> ids = entryIds == null ? Set.of()
+                : entryIds.stream().filter(Objects::nonNull).collect(Collectors.toSet());
+        if (ids.isEmpty()) return 0;
+        return deleteMatching(festivalId, entry -> ids.contains(entry.getId()));
+    }
+
+    /** "한 번에 입력" 한 건으로 저장한 공연을 모두 지운다. 지운 공연 수를 돌려준다. */
+    @Transactional
+    @CacheEvict(value = "timetable", key = "#festivalId")
+    public int deleteInputBatch(Long festivalId, LocalDateTime inputAt) {
+        return deleteMatching(festivalId, entry -> inputAt.equals(entry.getInputBatchAt()));
+    }
+
+    @Transactional(readOnly = true)
+    public List<TimetableInputBatch> getInputBatches(Long festivalId) {
+        return timetableRepository.findInputBatches(festivalId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<EstimatedEndEntry> getEstimatedEntries() {
+        return timetableRepository.findEstimatedOnLiveFestivals(TimetableEntry.ANNOUNCEMENT_SENTINEL).stream()
+                .map(entry -> new EstimatedEndEntry(entry.getFestivalId(), entry.getFestival().getTitle(),
+                        entry.getFestival().getEndDate(), entry.getFestivalDate(), entry.getStageName(),
+                        entry.getArtistName(), entry.getStartTime(), entry.getEndTime()))
+                .toList();
+    }
+
+    // 지운 공연의 출연자 중 같은 날 남은 공연이 없는 사람은 그날 출연일도 정리한다(deleteEntry와 같은 규칙).
+    // 페스티벌의 공연을 한 번만 읽어 남는 공연과 지울 공연을 메모리에서 나눈다.
+    private int deleteMatching(Long festivalId, Predicate<TimetableEntry> condition) {
+        Map<Boolean, List<TimetableEntry>> split = timetableRepository.findByFestivalIdWithStage(festivalId).stream()
+                .collect(Collectors.partitioningBy(condition));
+        List<TimetableEntry> targets = split.get(true);
+        if (targets.isEmpty()) return 0;
+        Map<LocalDate, Set<String>> remaining = performersByDate(split.get(false));
+        Map<LocalDate, Set<String>> removed = performersByDate(targets);
+        timetableRepository.deleteAll(targets);
+        removed.forEach((date, performers) -> {
+            performers.removeAll(remaining.getOrDefault(date, Set.of()));
+            unregisterPerformers(festivalId, performers, date);
+        });
+        return targets.size();
+    }
+
+    private static Map<LocalDate, Set<String>> performersByDate(List<TimetableEntry> entries) {
+        Map<LocalDate, Set<String>> byDate = new HashMap<>();
+        entries.forEach(entry -> byDate.computeIfAbsent(entry.getFestivalDate(), date -> new HashSet<>())
+                .addAll(entry.getPerformerNames()));
+        return byDate;
     }
 }

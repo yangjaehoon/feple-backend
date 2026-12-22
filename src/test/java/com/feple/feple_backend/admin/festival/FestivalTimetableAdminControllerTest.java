@@ -10,6 +10,7 @@ import com.feple.feple_backend.admin.log.AdminLogService;
 import com.feple.feple_backend.global.bulk.BulkResult;
 import com.feple.feple_backend.timetable.service.TimetableBulkService;
 import com.feple.feple_backend.timetable.service.TimetableService;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -158,5 +159,41 @@ class FestivalTimetableAdminControllerTest {
 
         mockMvc.perform(post("/admin/festivals/1/timetable/3/delete"))
                 .andExpect(flash().attribute("errorMessage", "항목 삭제에 실패했습니다."));
+    }
+
+    // ── 선택 삭제 / 입력 건 취소 ───────────────────────────────────────
+
+    @Test
+    void 선택_삭제는_고른_공연을_지우고_지운_수를_알린다() throws Exception {
+        given(timetableService.deleteEntries(1L, List.of(10L, 11L))).willReturn(2);
+
+        mockMvc.perform(post("/admin/festivals/1/timetable/bulk-delete").param("entryIds", "10", "11"))
+                .andExpect(redirectedUrl("/admin/festivals/1#timetable"))
+                .andExpect(flash().attribute("successMessage", "선택한 2개 중 2개 공연을 삭제했습니다."));
+    }
+
+    @Test
+    void 선택_삭제는_고른_공연이_없으면_지우지_않는다() throws Exception {
+        mockMvc.perform(post("/admin/festivals/1/timetable/bulk-delete"))
+                .andExpect(flash().attributeExists("errorMessage"));
+
+        then(timetableService).should(never()).deleteEntries(anyLong(), any());
+    }
+
+    @Test
+    void 입력_건_취소는_고른_입력_시각의_공연을_지운다() throws Exception {
+        given(timetableService.deleteInputBatch(1L, LocalDateTime.of(2026, 12, 22, 15, 44, 50, 123_456_000))).willReturn(3);
+
+        mockMvc.perform(post("/admin/festivals/1/timetable/input-batches/delete").param("inputAt", "2026-12-22T15:44:50.123456"))
+                .andExpect(redirectedUrl("/admin/festivals/1#timetable"))
+                .andExpect(flash().attribute("successMessage", "그 입력 건으로 저장한 공연 3개를 삭제했습니다."));
+    }
+
+    @Test
+    void 입력_건_값이_잘못되면_안내하고_지우지_않는다() throws Exception {
+        mockMvc.perform(post("/admin/festivals/1/timetable/input-batches/delete").param("inputAt", "어제"))
+                .andExpect(flash().attribute("errorMessage", "입력 건을 찾지 못했습니다. 화면을 새로 고친 뒤 다시 골라주세요."));
+
+        then(timetableService).should(never()).deleteInputBatch(anyLong(), any());
     }
 }

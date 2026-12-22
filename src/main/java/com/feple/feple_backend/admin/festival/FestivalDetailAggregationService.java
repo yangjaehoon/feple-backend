@@ -67,7 +67,8 @@ public class FestivalDetailAggregationService {
                 googleMapsKey,
                 buildSetlistCounts(artists),
                 TimetableEntry.ANNOUNCEMENT_SENTINEL,
-                ratingStats
+                ratingStats,
+                timetableService.getInputBatches(festivalId)
         );
     }
 

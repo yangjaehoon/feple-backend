@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments :: head('종료 추정 공연')}"></head>
+<body>
+<div th:insert="~{admin/fragments :: navbar('timetable-estimates')}"></div>
+<div class="main-content">
+    <div th:replace="~{admin/fragments :: pageHeader('종료 추정 공연', '페스티벌')}"></div>
+
+    <div class="content-area">
+        <div th:insert="~{admin/fragments :: alerts}"></div>
+
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    종료 시간 확인이 필요한 공연
+                    <span class="card-count" th:text="${estimatesPage.totalElements}"></span>
+                </div>
+            </div>
+            <div class="card-body">
+                <p class="hint">
+                    종료 시간을 몰라 시작 시간에 기본 공연 시간을 더해 저장한("종료 추정") 공연입니다. 공식 종료 시간을
+                    찾으면 "타임테이블 열기"에서 수정하세요. 종료 시간을 넣어 수정하면 이 목록에서 빠집니다.
+                    최근 페스티벌부터, 페스티벌 안에서는 날짜·시간순이며 휴지통에 있는 페스티벌은 뺐습니다.
+                </p>
+                <form th:action="${listUrl}" method="get" class="candidate-filter" aria-label="종료 추정 공연 거르기">
+                    <label>
+                        <input type="checkbox" name="includeEnded" value="true" th:checked="${includeEnded}"/>
+                        이미 끝난 페스티벌의 공연도 보기 (<span th:text="${endedCount}"></span>개)
+                    </label>
+                    <button type="submit" class="btn btn-secondary btn-sm">보기</button>
+                </form>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>페스티벌</th>
+                        <th>날짜</th>
+                        <th>스테이지</th>
+                        <th>아티스트 / 항목</th>
+                        <th>시간</th>
+                        <th>바로가기</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="entry : ${estimatesPage.content}">
+                        <td class="td-bold" th:text="${entry.festivalTitle}"></td>
+                        <td th:text="${entry.date}"></td>
+                        <td th:text="${entry.stageName ?: '미지정'}"></td>
+                        <td th:text="${entry.artistName}" style="white-space: pre-line;"></td>
+                        <td class="td-time">
+                            <span th:text="${entry.startTime}"></span>
+                            <span class="sep-muted">~</span>
+                            <span th:text="${entry.endTime}"></span>
+                            <span class="badge badge-warning">종료 추정</span>
+                        </td>
+                        <td>
+                            <a class="btn btn-secondary btn-sm"
+                               th:href="@{/admin/festivals/{id}(id=${entry.festivalId}, section='timetable')}"
+                               th:aria-label="|${entry.festivalTitle} ${entry.artistName} 타임테이블 열기|">타임테이블 열기</a>
+                        </td>
+                    </tr>
+                    <tr th:replace="${estimatesPage.content.isEmpty()} ? ~{admin/fragments :: emptyRow(6, '종료 추정으로 저장된 공연이 없습니다.')} : ~{}"></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div th:insert="~{admin/fragments :: pagination(${estimatesPage}, ${listUrl}, ${pageParams})}"></div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

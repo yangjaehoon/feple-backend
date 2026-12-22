@@ -10,6 +10,7 @@ import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.festival.repository.FestivalRepository;
 import com.feple.feple_backend.global.EntityLoader;
+import com.feple.feple_backend.global.KoreaClock;
 import com.feple.feple_backend.global.bulk.BulkResult.Row;
 import com.feple.feple_backend.global.bulk.BulkResult.Status;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
@@ -18,6 +19,8 @@ import com.feple.feple_backend.stage.service.StageService;
 import com.feple.feple_backend.timetable.dto.TimetableEntryRequestDto;
 import com.feple.feple_backend.timetable.entity.PerformanceTime;
 import com.feple.feple_backend.timetable.repository.TimetableRepository;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -142,6 +145,8 @@ class TimetableBulkWriter {
     private void save(Festival festival, List<Draft> drafts) {
         artistFestivalService.linkArtistsToFestival(festival.getId(),
                 drafts.stream().map(Draft::artistId).distinct().toList());
-        drafts.forEach(draft -> timetableService.createEntry(festival, draft.request()));
+        // 같은 입력 건의 공연은 같은 시각을 남겨, 잘못 넣었을 때 한꺼번에 지울 수 있게 한다
+        LocalDateTime inputAt = LocalDateTime.now(KoreaClock.ZONE).truncatedTo(ChronoUnit.MICROS);
+        drafts.forEach(draft -> timetableService.createEntry(festival, draft.request(), inputAt));
     }
 }

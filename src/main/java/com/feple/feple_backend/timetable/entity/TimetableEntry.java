@@ -16,6 +16,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -81,6 +82,10 @@ public class TimetableEntry {
 
     @Column(length = 20)
     private String color;
+
+    // "한 번에 입력"으로 저장한 시각. 같은 값의 공연이 한 입력 건이다(직접 추가한 공연은 null).
+    @Column(name = "input_batch_at")
+    private LocalDateTime inputBatchAt;
 
     @Builder.Default
     @OneToMany(mappedBy = "entry", cascade = CascadeType.ALL, orphanRemoval = true)
