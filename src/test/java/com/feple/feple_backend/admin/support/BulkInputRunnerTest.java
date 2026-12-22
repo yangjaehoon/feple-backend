@@ -139,8 +139,10 @@ class BulkInputRunnerTest {
                 .whenSaved(r -> {
                     throw new IllegalStateException("로그 실패");
                 })
+                // 저장 전에는 세지고, 저장 뒤 다시 셀 때만 실패한다
                 .checkedBy("라인업 아티스트 수", () -> {
-                    throw new IllegalStateException("다시 세기 실패");
+                    if (stored.incrementAndGet() > 4) throw new IllegalStateException("다시 세기 실패");
+                    return 3;
                 });
 
         runner.run(request(false), failingAfterSave, ra);
