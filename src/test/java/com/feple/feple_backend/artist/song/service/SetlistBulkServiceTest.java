@@ -24,6 +24,7 @@ import com.feple.feple_backend.global.bulk.BulkResult;
 import com.feple.feple_backend.global.bulk.BulkResult.Status;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -109,5 +110,46 @@ class SetlistBulkServiceTest {
 
         assertThatThrownBy(() -> service.addSongs(7L, "아이유, 좋은 날", "https://src.example"))
                 .isInstanceOf(InvalidRequestException.class).hasMessageContaining("라인업");
+    }
+
+    // ── addSongsToAppearance ─────────────────────────────────────────────
+
+    private ArtistFestival givenAppearance(List<Song> songs, Long... registeredSongIds) {
+        ArtistFestival appearance = mock(ArtistFestival.class);
+        lenient().when(appearance.getArtist()).thenReturn(iu);
+        lenient().when(appearance.getId()).thenReturn(5L);
+        lenient().when(appearance.getArtistId()).thenReturn(1L);
+        lenient().when(appearance.getArtistName()).thenReturn("아이유");
+        given(artistFestivalRepository.findByIdForUpdate(5L)).willReturn(Optional.of(appearance));
+        given(songRepository.findByArtistIdInOrderByIdDesc(List.of(1L))).willReturn(songs);
+        List<ArtistFestivalSong> setlist = new java.util.ArrayList<>();
+        for (Long songId : registeredSongIds) {
+            ArtistFestivalSong registered = mock(ArtistFestivalSong.class);
+            given(registered.getSongId()).willReturn(songId);
+            setlist.add(registered);
+        }
+        given(artistFestivalSongRepository.findByArtistFestivalId(5L)).willReturn(setlist);
+        return appearance;
+    }
+
+    @Test
+    void 붙여_넣은_곡명을_한_셋리스트에_추가하고_검수_필요로_표시한다() {
+        givenAppearance(List.of(song(1L, "좋은 날", iu), song(2L, "밤편지", iu), song(3L, "Hello, World", iu)), 1L);
+
+        BulkResult result = service.addSongsToAppearance(5L, "좋은 날\n밤편지, 없는 곡\n\nHello, World", "https://src.example");
+
+        assertThat(statuses(result)).containsExactly(Status.SKIPPED, Status.ADDED, Status.FAILED, Status.ADDED);
+        then(artistFestivalSongRepository).should(times(2)).save(any());
+        then(adminReviewService).should().markNeedsReview(AdminReviewTarget.SETLIST, 5L, "https://src.example");
+    }
+
+    @Test
+    void 추가된_곡이_없으면_검수_상태를_바꾸지_않는다() {
+        givenAppearance(List.of(song(1L, "좋은 날", iu)), 1L);
+
+        BulkResult result = service.addSongsToAppearance(5L, "좋은날", null);
+
+        assertThat(statuses(result)).containsExactly(Status.SKIPPED);
+        then(adminReviewService).shouldHaveNoInteractions();
     }
 }
