@@ -12,8 +12,10 @@ import com.feple.feple_backend.artist.service.ArtistAdminService;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
 import com.feple.feple_backend.artistfestival.entity.LineupUpdate;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
+import com.feple.feple_backend.artistfestival.service.LineupBulkService;
 import com.feple.feple_backend.festival.dto.FestivalResponseDto;
 import com.feple.feple_backend.festival.service.FestivalAdminService;
+import com.feple.feple_backend.global.bulk.BulkResult;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +35,7 @@ class FestivalArtistAdminControllerTest {
     @Mock FestivalAdminService festivalService;
     @Mock ArtistAdminService artistService;
     @Mock ArtistFestivalService artistFestivalService;
+    @Mock LineupBulkService lineupBulkService;
     @Mock AdminLogService adminLogService;
 
     @InjectMocks FestivalArtistAdminController controller;
@@ -56,6 +59,20 @@ class FestivalArtistAdminControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(view().name("admin/festival/artist-form"))
                 .andExpect(model().attributeExists("festival", "allArtists", "participatingIds", "request"));
+    }
+
+    // ── POST /admin/festivals/{festivalId}/artists/bulk ───────────────────────
+
+    @Test
+    void 라인업_일괄_입력_결과를_줄마다_전달한다() throws Exception {
+        BulkResult result = new BulkResult(List.of(BulkResult.Row.added("2026-08-07,아이유", "라인업 추가: 아이유")));
+        given(lineupBulkService.addLineup(1L,
+                new LineupBulkService.BulkInput("2026-08-07,아이유", "https://src.example", true))).willReturn(result);
+
+        mockMvc.perform(post("/admin/festivals/1/artists/bulk").param("lineupText", "2026-08-07,아이유")
+                        .param("sourceUrl", "https://src.example").param("saveUnregisteredAsCandidates", "true"))
+                .andExpect(redirectedUrl("/admin/festivals/1#artists"))
+                .andExpect(flash().attribute("bulkResult", result));
     }
 
     // ── POST /admin/festivals/{festivalId}/artists ────────────────────────────

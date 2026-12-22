@@ -10,6 +10,8 @@ public record BulkResult(List<Row> rows) {
 
     public enum Status {
         ADDED("추가"),
+        // 등록되지 않은 아티스트의 줄을 후보 아티스트의 출연 기록으로 저장했다
+        CANDIDATE("후보 저장"),
         SKIPPED("건너뜀"),
         FAILED("실패");
 
@@ -30,6 +32,10 @@ public record BulkResult(List<Row> rows) {
             return new Row(input, Status.ADDED, detail);
         }
 
+        public static Row candidate(String input, String detail) {
+            return new Row(input, Status.CANDIDATE, detail);
+        }
+
         public static Row skipped(String input, String detail) {
             return new Row(input, Status.SKIPPED, detail);
         }
@@ -47,8 +53,15 @@ public record BulkResult(List<Row> rows) {
         return rows.stream().filter(row -> row.status() == status).count();
     }
 
+    /** 무엇이든 저장된 줄 수 — 정식 아티스트로 추가한 줄과 후보로 저장한 줄 */
+    public long savedCount() {
+        return count(Status.ADDED) + count(Status.CANDIDATE);
+    }
+
+    // 후보 저장은 그 기능을 쓸 때만 보여준다
     public String getSummary() {
-        return "추가 " + count(Status.ADDED) + "건, 건너뜀 " + count(Status.SKIPPED)
-                + "건, 실패 " + count(Status.FAILED) + "건";
+        long candidates = count(Status.CANDIDATE);
+        return "추가 " + count(Status.ADDED) + "건, " + (candidates > 0 ? "후보 저장 " + candidates + "건, " : "")
+                + "건너뜀 " + count(Status.SKIPPED) + "건, 실패 " + count(Status.FAILED) + "건";
     }
 }

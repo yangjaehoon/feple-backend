@@ -245,6 +245,24 @@ public class ArtistServiceImpl implements ArtistService, ArtistAdminService {
                 .build();
     }
 
+    // 후보 아티스트를 기존 아티스트에 병합할 때, 후보가 입력됐던 표기로도 다음부터 찾을 수 있게 한다
+    @Override
+    @Transactional
+    @EvictArtistCaches
+    @CacheEvict(value = "artistDetail", key = "#id")
+    public void addAliases(Long id, List<String> names) {
+        Artist artist = EntityLoader.getOrThrow(artistRepository::findById, id, "아티스트");
+        // 별명은 수정 폼에서 쉼표로 이어 보여주고 저장할 때 다시 쉼표로 나눈다. 쉼표가 든 이름을 별명으로 넣으면
+        // 다음에 아티스트를 수정할 때 두 개로 쪼개지므로 넣지 않는다.
+        List<String> aliases = names.stream().map(String::strip)
+                .filter(name -> !name.isEmpty() && !name.contains(",")).toList();
+        aliases.stream().filter(alias -> alias.length() > ALIAS_MAX_LENGTH).findFirst().ifPresent(alias -> {
+            throw new InvalidRequestException("별명은 각 항목당 " + ALIAS_MAX_LENGTH + "자 이하여야 합니다.");
+        });
+        artist.addMissingAliases(aliases);
+        eventPublisher.publishEvent(new ArtistDirectoryChangedEvent());
+    }
+
     @Override
     @Transactional
     @EvictArtistCaches

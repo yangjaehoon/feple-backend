@@ -11,6 +11,7 @@ import com.feple.feple_backend.admin.support.AdminActionUtils;
 import com.feple.feple_backend.admin.support.AdminConstants;
 import com.feple.feple_backend.admin.support.BindingResultUtils;
 import com.feple.feple_backend.artist.service.ArtistAdminService;
+import com.feple.feple_backend.artistcandidate.service.ArtistCandidateService;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
 import com.feple.feple_backend.festival.dto.FestivalRequestDto;
@@ -338,6 +339,7 @@ public class FestivalAdminController {
                     model.addAttribute("announcementStageName",          detail.announcementStageName());
                     model.addAttribute("defaultPerformanceMinutes",  PerformanceTime.DEFAULT_MINUTES);
                     model.addAttribute("createMissingStagesLabel",   TimetableBulkService.CREATE_MISSING_STAGES_LABEL);
+                    model.addAttribute("saveUnregisteredLabel",      ArtistCandidateService.SAVE_UNREGISTERED_LABEL);
                     model.addAttribute("ratingStats",                detail.ratingStats());
                     model.addAttribute("festivalReview", adminReviewService.getReview(AdminReviewTarget.FESTIVAL, id));
                     model.addAttribute("lineupReview", adminReviewService.getReview(AdminReviewTarget.LINEUP, id));

@@ -20,7 +20,6 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Slf4j
@@ -58,14 +57,11 @@ public class FestivalTimetableAdminController {
 
     @PostMapping("/bulk")
     public String createTimetableEntriesInBulk(@PathVariable Long festivalId,
-                                               @RequestParam(defaultValue = "") String timetableText,
-                                               @RequestParam(required = false) String sourceUrl,
-                                               @RequestParam(defaultValue = "false") boolean createMissingStages,
+                                               @ModelAttribute TimetableBulkForm form,
                                                RedirectAttributes ra) {
         AdminActionUtils.tryBulkAction(
                 () -> {
-                    BulkResult result = timetableBulkService.addEntries(festivalId,
-                            new TimetableBulkService.BulkInput(timetableText, sourceUrl, createMissingStages));
+                    BulkResult result = timetableBulkService.addEntries(festivalId, form.toInput());
                     adminLogService.log(AdminAction.FESTIVAL_TIMETABLE_ADD, "FESTIVAL", festivalId,
                             "일괄 입력 " + result.getSummary());
                     return result;

@@ -2,6 +2,7 @@ package com.feple.feple_backend.admin.artist;
 
 import com.feple.feple_backend.admin.account.AdminPermission;
 import com.feple.feple_backend.admin.account.RequiresAdminPermission;
+import com.feple.feple_backend.admin.artistcandidate.CandidateRedirects;
 import com.feple.feple_backend.admin.log.AdminAction;
 import com.feple.feple_backend.admin.log.AdminLogService;
 import com.feple.feple_backend.admin.ocr.UnmatchedArtistSuggestionService;
@@ -19,6 +20,9 @@ import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.service.ArtistAdminService;
 import com.feple.feple_backend.artist.service.ArtistService;
 import com.feple.feple_backend.artist.suggestion.service.ArtistSuggestionAdminService;
+import com.feple.feple_backend.artistcandidate.entity.CandidateNames;
+import com.feple.feple_backend.artistcandidate.service.ArtistCandidateRegistrationService;
+import com.feple.feple_backend.artistcandidate.service.ArtistCandidateService;
 import com.feple.feple_backend.global.MusicGenre;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.global.exception.ResourceNotFoundException;
@@ -54,24 +58,40 @@ public class ArtistAdminController {
     private final ArtistAdminService artistAdminService;
     private final ArtistSuggestionAdminService artistSuggestionAdminService;
     private final UnmatchedArtistSuggestionService unmatchedArtistSuggestionService;
+    private final ArtistCandidateService artistCandidateService;
+    private final ArtistCandidateRegistrationService artistCandidateRegistrationService;
     private final AdminReviewService adminReviewService;
     private final RemoteImageFetcher remoteImageFetcher;
     private final AdminLogService adminLogService;
 
     @GetMapping("/new")
     public String showCreateForm(@RequestParam(required = false) String name,
-                                 @RequestParam(required = false) Long suggestionId,
-                                 @RequestParam(required = false) Long unmatchedSuggestionId,
-                                 Model model) {
+                                 @ModelAttribute SuggestionRefs refs,
+                                 Model model,
+                                 RedirectAttributes ra) {
         ArtistRequestDto dto = new ArtistRequestDto();
         if (name != null && !name.isBlank()) {
             dto.setName(name.trim());
         }
+        if (refs.candidateId() != null) {
+            try {
+                fillFromCandidate(dto, artistCandidateService.getNames(refs.candidateId()));
+            } catch (InvalidRequestException | ResourceNotFoundException e) {
+                ra.addFlashAttribute("errorMessage", e.getMessage());
+                return CandidateRedirects.list();
+            }
+        }
         model.addAttribute("artist", dto);
         model.addAttribute("review", AdminReviewDto.EMPTY);
-        addSuggestionRefs(model, new SuggestionRefs(suggestionId, unmatchedSuggestionId));
+        addSuggestionRefs(model, refs);
         addGenreOptions(model);
         return "admin/artist/create";
+    }
+
+    private static void fillFromCandidate(ArtistRequestDto dto, CandidateNames names) {
+        dto.setName(names.name());
+        dto.setNameEn(names.nameEn());
+        dto.setAliases(names.aliases());
     }
 
     @PostMapping("/new")
@@ -102,6 +122,9 @@ public class ArtistAdminController {
             }
             review.validate();
             uploadProfileImage(profileImageFile, dto);
+            if (refs.candidateId() != null) {
+                return registerCandidate(refs.candidateId(), dto, review, ra);
+            }
             Long artistId = artistAdminService.createArtist(dto);
             adminLogService.log(AdminAction.ARTIST_CREATE, "ARTIST", artistId, dto.getName());
             saveInitialReview(artistId, review);
@@ -114,6 +137,20 @@ public class ArtistAdminController {
             return renderCreateFormWithError(List.of("등록 중 오류가 발생했습니다. 다시 시도해주세요."), refs, model);
         }
         return "redirect:/admin/artists";
+    }
+
+    // 아티스트 생성과 출연 기록 이전을 한 트랜잭션으로 처리하고, 옮긴 결과를 후보 상세 화면에 보여준다
+    private String registerCandidate(Long candidateId, ArtistRequestDto dto, AdminReviewDto review,
+                                     RedirectAttributes ra) {
+        ArtistCandidateRegistrationService.Result result =
+                artistCandidateRegistrationService.registerAsNewArtist(candidateId, dto);
+        adminLogService.log(AdminAction.ARTIST_CREATE, "ARTIST", result.artistId(), dto.getName());
+        adminLogService.log(AdminAction.ARTIST_CANDIDATE_REGISTER, "ARTIST_CANDIDATE", candidateId,
+                "artistId=" + result.artistId() + " 출연 기록 " + result.transfer().getSummary());
+        saveInitialReview(result.artistId(), review);
+        ra.addFlashAttribute("successMessage", "'" + dto.getName() + "' 아티스트를 등록하고 출연 기록을 옮겼습니다.");
+        ra.addFlashAttribute("bulkResult", result.transfer());
+        return CandidateRedirects.detail(candidateId);
     }
 
     private static boolean hasFile(MultipartFile file) {
@@ -174,6 +211,7 @@ public class ArtistAdminController {
     private static void addSuggestionRefs(Model model, SuggestionRefs refs) {
         model.addAttribute("suggestionId", refs.suggestionId());
         model.addAttribute("unmatchedSuggestionId", refs.unmatchedSuggestionId());
+        model.addAttribute("candidateId", refs.candidateId());
     }
 
     @GetMapping

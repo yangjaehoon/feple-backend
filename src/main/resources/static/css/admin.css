@@ -2042,3 +2042,13 @@ a:focus-visible {
 /* ── 페스티벌 상세: 한 섹션만 보기 ── */
 .detail-nav-label { padding: 8px 12px; font-size: 12px; font-weight: 700; color: var(--muted); align-self: center; }
 .detail-nav-link.active { background: var(--primary-lt); color: var(--primary-dk); }
+
+/* ── 후보 아티스트 ── */
+.candidate-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.candidate-filter .compact-input { width: 220px; }
+.candidate-aliases { display: block; color: var(--muted); }
+/* 서로 다른 페스티벌에 기준 횟수 이상 나온 "등록 대기" 후보 */
+.row-ready { background: var(--accent-bg); }
+.row-ready td:first-child { box-shadow: inset 3px 0 0 var(--warning-text); }
+.candidate-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.candidate-actions form { display: flex; gap: 6px; align-items: center; }

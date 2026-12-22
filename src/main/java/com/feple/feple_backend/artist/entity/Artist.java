@@ -1,5 +1,6 @@
 package com.feple.feple_backend.artist.entity;
 
+import com.feple.feple_backend.artist.ArtistNameMatcher;
 import com.feple.feple_backend.global.MusicGenre;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -116,6 +117,13 @@ public class Artist {
 
     public void updateNameEn(String nameEn) {
         this.nameEn = nameEn;
+    }
+
+    /** 이름·영문명·별명에 아직 없는 표기만 별명으로 더한다(대소문자·띄어쓰기 무시) */
+    public void addMissingAliases(List<String> names) {
+        names.stream()
+                .filter(text -> !ArtistNameMatcher.hasAnyName(this, List.of(ArtistNameMatcher.normalize(text))))
+                .forEach(aliases::add);
     }
 
 }

@@ -137,6 +137,19 @@ public class ArtistFestivalService {
     @Transactional
     public LinkArtistsResult linkArtistsToFestival(Long festivalId, List<Long> artistIds,
                                                      Map<Long, List<LocalDate>> performanceDatesByArtistId) {
+        return link(festivalId, artistIds, performanceDatesByArtistId, true);
+    }
+
+    // 후보 아티스트의 출연 기록을 옮길 때 쓴다. 이미 지난 입력을 옮기는 것이라 시작 전 페스티벌이어도
+    // 팔로워에게 "라인업 추가" 알림을 보내지 않는다.
+    @Transactional
+    public LinkArtistsResult linkArtistsWithoutNotification(Long festivalId, List<Long> artistIds,
+                                                             Map<Long, List<LocalDate>> performanceDatesByArtistId) {
+        return link(festivalId, artistIds, performanceDatesByArtistId, false);
+    }
+
+    private LinkArtistsResult link(Long festivalId, List<Long> artistIds,
+                                   Map<Long, List<LocalDate>> performanceDatesByArtistId, boolean notifyFollowers) {
         if (artistIds == null || artistIds.isEmpty()) return new LinkArtistsResult(0, 0, 0);
 
         Festival festival = EntityLoader.getOrThrow(festivalRepository::findById, festivalId, "페스티벌");
@@ -151,7 +164,7 @@ public class ArtistFestivalService {
         artistFestivalRepository.saveAll(batch.toSave());
 
         // 트랜잭션 커밋 후에만 알림 발송 — 아직 시작 전인 페스티벌에만 발송
-        if (isBeforeFestivalStart(festival)) {
+        if (notifyFollowers && isBeforeFestivalStart(festival)) {
             batch.addedArtists().forEach(artist -> publishArtistAddedEvent(artist, festival));
         }
         return new LinkArtistsResult(batch.addedArtists().size(), batch.duplicates(), batch.errors());

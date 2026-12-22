@@ -10,8 +10,10 @@ import com.feple.feple_backend.artist.service.ArtistAdminService;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalCreateRequestDto;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
+import com.feple.feple_backend.artistfestival.service.LineupBulkService;
 import com.feple.feple_backend.festival.dto.FestivalResponseDto;
 import com.feple.feple_backend.festival.service.FestivalAdminService;
+import com.feple.feple_backend.global.bulk.BulkResult;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -43,6 +46,7 @@ public class FestivalArtistAdminController {
     private final FestivalAdminService festivalService;
     private final ArtistAdminService artistService;
     private final ArtistFestivalService artistFestivalService;
+    private final LineupBulkService lineupBulkService;
     private final AdminLogService adminLogService;
 
     @GetMapping("/new")
@@ -85,6 +89,24 @@ public class FestivalArtistAdminController {
                 "아티스트 추가 중 오류가 발생했습니다.",
                 ra);
         return AdminFestivalRedirects.detail(festivalId);
+    }
+
+    // "날짜, 아티스트" 줄로 라인업을 한 번에 넣는다. 결과는 줄마다 보여준다(fragments :: alerts의 bulkResult).
+    @PostMapping("/bulk")
+    public String addLineupInBulk(@PathVariable Long festivalId,
+                                  @ModelAttribute LineupBulkForm form,
+                                  RedirectAttributes ra) {
+        AdminActionUtils.tryBulkAction(
+                () -> {
+                    BulkResult result = lineupBulkService.addLineup(festivalId, form.toInput());
+                    adminLogService.log(AdminAction.FESTIVAL_ARTIST_ADD, "FESTIVAL", festivalId,
+                            "라인업 일괄 입력 " + result.getSummary());
+                    return result;
+                },
+                e -> log.error("라인업 일괄 입력 실패: festivalId={}", festivalId, e),
+                "라인업 일괄 입력 중 오류가 발생했습니다.",
+                ra);
+        return AdminFestivalRedirects.artists(festivalId);
     }
 
     private void applyFlashMessage(ArtistFestivalService.LinkArtistsResult result, RedirectAttributes ra) {

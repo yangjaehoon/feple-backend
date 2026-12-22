@@ -85,6 +85,12 @@ public class TimetableService {
         return TimetableEntryResponseDto.from(saved);
     }
 
+    /** 이 페스티벌에 이미 등록된 공연들. 일괄 입력·후보 이전이 같은 공연을 두 번 넣지 않게 확인한다. */
+    @Transactional(readOnly = true)
+    public Set<PerformanceKey> getPerformanceKeys(Long festivalId) {
+        return PerformanceKey.of(timetableRepository.findByFestivalIdWithStage(festivalId));
+    }
+
     public Festival getFestivalOrThrow(Long festivalId) {
         return EntityLoader.getOrThrow(festivalRepository::findById, festivalId, "페스티벌");
     }

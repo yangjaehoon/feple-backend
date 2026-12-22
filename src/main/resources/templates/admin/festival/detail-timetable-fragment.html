@@ -58,6 +58,7 @@
                     한 줄에 "날짜, 스테이지, 아티스트, 시작, 종료" 형식으로 최대 200줄.
                     종료를 비우면 시작 <span th:text="${defaultPerformanceMinutes}"></span>분 뒤로 계산하고 "종료 추정"으로 표시합니다.
                     아티스트는 이름·영문명·별명으로 찾으며, 라인업에 없으면 라인업에도 추가합니다(시작 전 페스티벌이면 팔로워에게 알림이 갑니다).
+                    등록되지 않은 아티스트는 아래 "후보로 저장"을 선택하지 않으면 그 줄이 실패합니다.
                     이미 등록된 공연은 건너뛰고, 실패한 줄은 이유를 알려줍니다.
                 </div>
             </div>
@@ -74,6 +75,17 @@
                 </label>
                 <div id="createMissingStages-hint" class="hint">
                     철자가 다르면 다른 스테이지로 추가되니, 결과에서 "(새 스테이지)" 표시를 확인하세요. 대소문자·띄어쓰기 차이는 같은 스테이지로 봅니다.
+                </div>
+            </div>
+            <div class="form-field">
+                <label class="form-label">
+                    <input type="checkbox" name="saveUnregisteredAsCandidates" value="true"
+                           aria-describedby="timetableSaveCandidates-hint"/>
+                    <span th:text="${saveUnregisteredLabel}"></span>
+                </label>
+                <div id="timetableSaveCandidates-hint" class="hint">
+                    아티스트 DB에 없는 이름의 줄을 실패로 두지 않고 <a th:href="@{/admin/artist-candidates}">후보 아티스트</a>의 출연 기록으로 저장합니다.
+                    이름·영문명·별명이 같은 후보가 있으면 그 후보에 붙습니다. 나중에 아티스트로 등록하면 라인업·타임테이블로 옮겨집니다.
                 </div>
             </div>
             <button type="submit" class="btn btn-primary" aria-label="타임테이블 한 번에 입력">한 번에 입력</button>

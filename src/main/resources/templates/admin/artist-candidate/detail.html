@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments :: head('후보 아티스트 상세')}"></head>
+<body>
+<div th:insert="~{admin/fragments :: navbar('artist-candidates')}"></div>
+<div class="main-content" th:with="summary=${candidate.summary}, registered=${candidate.summary.status.name() == 'REGISTERED'}">
+    <div th:replace="~{admin/fragments :: pageHeader2(${summary.name}, '후보 아티스트', @{/admin/artist-candidates}, '상세')}"></div>
+
+    <div class="content-area">
+        <div th:insert="~{admin/fragments :: alerts}"></div>
+
+        <!-- 요약과 다음 할 일 -->
+        <div class="card card-mb">
+            <div class="card-header">
+                <div class="card-title">
+                    <span th:text="${summary.name}"></span>
+                    <span th:if="${summary.readyToRegister}" class="badge badge-warning">등록 대기</span>
+                    <span th:unless="${summary.readyToRegister}" class="badge"
+                          th:classappend="${registered} ? 'badge-success' : (${summary.status.name() == 'IGNORED'} ? 'badge-ended' : 'badge-primary')"
+                          th:text="${summary.status.label}"></span>
+                </div>
+            </div>
+            <div class="card-body">
+                <p>
+                    출연 페스티벌 <strong th:text="${summary.festivalCount}"></strong>곳 ·
+                    총 출연 <strong th:text="${summary.appearanceCount}"></strong>건 ·
+                    최근 출연일 <span th:text="${summary.latestPerformanceDate != null ? summary.latestPerformanceDate : '—'}"></span>
+                </p>
+                <p th:if="${registered}" class="hint">
+                    아티스트로 등록되어 출연 기록을 라인업·타임테이블로 옮겼습니다.
+                    <a th:href="@{/admin/artists/{id}/edit(id=${summary.registeredArtistId})}">등록된 아티스트 보기</a>
+                </p>
+
+                <div th:unless="${registered}" class="candidate-actions">
+                    <a th:href="@{/admin/artists/new(candidateId=${summary.id})}" class="btn btn-success"
+                       aria-label="아티스트로 등록">아티스트로 등록</a>
+                    <form th:if="${summary.status.name() == 'PENDING'}"
+                          th:action="@{/admin/artist-candidates/{id}/ignore(id=${summary.id})}" method="post"
+                          th:attr="data-confirm=|'${summary.name}'을(를) 후보에서 제외할까요? 같은 이름이 다시 입력되면 기록은 계속 쌓입니다.|">
+                        <button type="submit" class="btn btn-ghost-danger" aria-label="후보에서 제외">후보에서 제외</button>
+                    </form>
+                    <form th:if="${summary.status.name() == 'IGNORED'}"
+                          th:action="@{/admin/artist-candidates/{id}/restore(id=${summary.id})}" method="post">
+                        <button type="submit" class="btn btn-secondary" aria-label="다시 후보로">다시 후보로</button>
+                    </form>
+                </div>
+                <p th:unless="${registered}" class="hint">
+                    "아티스트로 등록"을 누르면 이름·영문명·별명이 채워진 등록 폼이 열립니다. 저장하면 아래 출연 기록이
+                    라인업·타임테이블로 옮겨지고, 이미 같은 날짜·시작 시간의 공연이 있는 기록은 건너뜁니다.
+                    옮길 때는 팔로워에게 라인업 추가 알림을 보내지 않습니다.
+                </p>
+            </div>
+        </div>
+
+        <!-- 이름이 같은 정식 아티스트가 있으면 새로 등록하지 않고 병합한다 -->
+        <div th:unless="${registered}" class="card card-mb">
+            <div class="card-header">
+                <div class="card-title">기존 아티스트에 병합</div>
+            </div>
+            <div class="card-body">
+                <p class="hint">
+                    이미 등록된 아티스트와 같은 팀이면 병합하세요. 출연 기록을 그 아티스트의 라인업·타임테이블로 옮기고,
+                    후보의 이름·영문명·별명을 그 아티스트의 별명에 더해 다음부터는 같은 표기로도 찾습니다.
+                </p>
+                <div th:if="${not #lists.isEmpty(sameNameArtists)}" class="card-mb">
+                    <div class="form-label">이름이 같은 아티스트</div>
+                    <ul>
+                        <li th:each="artist : ${sameNameArtists}">
+                            <form th:action="@{/admin/artist-candidates/{id}/merge-artist(id=${summary.id})}" method="post"
+                                  th:attr="data-confirm=|'${summary.name}'을(를) '${artist.name}' 아티스트에 병합할까요?|">
+                                <input type="hidden" name="artistId" th:value="${artist.id}"/>
+                                <a th:href="@{/admin/artists/{id}/edit(id=${artist.id})}" target="_blank"
+                                   th:text="${artist.name + (artist.nameEn != null ? ' (' + artist.nameEn + ')' : '')}"></a>
+                                <button type="submit" class="btn btn-primary btn-sm"
+                                        th:aria-label="|${artist.name}에 병합|">이 아티스트에 병합</button>
+                            </form>
+                        </li>
+                    </ul>
+                </div>
+                <form id="merge-artist-form" th:action="@{/admin/artist-candidates/{id}/merge-artist(id=${summary.id})}"
+                      method="post" th:attr="data-confirm=|'${summary.name}'을(를) 선택한 아티스트에 병합할까요?|">
+                    <div class="form-label" id="merge-artist-label">다른 아티스트 찾기</div>
+                    <div id="merge-artist-combobox"></div>
+                    <div id="merge-artist-error" class="field-error" role="alert">병합할 아티스트를 검색해서 선택해주세요.</div>
+                    <input type="hidden" name="artistId" id="merge-artist-id"/>
+                    <button type="submit" class="btn btn-secondary btn-sm" aria-label="선택한 아티스트에 병합">선택한 아티스트에 병합</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- 출연 기록 -->
+        <div class="card card-mb">
+            <div class="card-header">
+                <div class="card-title">
+                    출연 기록
+                    <span class="card-count" th:text="${#lists.size(candidate.appearances)}"></span>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>페스티벌</th>
+                        <th class="col-w110">날짜</th>
+                        <th class="col-w120">스테이지</th>
+                        <th class="col-w140">시간</th>
+                        <th>출처</th>
+                        <th class="col-w80" th:unless="${registered}">삭제</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="a : ${candidate.appearances}">
+                        <td>
+                            <a th:href="@{/admin/festivals/{id}(id=${a.festivalId})}" th:text="${a.festivalTitle}"></a>
+                        </td>
+                        <td th:text="${a.performanceDate != null ? a.performanceDate : '날짜 미정'}"></td>
+                        <td th:text="${a.stageName != null ? a.stageName : '—'}"></td>
+                        <td>
+                            <span th:if="${a.startTime == null}" class="hint">라인업만</span>
+                            <span th:if="${a.startTime != null}"
+                                  th:text="${a.startTime} + (${a.endTime != null} ? ' ~ ' + ${a.endTime} : '') + (${a.endTimeEstimated} ? ' (추정)' : '')"></span>
+                        </td>
+                        <td class="td-sub">
+                            <!-- http·https 주소만 링크로 연다 -->
+                            <a th:if="${a.sourceLink() != null}" th:href="${a.sourceLink()}" target="_blank" rel="noopener noreferrer"
+                               th:text="${a.sourceLink()}"></a>
+                            <span th:if="${a.sourceLink() == null}" th:text="${a.sourceUrl != null ? a.sourceUrl : '—'}"></span>
+                        </td>
+                        <td th:unless="${registered}">
+                            <form th:action="@{/admin/artist-candidates/{id}/appearances/{aid}/delete(id=${summary.id}, aid=${a.id})}"
+                                  method="post"
+                                  th:attr="data-confirm=|${a.festivalTitle} 출연 기록을 삭제할까요?|">
+                                <button type="submit" class="btn btn-ghost-danger btn-sm"
+                                        th:aria-label="|${a.festivalTitle} ${a.performanceDate} 출연 기록 삭제|">삭제</button>
+                            </form>
+                        </td>
+                    </tr>
+                    <tr th:replace="${#lists.isEmpty(candidate.appearances)} ? ~{admin/fragments :: emptyRow(6, '출연 기록이 없습니다.')} : ~{}"></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 이름 수정 -->
+        <div th:unless="${registered}" class="card card-mb">
+            <div class="card-header">
+                <div class="card-title">이름 수정</div>
+            </div>
+            <div class="card-body">
+                <form th:action="@{/admin/artist-candidates/{id}/edit(id=${summary.id})}" method="post" class="form-grid">
+                    <div class="form-group">
+                        <label for="candidate-name">이름 <span class="required-star">*</span></label>
+                        <input type="text" id="candidate-name" name="name" th:value="${summary.name}" maxlength="200" required/>
+                    </div>
+                    <div class="form-group">
+                        <label for="candidate-name-en">영문명</label>
+                        <input type="text" id="candidate-name-en" name="nameEn" th:value="${summary.nameEn}" maxlength="200"/>
+                    </div>
+                    <div class="form-group">
+                        <label for="candidate-aliases">별명 <span class="hint">쉼표(,)로 구분. 일괄 입력에서 이 표기로 적어도 이 후보에 붙습니다.</span></label>
+                        <input type="text" id="candidate-aliases" name="aliases" th:value="${summary.aliases}" maxlength="500"/>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">이름 저장</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- 표기만 다른 같은 팀 합치기 -->
+        <div th:unless="${registered}" class="card card-mb">
+            <div class="card-header">
+                <div class="card-title">다른 후보 합치기</div>
+            </div>
+            <div class="card-body">
+                <p class="hint">표기가 달라 따로 쌓인 같은 팀을 이 후보로 합칩니다. 선택한 후보의 이름은 별명으로 남고, 출연 기록은 이 후보로 옮긴 뒤 선택한 후보는 지웁니다.</p>
+                <form th:if="${not #lists.isEmpty(mergeOptions)}"
+                      th:action="@{/admin/artist-candidates/{id}/merge(id=${summary.id})}" method="post"
+                      class="candidate-actions"
+                      th:attr="data-confirm=|선택한 후보를 '${summary.name}'(으)로 합칠까요?|">
+                    <select name="sourceId" aria-label="합칠 후보" required>
+                        <option value="">합칠 후보 선택</option>
+                        <option th:each="o : ${mergeOptions}" th:value="${o.id}"
+                                th:text="${o.name + (o.nameEn != null ? ' (' + o.nameEn + ')' : '') + ' · 페스티벌 ' + o.festivalCount + '곳'}"></option>
+                    </select>
+                    <button type="submit" class="btn btn-secondary" aria-label="이 후보로 합치기">이 후보로 합치기</button>
+                </form>
+                <p th:if="${#lists.isEmpty(mergeOptions)}" class="hint">합칠 수 있는 다른 후보가 없습니다.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script th:src="@{/js/admin-search-combobox.js}"></script>
+<script th:src="@{/js/admin-artist-candidate.js}"></script>
+<script th:inline="javascript">
+/*<![CDATA[*/
+window.AdminArtistCandidate && window.AdminArtistCandidate.initMergeArtist({
+    artists: /*[[${allArtists}]]*/ []
+});
+/*]]>*/
+</script>
+</body>
+</html>
