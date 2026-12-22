@@ -57,7 +57,7 @@ class TimetableBulkServiceTest {
     void setUp() {
         service = new TimetableBulkService(timetableService, stageService, artistFestivalService, artistRepository,
                 new TimetableBulkWriter(festivalRepository, timetableRepository, timetableService, artistFestivalService,
-                        adminReviewService));
+                        adminReviewService, stageService));
         given(timetableService.getFestivalOrThrow(7L)).willReturn(festival);
         given(festivalRepository.findByIdForUpdate(7L)).willReturn(Optional.of(festival));
         given(stageService.getStages(7L)).willReturn(List.of(
@@ -72,14 +72,17 @@ class TimetableBulkServiceTest {
                 .willReturn(List.of(ArtistFestivalResponseDto.builder().artistId(3L).artistName("하루").build()));
     }
 
+    private static TimetableBulkService.BulkInput input(String text, String sourceUrl) {
+        return new TimetableBulkService.BulkInput(text, sourceUrl, false);
+    }
+
     private static List<Status> statuses(BulkResult result) {
         return result.rows().stream().map(BulkResult.Row::status).toList();
     }
 
     @Test
     void 이름_영문명_별명으로_찾고_라인업에_추가한_뒤_공연을_저장한다() {
-        BulkResult result = service.addEntries(7L,
-                "날짜,스테이지,아티스트,시작,종료\n2026-08-07,main stage,iu,19:00,20:00\n2026.8.8\t\t이지은\t9:30", "https://src.example");
+        BulkResult result = service.addEntries(7L, input("날짜,스테이지,아티스트,시작,종료\n2026-08-07,main stage,iu,19:00,20:00\n2026.8.8\t\t이지은\t9:30", "https://src.example"));
 
         assertThat(statuses(result)).containsExactly(Status.ADDED, Status.ADDED);
         assertThat(result.rows().get(1).detail()).contains("09:30 ~ 10:10 (종료 추정)", "스테이지 미지정");
@@ -97,15 +100,14 @@ class TimetableBulkServiceTest {
                 .artistName("아이유").festivalDate(LocalDate.of(2026, 8, 7))
                 .startTime(LocalTime.of(19, 0)).endTime(LocalTime.of(20, 0)).build()));
 
-        BulkResult result = service.addEntries(7L,
-                "2026-08-07,,아이유,19:00\n2026-08-07,,아이유,22:00\n2026-08-07,,아이유,22:00", "https://src.example");
+        BulkResult result = service.addEntries(7L, input("2026-08-07,,아이유,19:00\n2026-08-07,,아이유,22:00\n2026-08-07,,아이유,22:00", "https://src.example"));
 
         assertThat(statuses(result)).containsExactly(Status.SKIPPED, Status.ADDED, Status.SKIPPED);
     }
 
     @Test
     void 이름이_같은_아티스트는_라인업에_있는_쪽으로_정한다() {
-        BulkResult result = service.addEntries(7L, "2026-08-07,,하루,19:00", "https://src.example");
+        BulkResult result = service.addEntries(7L, input("2026-08-07,,하루,19:00", "https://src.example"));
 
         assertThat(statuses(result)).containsExactly(Status.ADDED);
         then(artistFestivalService).should().linkArtistsToFestival(7L, List.of(3L));
@@ -113,7 +115,7 @@ class TimetableBulkServiceTest {
 
     @Test
     void 영문명으로_찾은_아티스트와_이름이_같은_다른_사람이_라인업에_있으면_그_줄만_거부한다() {
-        BulkResult result = service.addEntries(7L, "2026-08-07,,Haru,19:00\n2026-08-07,,아이유,19:00", "https://src.example");
+        BulkResult result = service.addEntries(7L, input("2026-08-07,,Haru,19:00\n2026-08-07,,아이유,19:00", "https://src.example"));
 
         assertThat(statuses(result)).containsExactly(Status.FAILED, Status.ADDED);
         assertThat(result.rows().get(0).detail()).contains("이름이 같은 아티스트");
@@ -121,7 +123,7 @@ class TimetableBulkServiceTest {
 
     @Test
     void 자정은_종료_시간으로만_24시로_적을_수_있다() {
-        BulkResult result = service.addEntries(7L, "2026-08-07,,아이유,23:00,24:00\n2026-08-07,,아이유,24:00", "https://src.example");
+        BulkResult result = service.addEntries(7L, input("2026-08-07,,아이유,23:00,24:00\n2026-08-07,,아이유,24:00", "https://src.example"));
 
         assertThat(statuses(result)).containsExactly(Status.ADDED, Status.FAILED);
         assertThat(result.rows().get(0).detail()).contains("23:00 ~ 00:00");
@@ -129,25 +131,55 @@ class TimetableBulkServiceTest {
 
     @Test
     void 잘못된_줄은_이유를_알리고_저장하지_않는다() {
-        BulkResult result = service.addEntries(7L, String.join("\n",
+        BulkResult result = service.addEntries(7L, input(String.join("\n",
                 "8월 7일,,아이유,19:00",
                 "2026-08-10,,아이유,19:00",
                 "2026-08-07,없는무대,아이유,19:00",
                 "2026-08-07,sub,아이유,19:00",
                 "2026-08-07,,모르는가수,19:00",
                 "2026-08-07,,아이유,저녁",
-                "2026-08-07,,아이유,11:00,10:00"), "https://src.example");
+                "2026-08-07,,아이유,11:00,10:00"), "https://src.example"));
 
         assertThat(statuses(result)).containsOnly(Status.FAILED);
         assertThat(result.rows()).extracting(BulkResult.Row::detail).satisfiesExactly(
                 detail -> assertThat(detail).contains("형식으로 입력"),
                 detail -> assertThat(detail).contains("기간이 아닌"),
-                detail -> assertThat(detail).contains("없는무대", "Main Stage"),
+                detail -> assertThat(detail).contains("없는무대", "Main Stage", TimetableBulkService.CREATE_MISSING_STAGES_LABEL),
                 detail -> assertThat(detail).contains("이름이 같은 스테이지"),
                 detail -> assertThat(detail).contains("등록되지 않은 아티스트"),
                 detail -> assertThat(detail).contains("시작 시간"),
                 detail -> assertThat(detail).contains("종료 시간은 시작 시간보다"));
         then(timetableService).should(never()).createEntry(any(Festival.class), any());
         then(artistFestivalService).should(never()).linkArtistsToFestival(any(), any());
+    }
+
+    @Test
+    void 선택하면_없는_스테이지를_한_번만_만들고_새_스테이지로_표시한다() {
+        given(stageService.createStage(7L, "Beach")).willReturn(Stage.builder().id(9L).name("Beach").build());
+
+        BulkResult result = service.addEntries(7L, new TimetableBulkService.BulkInput(String.join("\n",
+                "2026-08-07,Beach,아이유,19:00",
+                "2026-08-07,beach ,아이유,21:00",
+                "2026-08-07,Pool,모르는가수,19:00",
+                "2026-08-08,main stage,아이유,19:00"), null, true));
+
+        assertThat(statuses(result)).containsExactly(Status.ADDED, Status.ADDED, Status.FAILED, Status.ADDED);
+        assertThat(result.rows().get(0).detail()).contains("Beach (새 스테이지)");
+        assertThat(result.rows().get(3).detail()).doesNotContain("새 스테이지");
+        // 실패한 줄의 스테이지(Pool)는 만들지 않는다
+        then(stageService).should().createStage(7L, "Beach");
+        then(stageService).should(never()).createStage(7L, "Pool");
+        then(timetableService).should(times(3)).createEntry(eq(festival), requests.capture());
+        assertThat(requests.getAllValues()).extracting(TimetableEntryRequestDto::getStageName)
+                .containsExactly("Beach", "Beach", "Main Stage");
+    }
+
+    @Test
+    void 새_스테이지_이름이_너무_길면_그_줄만_거부한다() {
+        BulkResult result = service.addEntries(7L, new TimetableBulkService.BulkInput(
+                "2026-08-07," + "가".repeat(StageService.MAX_NAME_LENGTH + 1) + ",아이유,19:00", null, true));
+
+        assertThat(statuses(result)).containsExactly(Status.FAILED);
+        then(stageService).should(never()).createStage(any(), any());
     }
 }

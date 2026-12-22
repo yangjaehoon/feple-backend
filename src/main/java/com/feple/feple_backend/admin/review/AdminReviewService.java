@@ -45,12 +45,17 @@ public class AdminReviewService {
         }
     }
 
-    /** 일괄 입력한 내용을 "검수 필요"로 표시한다. 메모와, 새 출처가 없을 때의 기존 출처는 그대로 둔다. */
+    /**
+     * 일괄 입력한 내용을 "검수 필요"로 표시한다. 메모와, 새 출처가 없을 때의 기존 출처는 그대로 둔다.
+     * 이미 "검수 완료"면 상태는 바꾸지 않는다 — 입력할 때마다 관리자가 다시 완료로 돌려놓아야 했다.
+     */
     @Transactional
     public void markNeedsReview(AdminReviewTarget target, Long targetId, String sourceUrl) {
         AdminReviewDto current = getReview(target, targetId);
         boolean hasNewSource = sourceUrl != null && !sourceUrl.isBlank();
-        saveReview(target, targetId, new AdminReviewDto(AdminReviewStatus.NEEDS_REVIEW,
+        AdminReviewStatus status = current.reviewStatus() == AdminReviewStatus.REVIEWED
+                ? AdminReviewStatus.REVIEWED : AdminReviewStatus.NEEDS_REVIEW;
+        saveReview(target, targetId, new AdminReviewDto(status,
                 hasNewSource ? sourceUrl : current.sourceUrl(), current.reviewMemo()));
     }
 }

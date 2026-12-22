@@ -83,10 +83,11 @@ class FestivalTimetableAdminControllerTest {
     @Test
     void 타임테이블_일괄_입력_결과를_전달한다() throws Exception {
         BulkResult result = new BulkResult(List.of(BulkResult.Row.failed("줄", "이유")));
-        given(timetableBulkService.addEntries(1L, "줄", "https://src.example")).willReturn(result);
+        given(timetableBulkService.addEntries(1L,
+                new TimetableBulkService.BulkInput("줄", "https://src.example", true))).willReturn(result);
 
         mockMvc.perform(post("/admin/festivals/1/timetable/bulk").param("timetableText", "줄")
-                        .param("sourceUrl", "https://src.example"))
+                        .param("sourceUrl", "https://src.example").param("createMissingStages", "true"))
                 .andExpect(redirectedUrl("/admin/festivals/1#timetable"))
                 .andExpect(flash().attribute("bulkResult", result));
     }

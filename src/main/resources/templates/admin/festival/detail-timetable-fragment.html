@@ -65,7 +65,16 @@
                 <label class="form-label" for="timetableSourceUrl">출처 URL (선택)</label>
                 <input type="url" id="timetableSourceUrl" name="sourceUrl" maxlength="1000" class="compact-input"
                        placeholder="https://"/>
-                <div class="hint">공연이 추가되면 라인업·타임테이블이 "검수 필요"로 표시됩니다.</div>
+                <div class="hint">공연이 추가되면 라인업·타임테이블이 "검수 필요"로 표시됩니다. 이미 "검수 완료"면 그대로 둡니다.</div>
+            </div>
+            <div class="form-field">
+                <label class="form-label">
+                    <input type="checkbox" name="createMissingStages" value="true" aria-describedby="createMissingStages-hint"/>
+                    <span th:text="${createMissingStagesLabel}"></span>
+                </label>
+                <div id="createMissingStages-hint" class="hint">
+                    철자가 다르면 다른 스테이지로 추가되니, 결과에서 "(새 스테이지)" 표시를 확인하세요. 대소문자·띄어쓰기 차이는 같은 스테이지로 봅니다.
+                </div>
             </div>
             <button type="submit" class="btn btn-primary" aria-label="타임테이블 한 번에 입력">한 번에 입력</button>
         </form>

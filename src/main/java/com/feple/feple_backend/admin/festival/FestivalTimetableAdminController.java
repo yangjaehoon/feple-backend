@@ -60,10 +60,12 @@ public class FestivalTimetableAdminController {
     public String createTimetableEntriesInBulk(@PathVariable Long festivalId,
                                                @RequestParam(defaultValue = "") String timetableText,
                                                @RequestParam(required = false) String sourceUrl,
+                                               @RequestParam(defaultValue = "false") boolean createMissingStages,
                                                RedirectAttributes ra) {
         AdminActionUtils.tryBulkAction(
                 () -> {
-                    BulkResult result = timetableBulkService.addEntries(festivalId, timetableText, sourceUrl);
+                    BulkResult result = timetableBulkService.addEntries(festivalId,
+                            new TimetableBulkService.BulkInput(timetableText, sourceUrl, createMissingStages));
                     adminLogService.log(AdminAction.FESTIVAL_TIMETABLE_ADD, "FESTIVAL", festivalId,
                             "일괄 입력 " + result.getSummary());
                     return result;

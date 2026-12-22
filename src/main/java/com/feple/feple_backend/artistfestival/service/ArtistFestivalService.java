@@ -49,6 +49,9 @@ public class ArtistFestivalService {
     private final KoreaClock koreaClock;
     private final ArtistFestivalRepository artistFestivalRepository;
     private final ArtistFestivalSongRepository artistFestivalSongRepository;
+
+    static final String SETLIST_REMAINS_MESSAGE =
+            "셋리스트가 등록된 아티스트는 라인업에서 제외할 수 없습니다. 셋리스트를 먼저 삭제해주세요.";
     private final FestivalRepository festivalRepository;
     private final ArtistRepository artistRepository;
     private final FileStorageService fileStorageService;
@@ -401,6 +404,10 @@ public class ArtistFestivalService {
     public void removeArtistFromFestival(Long festivalId, Long artistFestivalId) {
         ArtistFestival artistFestival = EntityLoader.getOrThrow(artistFestivalRepository::findById, artistFestivalId, "참여 정보");
         assertBelongsToFestival(artistFestival, festivalId);
+        // 셋리스트는 운영자가 곡마다 입력한 데이터라 함께 지우지 않는다. 남아 있으면 DB도 삭제를 거부한다.
+        if (artistFestivalSongRepository.existsByArtistFestivalId(artistFestivalId)) {
+            throw new InvalidRequestException(SETLIST_REMAINS_MESSAGE);
+        }
         artistFestivalRepository.delete(artistFestival);
     }
 

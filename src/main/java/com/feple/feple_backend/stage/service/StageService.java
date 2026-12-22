@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class StageService {
 
+    public static final int MAX_NAME_LENGTH = 50;
+
     private final StageRepository stageRepository;
     private final FestivalRepository festivalRepository;
     private final TimetableRepository timetableRepository;
@@ -37,8 +39,8 @@ public class StageService {
         if (name == null || name.isBlank()) {
             throw new InvalidRequestException("스테이지 이름을 입력해주세요.");
         }
-        if (name.trim().length() > 50)
-            throw new InvalidRequestException("스테이지 이름은 50자 이하여야 합니다.");
+        if (name.trim().length() > MAX_NAME_LENGTH)
+            throw new InvalidRequestException("스테이지 이름은 " + MAX_NAME_LENGTH + "자 이하여야 합니다.");
         Festival festival = EntityLoader.getOrThrow(festivalRepository::findById, festivalId, "페스티벌");
         int nextOrder = stageRepository.findMaxDisplayOrderByFestivalId(festivalId) + 1;
         Stage stage = Stage.builder()
