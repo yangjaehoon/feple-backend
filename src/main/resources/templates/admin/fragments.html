@@ -65,6 +65,11 @@
            th:classappend="${active == 'reviews'} ? ' active'">
             <span class="sb-icon">✅</span> 검수 모아 보기
         </a>
+        <a sec:authorize="hasAuthority('PERM_FESTIVALS_READ')"
+           th:href="@{/admin/timetable-estimates}" class="sb-link"
+           th:classappend="${active == 'timetable-estimates'} ? ' active'">
+            <span class="sb-icon">⏱</span> 종료 추정 공연
+        </a>
         <!-- 아티스트 권한만 있으면 셋리스트 검수 화면으로 연다 -->
         <a sec:authorize="!hasAuthority('PERM_FESTIVALS_READ') and hasAuthority('PERM_ARTISTS_READ')"
            th:href="@{/admin/artists/reviews/setlists}" class="sb-link"

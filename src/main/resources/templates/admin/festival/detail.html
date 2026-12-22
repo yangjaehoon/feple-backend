@@ -61,6 +61,7 @@ var _geoData = {lat: /*[[${festival.latitude}]]*/ 0, lng: /*[[${festival.longitu
 <script th:if="${section == null or section == 'booths'}" th:src="@{/js/admin-festival-detail-booths.js}"></script>
 <script th:if="${section == null or section == 'artists'}" th:src="@{/js/admin-festival-detail-artists.js}"></script>
 <script th:if="${section == null or section == 'timetable'}" th:src="@{/js/admin-festival-detail-timetable.js}"></script>
+<script th:if="${section == null or section == 'timetable'}" th:src="@{/js/admin-bulk.js}"></script>
 <script th:if="${section == null or section == 'booths'}" th:src="@{'https://maps.googleapis.com/maps/api/js?key=' + ${googleMapsKey} + '&libraries=marker&callback=initBoothMap&loading=async'}" async defer></script>
 </body>
 </html>

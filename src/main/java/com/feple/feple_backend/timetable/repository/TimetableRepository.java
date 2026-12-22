@@ -1,5 +1,6 @@
 package com.feple.feple_backend.timetable.repository;
 
+import com.feple.feple_backend.timetable.dto.TimetableInputBatch;
 import com.feple.feple_backend.timetable.entity.TimetableEntry;
 import java.util.List;
 import java.util.Set;
@@ -18,6 +19,20 @@ public interface TimetableRepository extends JpaRepository<TimetableEntry, Long>
     // stage + artist + members + member.artist JOIN FETCH — N+1 방지
     @Query("SELECT DISTINCT t FROM TimetableEntry t LEFT JOIN FETCH t.stage LEFT JOIN FETCH t.artist LEFT JOIN FETCH t.members m LEFT JOIN FETCH m.artist WHERE t.festival.id = :festivalId ORDER BY t.festivalDate ASC, t.startTime ASC")
     List<TimetableEntry> findByFestivalIdWithStage(@Param("festivalId") Long festivalId);
+
+    // "한 번에 입력" 건마다 저장한 공연 수(최근 입력부터)
+    @Query("SELECT new com.feple.feple_backend.timetable.dto.TimetableInputBatch(t.inputBatchAt, COUNT(t)) "
+            + "FROM TimetableEntry t WHERE t.festival.id = :festivalId AND t.inputBatchAt IS NOT NULL "
+            + "GROUP BY t.inputBatchAt ORDER BY t.inputBatchAt DESC")
+    List<TimetableInputBatch> findInputBatches(@Param("festivalId") Long festivalId);
+
+    // 휴지통에 없는 페스티벌의 "종료 추정" 공연(최근 페스티벌부터, 페스티벌 안에서는 날짜·시간순).
+    // 운영 항목(입장 시작 등)은 종료 시간이 원래 없어 빼고, 스테이지가 연결된 공연은 stageName이 null이다.
+    @Query("SELECT t FROM TimetableEntry t JOIN FETCH t.festival f LEFT JOIN FETCH t.stage LEFT JOIN FETCH t.artist "
+            + "WHERE t.endTimeEstimated = true AND f.deletedAt IS NULL "
+            + "AND (t.stageName IS NULL OR t.stageName <> :announcementStage) "
+            + "ORDER BY f.startDate DESC, f.id DESC, t.festivalDate ASC, t.startTime ASC")
+    List<TimetableEntry> findEstimatedOnLiveFestivals(@Param("announcementStage") String announcementStage);
     @Query("SELECT t FROM TimetableEntry t WHERE t.festival.id = :festivalId AND t.artistName = :artistName")
     List<TimetableEntry> findByFestivalIdAndArtistName(@Param("festivalId") Long festivalId, @Param("artistName") String artistName);
 

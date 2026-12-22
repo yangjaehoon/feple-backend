@@ -20,12 +20,15 @@ import com.feple.feple_backend.timetable.dto.TimetableEntryResponseDto;
 import com.feple.feple_backend.timetable.entity.TimetableEntry;
 import com.feple.feple_backend.timetable.repository.TimetableRepository;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -439,6 +442,75 @@ class TimetableServiceTest {
         assertThatThrownBy(() -> timetableService.updateEntry(1L, 100L, dto))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("종료 시간은 시작 시간보다 늦어야 합니다.");
+    }
+
+    // ── deleteEntries / deleteInputBatch ──────────────────────────────
+
+    @Test
+    void 고른_공연을_한꺼번에_지우고_그날_남은_공연이_없는_출연자만_출연일을_정리한다() {
+        Festival f = festival(1L);
+        TimetableEntry iu = entry(100L, f, "아이유", "메인");
+        TimetableEntry iuEncore = entry(101L, f, "아이유", "서브");
+        TimetableEntry band = entry(102L, f, "잔나비", "메인");
+        given(timetableRepository.findByFestivalIdWithStage(1L)).willReturn(List.of(iu, iuEncore, band));
+
+        int deleted = timetableService.deleteEntries(1L, Arrays.asList(100L, 102L, 999L, null));
+
+        assertThat(deleted).isEqualTo(2);
+        verify(timetableRepository).deleteAll(List.of(iu, band));
+        verify(artistFestivalService).unregisterTimetableDay(1L, "잔나비", LocalDate.of(2026, 8, 1));
+        verify(artistFestivalService, never()).unregisterTimetableDay(1L, "아이유", LocalDate.of(2026, 8, 1));
+    }
+
+    @Test
+    void 고른_공연이_이_페스티벌에_없으면_아무것도_지우지_않는다() {
+        given(timetableRepository.findByFestivalIdWithStage(1L)).willReturn(List.of(entry(100L, festival(1L), "아이유", "메인")));
+
+        assertThat(timetableService.deleteEntries(1L, List.of(555L))).isZero();
+        verify(timetableRepository, never()).deleteAll(any());
+    }
+
+    @Test
+    void 입력_건_취소는_같은_입력_시각의_공연만_지운다() {
+        Festival f = festival(1L);
+        LocalDateTime inputAt = LocalDateTime.of(2026, 12, 22, 15, 44, 50, 123_456_000);
+        TimetableEntry fromBatch = TimetableEntry.builder().id(100L).festival(f).artistName("아이유").stageName("메인")
+                .festivalDate(LocalDate.of(2026, 8, 1)).startTime(LocalTime.of(19, 0)).endTime(LocalTime.of(20, 0))
+                .inputBatchAt(inputAt).build();
+        TimetableEntry manual = entry(101L, f, "잔나비", "메인");
+        given(timetableRepository.findByFestivalIdWithStage(1L)).willReturn(List.of(fromBatch, manual));
+
+        int deleted = timetableService.deleteInputBatch(1L, inputAt);
+
+        assertThat(deleted).isEqualTo(1);
+        verify(timetableRepository).deleteAll(List.of(fromBatch));
+    }
+
+    @Test
+    void 한_번에_입력할_때_받은_입력_시각을_공연에_남긴다() {
+        Festival f = festival(1L);
+        LocalDateTime inputAt = LocalDateTime.of(2026, 12, 22, 15, 0);
+        given(timetableRepository.save(any(TimetableEntry.class))).willAnswer(inv -> inv.getArgument(0));
+        ArgumentCaptor<TimetableEntry> saved = ArgumentCaptor.forClass(TimetableEntry.class);
+
+        timetableService.createEntry(f, requestDto("아이유", null, LocalTime.of(19, 0), LocalTime.of(20, 0)), inputAt);
+
+        verify(timetableRepository).save(saved.capture());
+        assertThat(saved.getValue().getInputBatchAt()).isEqualTo(inputAt);
+    }
+
+    @Test
+    void 종료_추정_모아_보기는_운영_항목을_빼고_페스티벌_정보와_함께_돌려준다() {
+        Festival f = Festival.builder().id(1L).title("락페").endDate(LocalDate.of(2026, 8, 2)).build();
+        given(timetableRepository.findEstimatedOnLiveFestivals(TimetableEntry.ANNOUNCEMENT_SENTINEL))
+                .willReturn(List.of(entry(100L, f, "아이유", "메인")));
+
+        assertThat(timetableService.getEstimatedEntries()).singleElement()
+                .satisfies(row -> {
+                    assertThat(row.festivalTitle()).isEqualTo("락페");
+                    assertThat(row.festivalEndDate()).isEqualTo(LocalDate.of(2026, 8, 2));
+                    assertThat(row.artistName()).isEqualTo("아이유");
+                });
     }
 
     // ── deleteEntry ───────────────────────────────────────────────────

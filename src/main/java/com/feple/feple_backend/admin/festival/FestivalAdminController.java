@@ -371,6 +371,7 @@ public class FestivalAdminController {
                     model.addAttribute("participatingArtists",       detail.participatingArtists());
                     model.addAttribute("participatingArtistsByName", detail.participatingArtistsByName());
                     model.addAttribute("timetableEntries",           detail.timetableEntries());
+                    model.addAttribute("timetableInputBatches",      detail.timetableInputBatches());
                     model.addAttribute("timetableByArtist",          detail.timetableByArtist());
                     model.addAttribute("stages",                     detail.stages());
                     model.addAttribute("booths",                     detail.booths());
