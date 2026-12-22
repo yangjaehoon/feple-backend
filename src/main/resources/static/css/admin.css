@@ -2053,3 +2053,5 @@ a:focus-visible {
 .candidate-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
 .candidate-actions form { display: flex; gap: 6px; align-items: center; }
 .candidate-delete { margin-top: 12px; }
+.ticket-link-bulk { margin: 10px 0 14px; }
+.ticket-link-bulk textarea { width: 100%; margin: 4px 0; }

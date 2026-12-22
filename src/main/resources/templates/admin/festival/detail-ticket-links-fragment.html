@@ -29,6 +29,18 @@
             <button type="submit" class="btn btn-primary btn-nowrap" aria-label="예매 링크 추가">+ 추가</button>
         </form>
 
+        <!-- 한 번에 입력: 한 줄에 "이름, URL" -->
+        <details class="ticket-link-bulk">
+            <summary>한 번에 입력</summary>
+            <form th:action="@{/admin/festivals/{id}/ticket-links/bulk(id=${festival.id})}" method="post">
+                <label class="form-label-sm" for="ticket-link-text">한 줄에 "이름, URL" (이름은 생략 가능, 최대 <span th:text="${ticketLinkBulkMax}"></span>줄)</label>
+                <textarea id="ticket-link-text" name="ticketLinkText" rows="5" class="compact-input"
+                          placeholder="인터파크, https://tickets.interpark.com/...&#10;YES24, https://ticket.yes24.com/...&#10;https://www.melonticket.co.kr/..."></textarea>
+                <p class="hint">이미 등록된 URL과 같은 줄은 건너뜁니다. 탭으로 나눈 스프레드시트 붙여넣기도 됩니다.</p>
+                <button type="submit" class="btn btn-primary btn-sm" aria-label="예매 링크 한 번에 추가">한 번에 추가</button>
+            </form>
+        </details>
+
         <!-- 링크 목록 -->
         <div class="table-wrap">
             <table>

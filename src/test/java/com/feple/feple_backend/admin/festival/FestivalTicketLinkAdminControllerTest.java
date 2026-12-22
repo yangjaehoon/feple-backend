@@ -6,7 +6,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.feple.feple_backend.admin.log.AdminLogService;
+import com.feple.feple_backend.global.bulk.BulkResult;
 import com.feple.feple_backend.ticketlink.service.FestivalTicketLinkService;
+import com.feple.feple_backend.ticketlink.service.TicketLinkBulkService;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,6 +23,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class FestivalTicketLinkAdminControllerTest {
 
     @Mock FestivalTicketLinkService ticketLinkService;
+    @Mock TicketLinkBulkService ticketLinkBulkService;
     @Mock AdminLogService adminLogService;
 
     @InjectMocks FestivalTicketLinkAdminController controller;
@@ -29,6 +33,18 @@ class FestivalTicketLinkAdminControllerTest {
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+    }
+
+    // ── POST /admin/festivals/{festivalId}/ticket-links/bulk ───────────────────
+
+    @Test
+    void 예매_링크_일괄_입력_결과를_줄마다_전달한다() throws Exception {
+        BulkResult result = new BulkResult(List.of(BulkResult.Row.added("인터파크, https://a.example", "추가")));
+        given(ticketLinkBulkService.addLinks(1L, "인터파크, https://a.example")).willReturn(result);
+
+        mockMvc.perform(post("/admin/festivals/1/ticket-links/bulk").param("ticketLinkText", "인터파크, https://a.example"))
+                .andExpect(redirectedUrl("/admin/festivals/1#ticket-links"))
+                .andExpect(flash().attribute("bulkResult", result));
     }
 
     // ── POST /admin/festivals/{festivalId}/ticket-links ────────────────────────

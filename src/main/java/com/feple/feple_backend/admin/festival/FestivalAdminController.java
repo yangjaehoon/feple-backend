@@ -23,6 +23,7 @@ import com.feple.feple_backend.festival.suggestion.service.FestivalSuggestionAdm
 import com.feple.feple_backend.global.MusicGenre;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.global.exception.ResourceNotFoundException;
+import com.feple.feple_backend.ticketlink.service.TicketLinkBulkService;
 import com.feple.feple_backend.timetable.entity.PerformanceTime;
 import com.feple.feple_backend.timetable.service.TimetableBulkService;
 import jakarta.validation.Valid;
@@ -340,6 +341,7 @@ public class FestivalAdminController {
                     model.addAttribute("defaultPerformanceMinutes",  PerformanceTime.DEFAULT_MINUTES);
                     model.addAttribute("createMissingStagesLabel",   TimetableBulkService.CREATE_MISSING_STAGES_LABEL);
                     model.addAttribute("saveUnregisteredLabel",      ArtistCandidateService.SAVE_UNREGISTERED_LABEL);
+                    model.addAttribute("ticketLinkBulkMax",          TicketLinkBulkService.MAX_LINES);
                     model.addAttribute("ratingStats",                detail.ratingStats());
                     model.addAttribute("festivalReview", adminReviewService.getReview(AdminReviewTarget.FESTIVAL, id));
                     model.addAttribute("lineupReview", adminReviewService.getReview(AdminReviewTarget.LINEUP, id));

@@ -6,8 +6,10 @@ import com.feple.feple_backend.admin.log.AdminAction;
 import com.feple.feple_backend.admin.log.AdminLogService;
 import com.feple.feple_backend.admin.support.AdminActionUtils;
 import com.feple.feple_backend.admin.support.BindingResultUtils;
+import com.feple.feple_backend.global.bulk.BulkResult;
 import com.feple.feple_backend.ticketlink.dto.TicketLinkRequestDto;
 import com.feple.feple_backend.ticketlink.service.FestivalTicketLinkService;
+import com.feple.feple_backend.ticketlink.service.TicketLinkBulkService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Slf4j
@@ -29,6 +32,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class FestivalTicketLinkAdminController {
 
     private final FestivalTicketLinkService ticketLinkService;
+    private final TicketLinkBulkService ticketLinkBulkService;
     private final AdminLogService adminLogService;
 
     @PostMapping
@@ -48,6 +52,24 @@ public class FestivalTicketLinkAdminController {
                 "예매 링크가 추가되었습니다.",
                 e -> log.error("예매 링크 추가 실패 festivalId={}", festivalId, e),
                 "예매 링크 추가에 실패했습니다.",
+                ra);
+        return AdminFestivalRedirects.ticketLinks(festivalId);
+    }
+
+    // 한 줄에 "이름, URL"로 여러 링크를 한 번에 넣는다. 결과는 줄마다 보여준다.
+    @PostMapping("/bulk")
+    public String addTicketLinksInBulk(@PathVariable Long festivalId,
+                                       @RequestParam(name = "ticketLinkText", required = false) String text,
+                                       RedirectAttributes ra) {
+        AdminActionUtils.tryBulkAction(
+                () -> {
+                    BulkResult result = ticketLinkBulkService.addLinks(festivalId, text);
+                    adminLogService.log(AdminAction.FESTIVAL_TICKET_LINK_ADD, "FESTIVAL", festivalId,
+                            "예매 링크 일괄 입력 " + result.getSummary());
+                    return result;
+                },
+                e -> log.error("예매 링크 일괄 입력 실패 festivalId={}", festivalId, e),
+                "예매 링크 일괄 입력 중 오류가 발생했습니다.",
                 ra);
         return AdminFestivalRedirects.ticketLinks(festivalId);
     }
