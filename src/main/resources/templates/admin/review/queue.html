@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments :: head('검수 모아 보기')}"></head>
+<body>
+<div th:insert="~{admin/fragments :: navbar('reviews')}"></div>
+<div class="main-content">
+    <div th:replace="~{admin/fragments :: pageHeader('검수 모아 보기', '페스티벌')}"></div>
+
+    <div class="content-area">
+        <div th:insert="~{admin/fragments :: alerts}"></div>
+
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <span th:text="${target.label}"></span>
+                    <span class="card-count" th:text="${reviewItemsPage.totalElements}"></span>
+                </div>
+            </div>
+            <div class="card-body">
+                <p class="hint">
+                    페스티벌 정보·라인업·셋리스트에 붙은 검수 상태를 종류별로 모았습니다. "바로가기"로 내용을 확인한 뒤
+                    확인한 항목을 골라 한꺼번에 "검수 완료"로 바꿀 수 있습니다. 최근에 바뀐 순서이고, 삭제된
+                    페스티벌·아티스트의 항목은 보이지도 세지도 않습니다. 탭은 권한이 있는 종류만 보입니다.
+                </p>
+                <form th:action="${queueUrl}" method="get" class="candidate-filter" aria-label="검수 상태로 거르기">
+                    <input type="hidden" name="target" th:value="${target.name()}"/>
+                    <label for="review-status">상태</label>
+                    <select id="review-status" name="status">
+                        <option th:each="s : ${allStatuses}" th:value="${s.name()}" th:text="${s.label}"
+                                th:selected="${selectedStatus == s}"></option>
+                    </select>
+                    <button type="submit" class="btn btn-secondary btn-sm">보기</button>
+                </form>
+            </div>
+
+            <!-- 종류 탭. 숫자는 고른 상태의 건수 -->
+            <div class="type-tab-wrap" role="group" aria-label="검수 대상 종류">
+                <a th:each="tab : ${tabs}" th:href="${tab.href}"
+                   class="type-tab" th:classappend="${tab.active} ? ' active'"
+                   th:text="${tab.external} ? |${tab.label} ${tab.count} ↗| : |${tab.label} ${tab.count}|"
+                   th:title="${tab.external} ? '아티스트 목록의 검수 필요 필터로 이동합니다' : null"></a>
+            </div>
+
+            <form id="bulk-form" th:action="${bulkUrl}" method="post">
+                <input type="hidden" name="target" th:value="${target.name()}"/>
+                <input type="hidden" name="status" th:value="${selectedStatus.name()}"/>
+            </form>
+            <div class="bulk-toolbar" id="bulk-toolbar" data-unit="건">
+                <span class="bulk-count" id="select-count">0건 선택됨</span>
+                <label for="bulk-action" class="sr-only">선택한 항목에 적용할 검수 상태</label>
+                <select id="bulk-action" name="action" form="bulk-form" class="compact-input">
+                    <option th:each="a : ${bulkActions}" th:value="${a.name()}" th:text="${a.label}"
+                            th:selected="${a.name() == 'REVIEWED'}"></option>
+                </select>
+                <button type="submit" form="bulk-form" class="btn btn-primary btn-sm">적용</button>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                    <tr>
+                        <th class="col-w36 cell-tight">
+                            <input type="checkbox" id="select-all" title="전체 선택" aria-label="전체 선택" class="cb-input"/>
+                        </th>
+                        <th>대상</th>
+                        <th class="col-w220">출처</th>
+                        <th class="col-w220">메모</th>
+                        <th class="col-w140">바뀐 시각</th>
+                        <th class="col-w90">확인</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="item : ${reviewItemsPage.content}">
+                        <td class="cell-tight">
+                            <input type="checkbox" name="ids" th:value="${item.targetId}" form="bulk-form"
+                                   class="row-check cb-input" th:aria-label="|${item.title} 선택|"/>
+                        </td>
+                        <td>
+                            <div class="cell-primary" th:text="${item.title}"></div>
+                            <div class="cell-secondary" th:if="${item.subtitle != null}" th:text="${item.subtitle}"></div>
+                        </td>
+                        <td class="cell-secondary">
+                            <a th:if="${item.review.sourceLink() != null}" th:href="${item.review.sourceLink()}"
+                               target="_blank" rel="noopener noreferrer" th:text="${item.review.sourceLink()}"></a>
+                            <span th:if="${item.review.sourceLink() == null}">—</span>
+                        </td>
+                        <td class="cell-secondary" th:text="${item.review.reviewMemo != null ? item.review.reviewMemo : '—'}"></td>
+                        <td class="cell-secondary" th:text="${#temporals.format(item.updatedAt, 'yyyy-MM-dd HH:mm')}"></td>
+                        <td>
+                            <a th:href="${item.link}" class="btn btn-secondary btn-sm"
+                               th:aria-label="|${item.title} 확인하러 가기|">바로가기</a>
+                        </td>
+                    </tr>
+                    <tr th:replace="${reviewItemsPage.totalElements == 0} ? ~{admin/fragments :: emptyRow(6, '해당하는 항목이 없습니다.')} : ~{}"></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div th:insert="~{admin/fragments :: pagination(${reviewItemsPage}, ${queueUrl}, ${pageParams})}"></div>
+        </div>
+    </div>
+</div>
+<script th:src="@{/js/admin-bulk.js}"></script>
+</body>
+</html>

@@ -51,6 +51,17 @@ public class AdminReview {
         this.targetId = targetId;
     }
 
+    /** 상태만 바꾸고 출처·메모는 그대로 둔다. status가 null이면 검수 표시를 지운다. */
+    void changeStatus(AdminReviewStatus status) {
+        this.status = status;
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    /** 상태·출처·메모가 모두 비었는지 — 비면 행을 지운다 */
+    boolean isBlank() {
+        return status == null && sourceUrl == null && memo == null;
+    }
+
     void update(AdminReviewDto review) {
         this.status = review.reviewStatus();
         this.sourceUrl = review.sourceUrl();

@@ -60,6 +60,17 @@
            th:classappend="${active == 'festivals'} ? ' active'">
             <span class="sb-icon">🎪</span> 페스티벌
         </a>
+        <a sec:authorize="hasAuthority('PERM_FESTIVALS_READ')"
+           th:href="@{/admin/reviews}" class="sb-link"
+           th:classappend="${active == 'reviews'} ? ' active'">
+            <span class="sb-icon">✅</span> 검수 모아 보기
+        </a>
+        <!-- 아티스트 권한만 있으면 셋리스트 검수 화면으로 연다 -->
+        <a sec:authorize="!hasAuthority('PERM_FESTIVALS_READ') and hasAuthority('PERM_ARTISTS_READ')"
+           th:href="@{/admin/artists/reviews/setlists}" class="sb-link"
+           th:classappend="${active == 'reviews'} ? ' active'">
+            <span class="sb-icon">✅</span> 검수 모아 보기
+        </a>
         <a sec:authorize="hasAuthority('PERM_ARTISTS_READ')"
            th:href="@{/admin/artists}" class="sb-link"
            th:classappend="${active == 'artists'} ? ' active'">

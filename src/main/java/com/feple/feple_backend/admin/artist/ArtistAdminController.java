@@ -9,6 +9,7 @@ import com.feple.feple_backend.admin.ocr.UnmatchedArtistSuggestionService;
 import com.feple.feple_backend.admin.review.AdminReviewDto;
 import com.feple.feple_backend.admin.review.AdminReviewService;
 import com.feple.feple_backend.admin.review.AdminReviewTarget;
+import com.feple.feple_backend.admin.review.ReviewBulkAction;
 import com.feple.feple_backend.admin.scraper.RemoteImageFetcher;
 import com.feple.feple_backend.admin.support.AdminActionUtils;
 import com.feple.feple_backend.admin.support.AdminConstants;
@@ -226,6 +227,7 @@ public class ArtistAdminController {
         model.addAttribute("genre", params.genre());
         model.addAttribute("gap", params.gap());
         model.addAttribute("allGaps", ArtistDataGap.values());
+        model.addAttribute("bulkActions", ReviewBulkAction.values());
         model.addAttribute("artistReviews", adminReviewService.getReviews(AdminReviewTarget.ARTIST,
                 artistsPage.getContent().stream().map(ArtistResponseDto::getId).toList()));
         addGenreOptions(model);

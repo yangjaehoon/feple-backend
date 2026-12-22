@@ -2,6 +2,7 @@ package com.feple.feple_backend.artistfestival.repository;
 
 import com.feple.feple_backend.artistfestival.entity.ArtistFestival;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -13,6 +14,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ArtistFestivalRepository extends JpaRepository<ArtistFestival, Long> {
+
+    // 검수 모아 보기에서 셋리스트 항목의 아티스트·페스티벌 이름을 한 번에 읽는다
+    @Query("SELECT af FROM ArtistFestival af JOIN FETCH af.artist JOIN FETCH af.festival WHERE af.id IN :ids")
+    List<ArtistFestival> findAllWithArtistAndFestivalByIdIn(@Param("ids") Collection<Long> ids);
 
     @Query("SELECT af FROM ArtistFestival af JOIN FETCH af.festival WHERE af.id = :id")
     Optional<ArtistFestival> findByIdWithFestival(@Param("id") Long id);
