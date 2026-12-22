@@ -58,7 +58,7 @@
                                 <td colspan="4" class="table-section-sep">─── 종료된 페스티벌</td>
                             </tr>
 
-                            <tr th:classappend="${festival.ended} ? 'row-ended' : ''">
+                            <tr th:classappend="${festival.ended} ? 'row-ended' : ''" th:attr="data-id=${festival.id}">
                                 <td>
                                     <a th:href="@{/admin/festivals/{id}(id=${festival.id}, page=${festivalsPage.number}, keyword=${keyword}, tab='list')}"
                                        th:text="${festival.title}"
@@ -128,6 +128,7 @@
                         <tbody>
                         <th:block th:each="festival : ${festivals}">
                             <tr th:with="cl=${checklistMap[festival.id]}, timetableAuto=${timetableAutoCompleteMap[festival.id]}"
+                                th:attr="data-id=${festival.id}"
                                 th:classappend="${cl != null and cl.isAllCompleted(timetableAuto)} ? ' all-done'">
                                 <td class="left">
                                     <a th:href="@{/admin/festivals/{id}(id=${festival.id}, tab='checklist')}"

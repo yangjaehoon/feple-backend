@@ -122,6 +122,20 @@ class FestivalAdminControllerTest {
     }
 
     @Test
+    void 상세_조회는_알려진_섹션만_한_섹션_보기로_받는다() throws Exception {
+        FestivalDetailDto detail = new FestivalDetailDto(
+                mock(FestivalResponseDto.class), List.of(), List.of(), List.of(),
+                Map.of(), List.of(), List.of(), BoothType.values(), List.of(),
+                "google-key", Map.of(), "", FestivalRatingStatsDto.EMPTY);
+        given(festivalDetailAggregationService.getDetail(1L)).willReturn(detail);
+
+        mockMvc.perform(get("/admin/festivals/1").param("section", "timetable"))
+                .andExpect(model().attribute("section", "timetable"));
+        mockMvc.perform(get("/admin/festivals/1").param("section", "unknown"))
+                .andExpect(model().attribute("section", (Object) null));
+    }
+
+    @Test
     void 상세_조회_예외_목록으로_리다이렉트() throws Exception {
         given(festivalDetailAggregationService.getDetail(99L))
                 .willThrow(new ResourceNotFoundException("없는 페스티벌"));

@@ -85,7 +85,7 @@ class AdminTemplateRenderSmokeTest {
     // 페이지네이션 프래그먼트가 .content/.number/.totalPages 등을 실제로 계산하므로 Page여야 하는 키
     private static final Set<String> PAGE_KEYS = Set.of(
             "users", "posts", "artistsPage", "festivalsPage", "notices", "logs",
-            "reports", "requests", "suggestions", "certifications");
+            "reports", "requests", "suggestions", "certifications", "songsPage");
 
     // 조회용 map 키. get()은 Self, getOrDefault(k, 0)은 기본값(숫자)을 돌려준다.
     private static final Set<String> LOOKUP_MAP_KEYS = Set.of(
@@ -267,6 +267,22 @@ class AdminTemplateRenderSmokeTest {
                 .containsPattern("name=\"originalDates\" value=\"2026-08-09\"");
     }
 
+    // 회귀: th:if를 th:replace와 같은 태그에 두면 조건을 보기 전에 태그가 바뀌어 모든 섹션이 그려진다
+    @Test
+    void 한_섹션만_보기는_그_섹션만_렌더한다() {
+        MockHttpServletRequest req = new MockHttpServletRequest(servletContext);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        Map<String, Object> model = model("admin/festival/detail", req, res);
+        model.put("section", "timetable");
+        model.put("detailSections", Map.of("timetable", "타임테이블"));
+
+        String html = engine.process("admin/festival/detail",
+                new WebContext(webApp.buildExchange(req, res), Locale.KOREAN, model));
+
+        assertThat(html).contains("id=\"timetable\"", "admin-festival-detail-timetable.js")
+                .doesNotContain("id=\"artists\"", "id=\"booths\"", "admin-festival-detail-booths.js");
+    }
+
     @Test
     void 일괄_입력_결과가_줄마다_렌더된다() {
         MockHttpServletRequest req = new MockHttpServletRequest(servletContext);
@@ -312,6 +328,8 @@ class AdminTemplateRenderSmokeTest {
         }
         m.put("_csrf", new DefaultCsrfToken("X-CSRF-TOKEN", "_csrf", "smoke"));
         m.put("errors", List.of());
+        // 페스티벌 상세는 section이 없을 때 모든 섹션을 그린다. 스텁 값이 들어가면 섹션이 하나도 검사되지 않는다.
+        m.remove("section");
         m.put("page", 0);
         // Self 멤버 접근을 이름 기반으로 해석하는 커스텀 SpEL accessor/resolver 주입
         m.put(ThymeleafEvaluationContext.THYMELEAF_EVALUATION_CONTEXT_CONTEXT_VARIABLE_NAME,

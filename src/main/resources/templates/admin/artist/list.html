@@ -183,7 +183,7 @@
                     </tr>
                     </thead>
                     <tbody>
-                    <tr th:each="artist : ${artists}">
+                    <tr th:each="artist : ${artists}" th:attr="data-id=${artist.id}">
                         <td>
                             <div class="avatar-cell">
                                 <img th:if="${artist.profileImageUrl != null}"

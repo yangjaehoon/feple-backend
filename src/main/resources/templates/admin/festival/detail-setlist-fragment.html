@@ -44,7 +44,8 @@
                 </tr>
                 </thead>
                 <tbody>
-                <tr th:each="af : ${participatingArtists}">
+                <tr th:each="af : ${participatingArtists}"
+                    th:attr="data-id=${af.artistFestivalId},data-artist-id=${af.artistId}">
                     <td class="td-center td-sub td-muted"
                         th:text="${af.lineupOrder ?: '-'}"></td>
                     <td class="td-bold" th:text="${af.artistName}"></td>

@@ -238,6 +238,7 @@
                     </tr>
                     <!-- 항목 행: 운영 항목은 노란 배경 -->
                     <tr th:classappend="${entry.stageName == announcementStageName} ? 'bg-warning-subtle' : ''"
+                        th:attr="data-id=${entry.id}"
                         th:style="${entry.stageName == announcementStageName and entry.color != null and !#strings.isEmpty(entry.color)} ? 'border-left: 4px solid ' + ${entry.color} + '; padding-left: 0;' : ''">
                         <td>
                             <span th:if="${entry.stageName == announcementStageName}" class="ops-label">

@@ -38,7 +38,8 @@
                 </tr>
                 </thead>
                 <tbody>
-                <tr th:each="af : ${participatingArtistsByName}">
+                <tr th:each="af : ${participatingArtistsByName}"
+                    th:attr="data-id=${af.artistFestivalId},data-artist-id=${af.artistId}">
                     <td class="td-bold" th:text="${af.artistName}"></td>
                     <td><span class="badge badge-genre" th:text="${af.artistGenre}"></span></td>
                     <td>

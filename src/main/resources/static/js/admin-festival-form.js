@@ -114,6 +114,15 @@
         });
     }
 
+    // 값만 채우고 change 이벤트가 나지 않은 경우를 위해 저장 시점에 종료일을 다시 확인한다
+    var festivalForm = startDateInput && startDateInput.form;
+    if (festivalForm && endDateInput) {
+        festivalForm.addEventListener('submit', function () {
+            var start = startDateInput.value;
+            if (start && (!endDateInput.value || endDateInput.value < start)) endDateInput.value = start;
+        });
+    }
+
     var artistSearchInput = document.getElementById('artistSearch');
     if (artistSearchInput) {
         artistSearchInput.addEventListener('input', function () {

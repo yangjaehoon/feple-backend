@@ -145,7 +145,7 @@
             <div class="card-header">
                 <div class="card-title">
                     등록된 곡
-                    <span class="card-title-note" th:text="'— ' + ${songs.size()} + '곡'"></span>
+                    <span class="card-title-note" th:text="'— ' + ${songsPage.totalElements} + '곡'"></span>
                 </div>
             </div>
 
@@ -154,8 +154,8 @@
             </div>
 
             <div th:unless="${songs.isEmpty()}" class="item-list">
-                <div th:each="song, stat : ${songs}" class="song-item-row">
-                    <span class="song-index" th:text="${stat.index + 1}"></span>
+                <div th:each="song, stat : ${songs}" class="song-item-row" th:attr="data-id=${song.id}">
+                    <span class="song-index" th:text="${songsPage.number * songsPage.size + stat.index + 1}"></span>
                     <img th:if="${song.thumbnailUrl != null}"
                          th:src="${song.thumbnailUrl}"
                          class="song-thumb" alt="thumbnail"/>
@@ -172,6 +172,8 @@
                     </form>
                 </div>
             </div>
+            <div th:if="${songsPage.totalPages > 1}"
+                 th:insert="~{admin/fragments :: pagination(${songsPage}, '/admin/artists/' + ${artist.id} + '/songs', null)}"></div>
         </div>
     </div>
 </div>

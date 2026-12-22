@@ -16,7 +16,7 @@ class SecurityConfigCorsTest {
 
     private SecurityConfig configWithOrigins(String origins) {
         SecurityConfig config =
-                new SecurityConfig(null, null, null, null, null, null, null, null, null);
+                new SecurityConfig(null, null, null, null, null, null, null, null, null, null);
         ReflectionTestUtils.setField(config, "allowedOrigins", origins);
         return config;
     }
