@@ -5,10 +5,12 @@ import com.feple.feple_backend.admin.account.RequiresAdminPermission;
 import com.feple.feple_backend.admin.checklist.FestivalChecklistService;
 import com.feple.feple_backend.admin.log.AdminAction;
 import com.feple.feple_backend.admin.log.AdminLogService;
+import com.feple.feple_backend.admin.review.AdminReviewDto;
 import com.feple.feple_backend.admin.review.AdminReviewService;
 import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.admin.support.AdminActionUtils;
 import com.feple.feple_backend.admin.support.AdminConstants;
+import com.feple.feple_backend.admin.support.AdminPages;
 import com.feple.feple_backend.admin.support.BindingResultUtils;
 import com.feple.feple_backend.artist.service.ArtistAdminService;
 import com.feple.feple_backend.artistcandidate.service.ArtistCandidateService;
@@ -28,8 +30,11 @@ import com.feple.feple_backend.timetable.entity.PerformanceTime;
 import com.feple.feple_backend.timetable.service.TimetableBulkService;
 import jakarta.validation.Valid;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -76,6 +81,7 @@ public class FestivalAdminController {
     private final ArtistFestivalService artistFestivalService;
     private final FestivalDetailAggregationService festivalDetailAggregationService;
     private final FestivalChecklistService festivalChecklistService;
+    private final FestivalCompletenessService festivalCompletenessService;
     private final FestivalSuggestionAdminService festivalSuggestionAdminService;
     private final AdminReviewService adminReviewService;
     private final AdminLogService adminLogService;
@@ -172,13 +178,23 @@ public class FestivalAdminController {
 
     @GetMapping
     public String listFestivals(@ModelAttribute FestivalListParams params, Model model) {
-        Page<FestivalResponseDto> festivalsPage =
-                festivalService.getFestivalsAdminPage(params.keyword(), params.page(), AdminConstants.FESTIVAL_LIST_PAGE_SIZE);
+        List<FestivalResponseDto> allFestivals = festivalService.getEveryFestivalForAdmin();
+        Map<Long, FestivalCompleteness> completeness = festivalCompletenessService.of(allFestivals);
+        Page<FestivalResponseDto> festivalsPage = params.hasFilter()
+                ? filteredPage(allFestivals, completeness, params)
+                : festivalService.getFestivalsAdminPage(params.keyword(), params.page(), AdminConstants.FESTIVAL_LIST_PAGE_SIZE);
 
-        List<FestivalResponseDto> activeFestivals = festivalService.getAllActiveFestivalsForAdmin();
+        List<FestivalResponseDto> activeFestivals = allFestivals.stream().filter(festival -> !festival.isEnded()).toList();
         List<Long> activeFestivalIds = activeFestivals.stream().map(FestivalResponseDto::getId).toList();
 
         model.addAttribute("festivalsPage", festivalsPage);
+        model.addAttribute("completenessMap", completeness);
+        model.addAttribute("phaseCounts", countByPhase(allFestivals));
+        model.addAttribute("allPhases", FestivalPhase.values());
+        model.addAttribute("allFestivalGaps", FestivalGap.values());
+        model.addAttribute("phase", params.phaseFilter());
+        model.addAttribute("festivalGap", params.gapFilter());
+        model.addAttribute("pageParams", params.pageParams());
         model.addAttribute("festivals", activeFestivals);
         model.addAttribute("keyword", params.keyword());
         model.addAttribute("activeTab", params.tab());
@@ -186,6 +202,31 @@ public class FestivalAdminController {
         model.addAttribute("timetableAutoCompleteMap", artistFestivalService.computeTimetableCompleteMap(activeFestivalIds));
         model.addAttribute("activeFestivalCount", (long) activeFestivals.size());
         return "admin/festival/list";
+    }
+
+    // 진행 상태·빠진 정보 필터: 전체 페스티벌(관리자 목록은 수백 건 이하)을 걸러 DB 목록과 같은 순서(시작일 최신순)로 자른다
+    private static Page<FestivalResponseDto> filteredPage(List<FestivalResponseDto> festivals,
+                                                          Map<Long, FestivalCompleteness> completeness,
+                                                          FestivalListParams params) {
+        String keyword = params.keyword().strip().toLowerCase(Locale.ROOT);
+        List<FestivalResponseDto> filtered = festivals.stream()
+                .filter(festival -> keyword.isEmpty()
+                        || (festival.getTitle() != null && festival.getTitle().toLowerCase(Locale.ROOT).contains(keyword)))
+                .filter(festival -> params.phaseFilter() == null || params.phaseFilter().matches(festival))
+                .filter(festival -> params.gapFilter() == null || completeness.get(festival.getId()).has(params.gapFilter()))
+                .sorted(Comparator.comparing(FestivalResponseDto::getStartDate,
+                        Comparator.nullsLast(Comparator.reverseOrder())))
+                .toList();
+        return AdminPages.slice(filtered, params.page(), AdminConstants.FESTIVAL_LIST_PAGE_SIZE);
+    }
+
+    // 목록 상단 탭의 "예정 N · 진행 중 N · 종료 N"
+    private static Map<FestivalPhase, Long> countByPhase(List<FestivalResponseDto> festivals) {
+        Map<FestivalPhase, Long> counts = new EnumMap<>(FestivalPhase.class);
+        for (FestivalPhase phase : FestivalPhase.values()) {
+            counts.put(phase, festivals.stream().filter(phase::matches).count());
+        }
+        return counts;
     }
 
     @GetMapping("/{id}/edit")
@@ -343,8 +384,11 @@ public class FestivalAdminController {
                     model.addAttribute("saveUnregisteredLabel",      ArtistCandidateService.SAVE_UNREGISTERED_LABEL);
                     model.addAttribute("ticketLinkBulkMax",          TicketLinkBulkService.MAX_LINES);
                     model.addAttribute("ratingStats",                detail.ratingStats());
-                    model.addAttribute("festivalReview", adminReviewService.getReview(AdminReviewTarget.FESTIVAL, id));
-                    model.addAttribute("lineupReview", adminReviewService.getReview(AdminReviewTarget.LINEUP, id));
+                    AdminReviewDto festivalReview = adminReviewService.getReview(AdminReviewTarget.FESTIVAL, id);
+                    AdminReviewDto lineupReview = adminReviewService.getReview(AdminReviewTarget.LINEUP, id);
+                    model.addAttribute("festivalReview", festivalReview);
+                    model.addAttribute("lineupReview", lineupReview);
+                    model.addAttribute("checklistItems", FestivalChecklistItem.of(detail, festivalReview, lineupReview));
                     model.addAttribute("setlistReviews", adminReviewService.getReviews(AdminReviewTarget.SETLIST,
                             detail.participatingArtists().stream().map(ArtistFestivalResponseDto::getArtistFestivalId).toList()));
                     model.addAttribute("returnUrl", params.toListUrl());

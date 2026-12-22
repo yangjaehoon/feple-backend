@@ -1,13 +1,18 @@
 package com.feple.feple_backend.admin.festival;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.*;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.feple.feple_backend.admin.checklist.FestivalChecklistService;
 import com.feple.feple_backend.admin.log.AdminLogService;
+import com.feple.feple_backend.admin.review.AdminReviewDto;
 import com.feple.feple_backend.admin.review.AdminReviewService;
 import com.feple.feple_backend.artist.service.ArtistAdminService;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
@@ -17,15 +22,20 @@ import com.feple.feple_backend.festival.service.FestivalAdminService;
 import com.feple.feple_backend.festival.suggestion.service.FestivalSuggestionAdminService;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.global.exception.ResourceNotFoundException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 @ExtendWith(MockitoExtension.class)
@@ -38,6 +48,7 @@ class FestivalAdminControllerTest {
     @Mock FestivalChecklistService festivalChecklistService;
     @Mock FestivalSuggestionAdminService festivalSuggestionAdminService;
     @Mock AdminReviewService adminReviewService;
+    @Mock FestivalCompletenessService festivalCompletenessService;
     @Mock AdminLogService adminLogService;
 
     FestivalAdminController controller;
@@ -47,9 +58,12 @@ class FestivalAdminControllerTest {
     @BeforeEach
     void setUp() {
         controller = new FestivalAdminController(festivalService, artistService, artistFestivalService,
-                festivalDetailAggregationService, festivalChecklistService, festivalSuggestionAdminService,
+                festivalDetailAggregationService, festivalChecklistService, festivalCompletenessService,
+                festivalSuggestionAdminService,
                 adminReviewService, adminLogService, new KakaoMapsProperties(""));
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        // 검수 정보가 없으면 서비스는 null이 아니라 EMPTY를 돌려준다(상세의 완성도 체크리스트가 쓴다)
+        lenient().when(adminReviewService.getReview(any(), anyLong())).thenReturn(AdminReviewDto.EMPTY);
     }
 
     // ── GET /admin/festivals/new ──────────────────────────────────────────────
@@ -82,7 +96,7 @@ class FestivalAdminControllerTest {
     void 목록_조회_뷰와_모델_속성_확인() throws Exception {
         given(festivalService.getFestivalsAdminPage(anyString(), anyInt(), anyInt()))
                 .willReturn(new PageImpl<>(List.of()));
-        given(festivalService.getAllActiveFestivalsForAdmin()).willReturn(List.of());
+        given(festivalService.getEveryFestivalForAdmin()).willReturn(List.of());
         given(festivalChecklistService.getChecklistMap()).willReturn(Map.of());
 
         mockMvc.perform(get("/admin/festivals"))
@@ -96,12 +110,38 @@ class FestivalAdminControllerTest {
     void 목록_탭에서_페이지를_넘겨도_목록_탭이_유지된다() throws Exception {
         given(festivalService.getFestivalsAdminPage(anyString(), anyInt(), anyInt()))
                 .willReturn(new PageImpl<>(List.of()));
-        given(festivalService.getAllActiveFestivalsForAdmin()).willReturn(List.of());
+        given(festivalService.getEveryFestivalForAdmin()).willReturn(List.of());
         given(festivalChecklistService.getChecklistMap()).willReturn(Map.of());
 
         mockMvc.perform(get("/admin/festivals").param("page", "1").param("tab", "list"))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("activeTab", "list"));
+    }
+
+    @Test
+    void 빠진_정보와_진행_상태로_거르면_목록_탭에서_조건에_맞는_페스티벌만_보여준다() throws Exception {
+        FestivalResponseDto noTimetable = FestivalResponseDto.builder().id(1L).title("A 페스티벌")
+                .startDate(LocalDate.of(2027, 5, 1)).upcoming(true).build();
+        FestivalResponseDto complete = FestivalResponseDto.builder().id(2L).title("B 페스티벌")
+                .startDate(LocalDate.of(2027, 6, 1)).upcoming(true).build();
+        FestivalResponseDto endedWithout = FestivalResponseDto.builder().id(3L).title("C 페스티벌")
+                .startDate(LocalDate.of(2025, 6, 1)).ended(true).build();
+        given(festivalService.getEveryFestivalForAdmin()).willReturn(List.of(noTimetable, complete, endedWithout));
+        given(festivalCompletenessService.of(List.of(noTimetable, complete, endedWithout))).willReturn(Map.of(
+                1L, new FestivalCompleteness(Set.of(FestivalGap.NO_TIMETABLE)),
+                2L, new FestivalCompleteness(Set.of()),
+                3L, new FestivalCompleteness(Set.of(FestivalGap.NO_TIMETABLE))));
+        given(festivalChecklistService.getChecklistMap()).willReturn(Map.of());
+
+        MvcResult result = mockMvc.perform(get("/admin/festivals")
+                        .param("phase", "UPCOMING").param("gap", "NO_TIMETABLE"))
+                .andExpect(model().attribute("activeTab", "list"))
+                .andReturn();
+
+        @SuppressWarnings("unchecked")
+        Page<FestivalResponseDto> page = (Page<FestivalResponseDto>) Objects.requireNonNull(result.getModelAndView()).getModel().get("festivalsPage");
+        assertThat(page.getContent()).containsExactly(noTimetable);
+        then(festivalService).should(never()).getFestivalsAdminPage(anyString(), anyInt(), anyInt());
     }
 
     // ── GET /admin/festivals/{id} ─────────────────────────────────────────────

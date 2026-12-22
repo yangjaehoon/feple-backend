@@ -12,6 +12,12 @@ public interface FestivalAdminService {
     Long createFestival(FestivalRequestDto dto);
     List<FestivalResponseDto> getAllFestivalsForAdmin();
     List<FestivalResponseDto> getAllActiveFestivalsForAdmin();
+
+    /**
+     * 휴지통을 뺀 모든 페스티벌(시작일 최신순). getAllFestivalsForAdmin과 달리 건수 제한이 없어
+     * 관리자 목록의 필터·상태별 건수·빠진 정보가 오래된 페스티벌까지 빠짐없이 센다.
+     */
+    List<FestivalResponseDto> getEveryFestivalForAdmin();
     FestivalResponseDto getFestival(Long festivalId);
     void updateFestival(Long festivalId, FestivalRequestDto dto);
     void deleteFestival(Long festivalId);

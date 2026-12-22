@@ -19,6 +19,10 @@ public interface ArtistFestivalRepository extends JpaRepository<ArtistFestival, 
     @Query("SELECT af FROM ArtistFestival af JOIN FETCH af.artist JOIN FETCH af.festival WHERE af.id IN :ids")
     List<ArtistFestival> findAllWithArtistAndFestivalByIdIn(@Param("ids") Collection<Long> ids);
 
+    // 관리자 페스티벌 목록의 "라인업 없음" 필터. 삭제된 아티스트만 남은 라인업은 없는 것으로 본다.
+    @Query("SELECT DISTINCT af.festival.id FROM ArtistFestival af WHERE af.artist.deletedAt IS NULL")
+    Set<Long> findFestivalIdsWithLineup();
+
     @Query("SELECT af FROM ArtistFestival af JOIN FETCH af.festival WHERE af.id = :id")
     Optional<ArtistFestival> findByIdWithFestival(@Param("id") Long id);
 

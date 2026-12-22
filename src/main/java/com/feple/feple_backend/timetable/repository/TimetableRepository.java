@@ -2,6 +2,7 @@ package com.feple.feple_backend.timetable.repository;
 
 import com.feple.feple_backend.timetable.entity.TimetableEntry;
 import java.util.List;
+import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -9,6 +10,11 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 public interface TimetableRepository extends JpaRepository<TimetableEntry, Long> {
+
+    // 관리자 페스티벌 목록의 "타임테이블 없음" 필터
+    @Query("SELECT DISTINCT t.festival.id FROM TimetableEntry t")
+    Set<Long> findFestivalIdsWithEntries();
+
     // stage + artist + members + member.artist JOIN FETCH — N+1 방지
     @Query("SELECT DISTINCT t FROM TimetableEntry t LEFT JOIN FETCH t.stage LEFT JOIN FETCH t.artist LEFT JOIN FETCH t.members m LEFT JOIN FETCH m.artist WHERE t.festival.id = :festivalId ORDER BY t.festivalDate ASC, t.startTime ASC")
     List<TimetableEntry> findByFestivalIdWithStage(@Param("festivalId") Long festivalId);
