@@ -25,6 +25,7 @@ import com.feple.feple_backend.global.exception.ResourceNotFoundException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -138,7 +139,7 @@ class FestivalAdminControllerTest {
                 .andReturn();
 
         @SuppressWarnings("unchecked")
-        Page<FestivalResponseDto> page = (Page<FestivalResponseDto>) result.getModelAndView().getModel().get("festivalsPage");
+        Page<FestivalResponseDto> page = (Page<FestivalResponseDto>) Objects.requireNonNull(result.getModelAndView()).getModel().get("festivalsPage");
         assertThat(page.getContent()).containsExactly(noTimetable);
         then(festivalService).should(never()).getFestivalsAdminPage(anyString(), anyInt(), anyInt());
     }
