@@ -141,6 +141,9 @@ public class SecurityConfig {
                 .frameOptions(frame -> frame.deny()))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/css/**", "/js/**", "/img/**").permitAll()
+                // formLogin().permitAll()은 로그인 화면 주소를 쿼리까지 정확히 비교해, ?timeout=true 같은
+                // 만료 안내 주소가 로그인 필요로 막혀 안내 없는 로그인 화면으로 다시 넘어갔다. 경로만 보고 허용한다.
+                .requestMatchers(HttpMethod.GET, "/admin/login").permitAll()
                 .anyRequest().hasRole("ADMIN"))
             .formLogin(form -> form
                 .loginPage("/admin/login")
