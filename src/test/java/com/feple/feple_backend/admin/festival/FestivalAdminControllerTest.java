@@ -462,7 +462,9 @@ class FestivalAdminControllerTest {
 
     @Test
     void 페스티벌_수정은_보낸_칸만_서비스에_넘긴다() throws Exception {
-        given(festivalService.getFestival(1L)).willReturn(savedFestival());
+        // 다른 목의 stubbing 도중에 savedFestival()의 stubbing을 시작하면 Mockito가 거부하므로 먼저 만든다
+        FestivalResponseDto saved = savedFestival();
+        given(festivalService.getFestival(1L)).willReturn(saved);
 
         mockMvc.perform(post("/admin/festivals/1/edit").param("description", "설명 한 줄만 수정"))
                 .andExpect(redirectedUrl("/admin/festivals/1"))
@@ -476,7 +478,9 @@ class FestivalAdminControllerTest {
 
     @Test
     void 페스티벌_수정시_장르를_모두_끄면_표시값으로_비운다() throws Exception {
-        given(festivalService.getFestival(1L)).willReturn(savedFestival());
+        // 다른 목의 stubbing 도중에 savedFestival()의 stubbing을 시작하면 Mockito가 거부하므로 먼저 만든다
+        FestivalResponseDto saved = savedFestival();
+        given(festivalService.getFestival(1L)).willReturn(saved);
 
         mockMvc.perform(post("/admin/festivals/1/edit").param("_genres", "on"))
                 .andExpect(redirectedUrl("/admin/festivals/1"));
@@ -489,7 +493,9 @@ class FestivalAdminControllerTest {
 
     @Test
     void 페스티벌_수정은_폼에_없는_포스터_키를_요청으로_바꾸지_않는다() throws Exception {
-        given(festivalService.getFestival(1L)).willReturn(savedFestival());
+        // 다른 목의 stubbing 도중에 savedFestival()의 stubbing을 시작하면 Mockito가 거부하므로 먼저 만든다
+        FestivalResponseDto saved = savedFestival();
+        given(festivalService.getFestival(1L)).willReturn(saved);
 
         mockMvc.perform(post("/admin/festivals/1/edit").param("posterKey", "festivals/other.jpg"))
                 .andExpect(redirectedUrl("/admin/festivals/1"));
@@ -502,7 +508,9 @@ class FestivalAdminControllerTest {
 
     @Test
     void 페스티벌_수정시_형식이_틀린_값은_예외_원문_없이_알려준다() throws Exception {
-        given(festivalService.getFestival(1L)).willReturn(savedFestival());
+        // 다른 목의 stubbing 도중에 savedFestival()의 stubbing을 시작하면 Mockito가 거부하므로 먼저 만든다
+        FestivalResponseDto saved = savedFestival();
+        given(festivalService.getFestival(1L)).willReturn(saved);
         given(artistService.getAllArtistsSortedByName()).willReturn(List.of());
 
         mockMvc.perform(post("/admin/festivals/1/edit").param("region", "NOWHERE"))
