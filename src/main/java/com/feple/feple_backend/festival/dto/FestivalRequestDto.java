@@ -2,6 +2,7 @@ package com.feple.feple_backend.festival.dto;
 
 import com.feple.feple_backend.artist.dto.ArtistRequestDto;
 import com.feple.feple_backend.festival.entity.AgeRestriction;
+import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.festival.entity.Region;
 import com.feple.feple_backend.global.MusicGenre;
 import com.feple.feple_backend.global.ValidLatitude;
@@ -10,6 +11,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -55,6 +57,23 @@ public class FestivalRequestDto {
     private Double latitude;
     @ValidLongitude
     private Double longitude;
+
+    /** 수정 트랜잭션 안에서 읽은 현재 값. 포스터는 업로드로만 바뀌므로 담지 않는다. */
+    public static FestivalRequestDto from(Festival src) {
+        return FestivalRequestDto.builder()
+                .title(src.getTitle())
+                .titleEn(src.getTitleEn())
+                .description(src.getDescription())
+                .location(src.getLocation())
+                .startDate(src.getStartDate())
+                .endDate(src.getEndDate())
+                .region(src.getRegion())
+                .ageRestriction(src.getAgeRestriction())
+                .genres(new ArrayList<>(src.getGenres()))
+                .latitude(src.getLatitude())
+                .longitude(src.getLongitude())
+                .build();
+    }
 
     public static FestivalRequestDto from(FestivalResponseDto src) {
         return FestivalRequestDto.builder()

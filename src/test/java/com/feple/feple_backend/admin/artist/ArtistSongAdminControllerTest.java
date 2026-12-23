@@ -173,6 +173,38 @@ class ArtistSongAdminControllerTest {
                 .andExpect(flash().attribute("errorMessage", "삭제 중 오류가 발생했습니다."));
     }
 
+    // ── POST /admin/artists/{artistId}/songs/{songId}/edit ────────────────────
+
+    @Test
+    void 곡_수정_성공시_제목과_영상주소를_서비스에_넘긴다() throws Exception {
+        mockMvc.perform(post("/admin/artists/1/songs/10/edit")
+                        .param("title", " 새 제목 ")
+                        .param("videoUrl", "https://youtu.be/abcdefghijk"))
+                .andExpect(redirectedUrl("/admin/artists/1/songs"))
+                .andExpect(flash().attribute("successMessage", "'새 제목' 곡이 수정되었습니다."));
+
+        then(songAdminService).should().updateSong(eq(1L), eq(10L), argThat(dto ->
+                " 새 제목 ".equals(dto.getTitle()) && "https://youtu.be/abcdefghijk".equals(dto.getVideoUrl())));
+    }
+
+    @Test
+    void 곡_수정시_제목이_비면_서비스를_부르지_않는다() throws Exception {
+        mockMvc.perform(post("/admin/artists/1/songs/10/edit").param("title", " "))
+                .andExpect(redirectedUrl("/admin/artists/1/songs"))
+                .andExpect(flash().attributeExists("errorMessage"));
+
+        then(songAdminService).should(never()).updateSong(anyLong(), anyLong(), any());
+    }
+
+    @Test
+    void 곡_수정_검증_실패_메시지는_그대로_보여준다() throws Exception {
+        willThrow(new InvalidRequestException("이 아티스트에 이미 등록된 영상입니다."))
+                .given(songAdminService).updateSong(anyLong(), anyLong(), any());
+
+        mockMvc.perform(post("/admin/artists/1/songs/10/edit").param("title", "제목").param("videoUrl", "abcdefghijk"))
+                .andExpect(flash().attribute("errorMessage", "이 아티스트에 이미 등록된 영상입니다."));
+    }
+
     // ── POST /admin/artists/{artistId}/songs/song-requests/{requestId}/approve ─
 
     @Test

@@ -165,6 +165,20 @@
                         <a th:href="${song.youtubeUrl}" target="_blank" class="song-yt-link"
                            th:aria-label="|${song.title} YouTube Music에서 보기|">YouTube Music에서 보기</a>
                     </div>
+                    <!-- 제목만 바꾸거나, 영상 주소를 넣으면 영상까지 바꾼다. 셋리스트 기록은 그대로 남는다 -->
+                    <details class="song-edit flex-shrink-0">
+                        <summary class="btn btn-secondary btn-sm" th:aria-label="|${song.title} 곡 수정|">수정</summary>
+                        <form th:action="@{/admin/artists/{aId}/songs/{sId}/edit(aId=${artist.id}, sId=${song.id})}"
+                              method="post" class="song-edit-form">
+                            <input type="text" name="title" th:value="${song.title}" required maxlength="200"
+                                   th:aria-label="|${song.title} 새 제목|" class="compact-input"/>
+                            <input type="text" name="videoUrl" maxlength="500" class="compact-input"
+                                   th:aria-label="|${song.title} 새 YouTube 주소 (바꿀 때만)|"
+                                   placeholder="영상을 바꿀 때만: YouTube URL 또는 영상 ID"/>
+                            <button type="submit" class="btn btn-primary btn-sm"
+                                    th:aria-label="|${song.title} 곡 수정 저장|">저장</button>
+                        </form>
+                    </details>
                     <form th:action="@{/admin/artists/{aId}/songs/{sId}/delete(aId=${artist.id}, sId=${song.id})}"
                           method="post" class="flex-shrink-0"
                           th:attr="data-confirm=|'${song.title}' 곡을 삭제할까요?|">

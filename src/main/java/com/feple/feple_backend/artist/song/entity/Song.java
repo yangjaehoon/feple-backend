@@ -42,4 +42,14 @@ public class Song {
     private Artist artist;
 
     public Long getArtistId() { return artist.getId(); }
+
+    public void rename(String title) {
+        this.title = title;
+    }
+
+    /** 다른 YouTube 영상으로 바꾼다. 썸네일은 영상마다 달라 함께 바꾼다. */
+    public void changeVideo(String youtubeVideoId, String thumbnailUrl) {
+        this.youtubeVideoId = youtubeVideoId;
+        this.thumbnailUrl = thumbnailUrl;
+    }
 }

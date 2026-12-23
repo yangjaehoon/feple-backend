@@ -14,6 +14,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.feple.feple_backend.festival.dto.FestivalDetailResponseDto;
+import com.feple.feple_backend.festival.dto.FestivalEdit;
 import com.feple.feple_backend.festival.dto.FestivalFilterCriteria;
 import com.feple.feple_backend.festival.dto.FestivalRequestDto;
 import com.feple.feple_backend.festival.dto.FestivalResponseDto;
@@ -24,11 +25,13 @@ import com.feple.feple_backend.festival.repository.FestivalLikeRepository;
 import com.feple.feple_backend.festival.repository.FestivalRepository;
 import com.feple.feple_backend.file.service.FileStorageService;
 import com.feple.feple_backend.global.KoreaClock;
+import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.support.TestEntityFactory;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -104,12 +107,12 @@ class FestivalServiceImplTest {
     @Test
     void 포스터_변경시_기존_포스터_S3_삭제() {
         Festival f = festival(1L, "락페", "posters/old.jpg");
-        given(festivalRepository.findById(1L)).willReturn(Optional.of(f));
+        given(festivalRepository.findByIdForUpdate(1L)).willReturn(Optional.of(f));
         FestivalRequestDto updateDto = FestivalRequestDto.builder()
                 .title("락페").startDate(LocalDate.of(2026, 8, 1)).endDate(LocalDate.of(2026, 8, 3))
                 .posterKey("posters/new.jpg").build();
 
-        festivalService.updateFestival(1L, updateDto);
+        festivalService.updateFestival(1L, new FestivalEdit(updateDto, Set.of()));
 
         verify(fileStorageService).deleteFileAfterCommit("posters/old.jpg");
     }
@@ -117,14 +120,37 @@ class FestivalServiceImplTest {
     @Test
     void 포스터_변경없으면_S3_삭제_스킵() {
         Festival f = festival(1L, "락페", "posters/same.jpg");
-        given(festivalRepository.findById(1L)).willReturn(Optional.of(f));
+        given(festivalRepository.findByIdForUpdate(1L)).willReturn(Optional.of(f));
         FestivalRequestDto updateDto = FestivalRequestDto.builder()
                 .title("락페").startDate(LocalDate.of(2026, 8, 1)).endDate(LocalDate.of(2026, 8, 3))
                 .posterKey("posters/same.jpg").build();
 
-        festivalService.updateFestival(1L, updateDto);
+        festivalService.updateFestival(1L, new FestivalEdit(updateDto, Set.of()));
 
         verify(fileStorageService, never()).deleteFileAfterCommit(any());
+    }
+
+    @Test
+    void 수정은_잠근_행에서_읽은_현재_값에_보낸_칸만_덮어쓴다() {
+        Festival f = festival(1L, "지금 제목", null);
+        given(festivalRepository.findByIdForUpdate(1L)).willReturn(Optional.of(f));
+        FestivalRequestDto sent = FestivalRequestDto.builder()
+                .title("화면이 읽어 둔 옛 제목").description("새 설명").build();
+
+        festivalService.updateFestival(1L, new FestivalEdit(sent, Set.of("description")));
+
+        assertThat(f.getDescription()).isEqualTo("새 설명");
+        assertThat(f.getTitle()).isEqualTo("지금 제목");
+        assertThat(f.getRegion()).isEqualTo(Region.SEOUL);
+    }
+
+    @Test
+    void 수정으로_종료일이_시작일보다_앞서면_거부한다() {
+        given(festivalRepository.findByIdForUpdate(1L)).willReturn(Optional.of(festival(1L, "락페", null)));
+        FestivalRequestDto sent = FestivalRequestDto.builder().endDate(LocalDate.of(2026, 7, 31)).build();
+
+        assertThatThrownBy(() -> festivalService.updateFestival(1L, new FestivalEdit(sent, Set.of("endDate"))))
+                .isInstanceOf(InvalidRequestException.class);
     }
 
     // ── deleteFestival / restoreFestival / getDeletedFestivals ─────────

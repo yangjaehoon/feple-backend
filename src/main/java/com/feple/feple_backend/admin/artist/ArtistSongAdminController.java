@@ -15,6 +15,7 @@ import com.feple.feple_backend.admin.support.BulkInputTask;
 import com.feple.feple_backend.artist.service.ArtistService;
 import com.feple.feple_backend.artist.song.dto.SaveSongDto;
 import com.feple.feple_backend.artist.song.dto.SongResponseDto;
+import com.feple.feple_backend.artist.song.dto.UpdateSongDto;
 import com.feple.feple_backend.artist.song.service.SongAdminService;
 import com.feple.feple_backend.artist.song.service.SongBulkService;
 import com.feple.feple_backend.artist.song.service.SongRequestAdminService;
@@ -134,6 +135,29 @@ public class ArtistSongAdminController {
                 "'" + dto.getTitle() + "' 곡이 등록되었습니다.",
                 e -> log.error("곡 등록 실패 artistId={}", artistId, e),
                 "곡 등록 중 오류가 발생했습니다.",
+                ra);
+        return songsRedirect(artistId);
+    }
+
+    @PostMapping("/{songId}/edit")
+    public String updateSong(@PathVariable Long artistId,
+                             @PathVariable Long songId,
+                             @Valid @ModelAttribute UpdateSongDto dto,
+                             BindingResult bindingResult,
+                             RedirectAttributes ra) {
+        if (bindingResult.hasErrors()) {
+            ra.addFlashAttribute("errorMessage", BindingResultUtils.firstError(bindingResult));
+            return songsRedirect(artistId);
+        }
+        AdminActionUtils.tryAction(
+                () -> {
+                    songAdminService.updateSong(artistId, songId, dto);
+                    adminLogService.log(AdminAction.ARTIST_SONG_UPDATE, "ARTIST", artistId,
+                            "songId=" + songId + " " + dto.getTitle().strip());
+                },
+                "'" + dto.getTitle().strip() + "' 곡이 수정되었습니다.",
+                e -> log.error("곡 수정 실패 artistId={} songId={}", artistId, songId, e),
+                AdminConstants.MSG_UPDATE_ERROR,
                 ra);
         return songsRedirect(artistId);
     }

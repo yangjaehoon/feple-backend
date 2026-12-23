@@ -48,8 +48,8 @@
                                             class="btn btn-primary btn-sm">검색</button>
                                 </div>
                                 <div id="addr-search-error" class="field-error" role="status">검색 결과가 없습니다.</div>
-                                <div id="kakaoMap" class="map-canvas-fixed"></div>
-                                <p class="hint mt-4">지도를 클릭하거나 주소를 검색하면 위치가 자동으로 설정됩니다.</p>
+                                <div id="kakaoMap" class="map-canvas-fixed" th:data-lat="*{latitude}" th:data-lng="*{longitude}"></div>
+                                <p class="hint mt-4">지도를 클릭하거나 주소를 검색하면 좌표만 바뀝니다. 장소 칸이 비어 있을 때만 찾은 이름을 채웁니다.</p>
                             </div>
                         </div>
 
@@ -103,6 +103,9 @@
 
                         <div class="form-group">
                             <label id="genres-label">장르 <span class="label-note">(복수 선택 가능)</span></label>
+                            <!-- 보낸 칸만 바꾸는 폼이라, 장르를 모두 끄면 아무것도 전송되지 않아 그대로 남는다.
+                                 이 표시가 있으면 서버가 "장르 칸을 보냈다"로 알고 비운다 -->
+                            <input type="hidden" name="_genres" value="on"/>
                             <div class="genre-check-group" role="group" aria-labelledby="genres-label">
                                 <label th:each="g : ${allGenres}" class="genre-check-label">
                                     <input type="checkbox" name="genres" th:value="${g}"
@@ -114,8 +117,11 @@
                         </div>
                     </div>
 
+                    <p class="hint" id="festival-edit-partial-hint">
+                        보낸 칸만 바뀝니다. 빠진 칸은 지금 값을 유지하므로 한 항목만 보내도 되고, 포스터 파일 없이 보내도 됩니다.
+                    </p>
                     <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">수정 저장</button>
+                        <button type="submit" class="btn btn-primary" aria-describedby="festival-edit-partial-hint">수정 저장</button>
                         <a th:href="@{/admin/festivals/{id}(id=${festivalId})}" class="btn btn-secondary">취소</a>
                     </div>
                 </form>
@@ -124,103 +130,6 @@
     </div>
 </div>
 <script type="text/javascript" th:src="'https://dapi.kakao.com/v2/maps/sdk.js?appkey=' + ${kakaoMapsKey} + '&libraries=services&autoload=false'"></script>
-<script th:inline="javascript">
-    let map, marker, geocoder;
-    const initLat = /*[[${festival.latitude}]]*/ null;
-    const initLng = /*[[${festival.longitude}]]*/ null;
-
-    // appkey 미설정 또는 카카오 개발자 콘솔에 현재 접속 도메인이 플랫폼(Web)으로
-    // 등록되어 있지 않으면 SDK 스크립트가 window.kakao를 정의하지 못한 채 끝난다 —
-    // 그 상태로 kakao.maps.load()를 호출하면 전체 폼 스크립트가 죽으므로 방어한다.
-    const kakaoAvailable = typeof kakao !== 'undefined' && !!kakao.maps;
-    if (!kakaoAvailable) {
-        console.error('[Kakao Maps] SDK 로드 실패 — appkey 또는 카카오 개발자 콘솔의 Web 플랫폼 도메인 등록을 확인하세요.');
-        const mapEl = document.getElementById('kakaoMap');
-        if (mapEl) mapEl.textContent = '지도를 불러올 수 없습니다. 잠시 후 다시 시도해주세요.';
-    } else {
-        kakao.maps.load(function () {
-            const defaultLat = (initLat != null) ? initLat : 37.5665;
-            const defaultLng = (initLng != null) ? initLng : 126.9780;
-            const container = document.getElementById('kakaoMap');
-            const options = {
-                center: new kakao.maps.LatLng(defaultLat, defaultLng),
-                level: 5
-            };
-            map = new kakao.maps.Map(container, options);
-            geocoder = new kakao.maps.services.Geocoder();
-            marker = new kakao.maps.Marker({ position: options.center, map: (initLat != null) ? map : null });
-
-            kakao.maps.event.addListener(map, 'click', function (mouseEvent) {
-                const latlng = mouseEvent.latLng;
-                placeMarker(latlng.getLat(), latlng.getLng());
-                geocoder.coord2Address(latlng.getLng(), latlng.getLat(), function (result, status) {
-                    if (status === kakao.maps.services.Status.OK) {
-                        const addr = result[0].road_address
-                            ? result[0].road_address.address_name
-                            : result[0].address.address_name;
-                        document.getElementById('locationInput').value = addr;
-                    }
-                });
-            });
-        });
-    }
-
-    function placeMarker(lat, lng) {
-        const pos = new kakao.maps.LatLng(lat, lng);
-        marker.setPosition(pos);
-        marker.setMap(map);
-        map.setCenter(pos);
-        document.getElementById('latInput').value = lat;
-        document.getElementById('lngInput').value = lng;
-    }
-
-    // keyword로 장소/주소를 찾아 지도에 좌표를 찍는다.
-    // updateLocationField가 true면 검색으로 찾은 정식 명칭으로 "장소" 필드도 덮어쓴다
-    // (주소 검색창 사용 시) — false면 좌표만 채우고 사용자가 쓴 원문은 그대로 둔다
-    // ("장소" 필드에서 자동 보완할 때).
-    function geocodeKeyword(keyword, updateLocationField) {
-        if (!kakaoAvailable || !keyword) return;
-        const ps = new kakao.maps.services.Places();
-        const addrErr = document.getElementById('addr-search-error');
-        ps.keywordSearch(keyword, function (data, status) {
-            if (status === kakao.maps.services.Status.OK) {
-                const place = data[0];
-                placeMarker(parseFloat(place.y), parseFloat(place.x));
-                if (updateLocationField) document.getElementById('locationInput').value = place.place_name;
-                if (addrErr) addrErr.style.display = 'none';
-            } else {
-                geocoder.addressSearch(keyword, function (result, status) {
-                    if (status === kakao.maps.services.Status.OK) {
-                        placeMarker(parseFloat(result[0].y), parseFloat(result[0].x));
-                        if (updateLocationField) document.getElementById('locationInput').value = result[0].address_name;
-                        if (addrErr) addrErr.style.display = 'none';
-                    } else if (updateLocationField && addrErr) {
-                        addrErr.style.display = 'block';
-                    }
-                });
-            }
-        });
-    }
-
-    function searchAddress() {
-        const keyword = document.getElementById('addrSearch').value.trim();
-        if (keyword) geocodeKeyword(keyword, true);
-    }
-
-    document.getElementById('addrSearch').addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); searchAddress(); }
-    });
-    document.getElementById('addr-search-btn').addEventListener('click', searchAddress);
-
-    // 장소 필드에 직접 입력한 텍스트로도 자동으로 좌표를 채운다 — 이미 지도
-    // 클릭/주소 검색으로 좌표가 채워져 있으면 덮어쓰지 않는다
-    const locationInput = document.getElementById('locationInput');
-    if (locationInput) {
-        locationInput.addEventListener('blur', function () {
-            if (document.getElementById('latInput').value) return;
-            geocodeKeyword(this.value.trim(), false);
-        });
-    }
-</script>
+<script th:src="@{/js/admin-festival-form.js}"></script>
 </body>
 </html>

@@ -6,6 +6,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.BindingResult;
+import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 
 class BindingResultUtilsTest {
@@ -61,5 +62,15 @@ class BindingResultUtilsTest {
     void 에러_여러개면_첫번째_메시지만_반환() {
         assertThat(BindingResultUtils.firstError(br("첫번째 오류", "두번째 오류")))
                 .isEqualTo("첫번째 오류");
+    }
+
+    @Test
+    void 형식_변환_실패는_예외_원문_대신_칸_이름만_알려준다() {
+        BeanPropertyBindingResult result = new BeanPropertyBindingResult(new Object(), "obj");
+        result.addError(new FieldError("obj", "startDate", "2026/08/01", true, new String[] {"typeMismatch"}, null,
+                "Failed to convert property value of type 'java.lang.String' to required type 'java.time.LocalDate'"));
+
+        assertThat(BindingResultUtils.extractErrorMessages(result)).containsExactly("'startDate' 칸의 형식이 올바르지 않습니다.");
+        assertThat(BindingResultUtils.firstError(result)).isEqualTo("'startDate' 칸의 형식이 올바르지 않습니다.");
     }
 }

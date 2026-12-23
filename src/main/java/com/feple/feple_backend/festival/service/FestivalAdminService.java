@@ -1,5 +1,6 @@
 package com.feple.feple_backend.festival.service;
 
+import com.feple.feple_backend.festival.dto.FestivalEdit;
 import com.feple.feple_backend.festival.dto.FestivalRequestDto;
 import com.feple.feple_backend.festival.dto.FestivalResponseDto;
 import java.io.IOException;
@@ -19,7 +20,8 @@ public interface FestivalAdminService {
      */
     List<FestivalResponseDto> getEveryFestivalForAdmin();
     FestivalResponseDto getFestival(Long festivalId);
-    void updateFestival(Long festivalId, FestivalRequestDto dto);
+    /** 보낸 칸만 바꾼다(FestivalEdit 참고). */
+    void updateFestival(Long festivalId, FestivalEdit edit);
     void deleteFestival(Long festivalId);
     Page<FestivalResponseDto> getFestivalsAdminPage(String keyword, int page, int size);
     String uploadPosterFile(MultipartFile file, LocalDate startDate) throws IOException;

@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 
@@ -14,6 +16,7 @@ import com.feple.feple_backend.artist.song.dto.FestivalSetlistEntryDto;
 import com.feple.feple_backend.artist.song.dto.SaveSongDto;
 import com.feple.feple_backend.artist.song.dto.SongFestivalDto;
 import com.feple.feple_backend.artist.song.dto.SongResponseDto;
+import com.feple.feple_backend.artist.song.dto.UpdateSongDto;
 import com.feple.feple_backend.artist.song.dto.YoutubeVideoDto;
 import com.feple.feple_backend.artist.song.entity.ArtistFestivalSong;
 import com.feple.feple_backend.artist.song.entity.Song;
@@ -28,11 +31,15 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionOperations;
 
 @ExtendWith(MockitoExtension.class)
 class SongServiceImplTest {
@@ -43,6 +50,7 @@ class SongServiceImplTest {
     @Mock ArtistFestivalSongRepository artistFestivalSongRepository;
     @Mock YoutubeSearchService youtubeSearchService;
     @Mock FileStorageService fileStorageService;
+    @Mock TransactionOperations transactionOperations;
 
     @InjectMocks SongServiceImpl service;
 
@@ -230,6 +238,104 @@ class SongServiceImplTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("해당 아티스트의 곡이 아닙니다.");
         then(songRepository).should(never()).delete(any());
+    }
+
+    // ── updateSong ────────────────────────────────────────────────────────
+
+    private static UpdateSongDto updateSongDto(String title, String videoUrl) {
+        UpdateSongDto dto = new UpdateSongDto();
+        dto.setTitle(title);
+        dto.setVideoUrl(videoUrl);
+        return dto;
+    }
+
+    private Song songWithVideo(String videoId) {
+        return Song.builder().id(1L).title("옛 제목").youtubeVideoId(videoId).thumbnailUrl("old.jpg").artist(artist(10L)).build();
+    }
+
+    // 반영 단계: 트랜잭션 콜백을 그대로 실행하고, 곡 등록과 같은 아티스트 행 잠금을 잡는다
+    private void givenUpdateTransaction() {
+        willAnswer(invocation -> {
+            invocation.<Consumer<TransactionStatus>>getArgument(0).accept(null);
+            return null;
+        }).given(transactionOperations).executeWithoutResult(any());
+        given(artistRepository.findByIdForUpdate(10L)).willReturn(Optional.of(artist(10L)));
+    }
+
+    @Test
+    void 곡_수정_영상주소가_없으면_제목만_바꾸고_YouTube를_부르지_않는다() {
+        givenUpdateTransaction();
+        Song song = songWithVideo("abcdefghijk");
+        given(songRepository.findById(1L)).willReturn(Optional.of(song));
+
+        service.updateSong(10L, 1L, updateSongDto(" 새 제목 ", " "));
+
+        assertThat(song.getTitle()).isEqualTo("새 제목");
+        assertThat(song.getYoutubeVideoId()).isEqualTo("abcdefghijk");
+        then(songRepository).should().save(song);
+        then(youtubeSearchService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void 곡_수정_지금과_같은_영상이면_YouTube를_다시_부르지_않는다() {
+        givenUpdateTransaction();
+        Song song = songWithVideo("abcdefghijk");
+        given(songRepository.findById(1L)).willReturn(Optional.of(song));
+
+        service.updateSong(10L, 1L, updateSongDto("새 제목", "https://youtu.be/abcdefghijk"));
+
+        assertThat(song.getThumbnailUrl()).isEqualTo("old.jpg");
+        then(youtubeSearchService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void 곡_수정_다른_영상이면_영상과_썸네일을_바꾼다() {
+        givenUpdateTransaction();
+        Song song = songWithVideo("abcdefghijk");
+        given(songRepository.findById(1L)).willReturn(Optional.of(song));
+        given(youtubeSearchService.fetchVideos(List.of("zyxwvutsrqp"))).willReturn(Map.of("zyxwvutsrqp",
+                YoutubeVideoDto.builder().videoId("zyxwvutsrqp").title("영상").thumbnailUrl("new.jpg").build()));
+
+        service.updateSong(10L, 1L, updateSongDto("새 제목", "https://youtu.be/zyxwvutsrqp"));
+
+        assertThat(song.getYoutubeVideoId()).isEqualTo("zyxwvutsrqp");
+        assertThat(song.getThumbnailUrl()).isEqualTo("new.jpg");
+        assertThat(song.getTitle()).isEqualTo("새 제목");
+    }
+
+    @Test
+    void 곡_수정_이미_등록된_영상으로_바꾸면_예외이고_아무것도_바꾸지_않는다() {
+        givenUpdateTransaction();
+        Song song = songWithVideo("abcdefghijk");
+        given(songRepository.findById(1L)).willReturn(Optional.of(song));
+        given(youtubeSearchService.fetchVideos(List.of("zyxwvutsrqp"))).willReturn(Map.of("zyxwvutsrqp",
+                YoutubeVideoDto.builder().videoId("zyxwvutsrqp").title("영상").build()));
+        given(songRepository.existsByYoutubeVideoIdAndArtistId("zyxwvutsrqp", 10L)).willReturn(true);
+
+        assertThatThrownBy(() -> service.updateSong(10L, 1L, updateSongDto("새 제목", "zyxwvutsrqp")))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessage("이 아티스트에 이미 등록된 영상입니다.");
+        assertThat(song.getTitle()).isEqualTo("옛 제목");
+        then(songRepository).should(never()).save(any());
+    }
+
+    @Test
+    void 곡_수정_반영_중_유니크_제약에_걸리면_중복_안내로_바꾼다() {
+        given(songRepository.findById(1L)).willReturn(Optional.of(songWithVideo("abcdefghijk")));
+        willThrow(new DataIntegrityViolationException("uk")).given(transactionOperations).executeWithoutResult(any());
+
+        assertThatThrownBy(() -> service.updateSong(10L, 1L, updateSongDto("새 제목", null)))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessage("이 아티스트에 이미 등록된 영상입니다.");
+    }
+
+    @Test
+    void 곡_수정_다른_아티스트_곡이면_예외() {
+        given(songRepository.findById(1L)).willReturn(Optional.of(songWithVideo("abcdefghijk")));
+
+        assertThatThrownBy(() -> service.updateSong(999L, 1L, updateSongDto("새 제목", null)))
+                .isInstanceOf(InvalidRequestException.class);
+        then(songRepository).should(never()).save(any());
     }
 
     // ── getFestivalSetlist ────────────────────────────────────────────────

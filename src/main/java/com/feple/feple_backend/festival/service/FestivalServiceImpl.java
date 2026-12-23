@@ -2,6 +2,7 @@ package com.feple.feple_backend.festival.service;
 
 import com.feple.feple_backend.admin.support.AdminConstants;
 import com.feple.feple_backend.festival.dto.FestivalDetailResponseDto;
+import com.feple.feple_backend.festival.dto.FestivalEdit;
 import com.feple.feple_backend.festival.dto.FestivalFilterCriteria;
 import com.feple.feple_backend.festival.dto.FestivalRequestDto;
 import com.feple.feple_backend.festival.dto.FestivalResponseDto;
@@ -192,9 +193,11 @@ public class FestivalServiceImpl implements FestivalService, FestivalAdminServic
     @Transactional
     @EvictFestivalCaches
     @CacheEvict(value = "festivalDetail", key = "#festivalId")
-    public void updateFestival(Long festivalId, FestivalRequestDto dto) {
+    public void updateFestival(Long festivalId, FestivalEdit edit) {
+        // 보낸 칸만 바꾸므로, 동시에 다른 칸을 고친 요청과 섞이지 않게 행을 잠그고 그 자리에서 읽은 값에 덮어쓴다
+        Festival festival = EntityLoader.getOrThrow(festivalRepository::findByIdForUpdate, festivalId, "페스티벌");
+        FestivalRequestDto dto = edit.applyTo(FestivalRequestDto.from(festival));
         validateDateRange(dto);
-        Festival festival = EntityLoader.getOrThrow(festivalRepository::findById, festivalId, "페스티벌");
 
         festival.update(new FestivalUpdateFields(
                 dto.getTitle(), dto.getTitleEn(), dto.getDescription(), dto.getLocation(),
