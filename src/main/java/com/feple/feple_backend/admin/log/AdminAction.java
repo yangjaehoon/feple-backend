@@ -41,6 +41,7 @@ public enum AdminAction {
     ARTIST_SUGGESTION_APPROVE("아티스트 신청 승인"),
     ARTIST_SUGGESTION_DISMISS("아티스트 신청 기각"),
     ARTIST_SONG_CREATE("아티스트 곡 등록"),
+    ARTIST_SONG_UPDATE("아티스트 곡 수정"),
     ARTIST_SONG_DELETE("아티스트 곡 삭제"),
     ARTIST_SETLIST_SAVE("아티스트 셋리스트 저장"),
     ARTIST_CANDIDATE_UPDATE("후보 아티스트 수정"),

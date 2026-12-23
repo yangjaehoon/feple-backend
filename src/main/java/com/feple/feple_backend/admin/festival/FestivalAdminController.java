@@ -10,12 +10,14 @@ import com.feple.feple_backend.admin.review.AdminReviewService;
 import com.feple.feple_backend.admin.review.AdminReviewTarget;
 import com.feple.feple_backend.admin.support.AdminActionUtils;
 import com.feple.feple_backend.admin.support.AdminConstants;
+import com.feple.feple_backend.admin.support.AdminFormBinder;
 import com.feple.feple_backend.admin.support.AdminPages;
 import com.feple.feple_backend.admin.support.BindingResultUtils;
 import com.feple.feple_backend.artist.service.ArtistAdminService;
 import com.feple.feple_backend.artistcandidate.service.ArtistCandidateService;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
+import com.feple.feple_backend.festival.dto.FestivalEdit;
 import com.feple.feple_backend.festival.dto.FestivalRequestDto;
 import com.feple.feple_backend.festival.dto.FestivalResponseDto;
 import com.feple.feple_backend.festival.entity.AgeRestriction;
@@ -28,6 +30,7 @@ import com.feple.feple_backend.global.exception.ResourceNotFoundException;
 import com.feple.feple_backend.ticketlink.service.TicketLinkBulkService;
 import com.feple.feple_backend.timetable.entity.PerformanceTime;
 import com.feple.feple_backend.timetable.service.TimetableBulkService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.Collections;
 import java.util.Comparator;
@@ -36,6 +39,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -43,7 +48,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -62,6 +69,12 @@ public class FestivalAdminController {
 
     // 상세 화면을 한 섹션만 그릴 때 쓰는 이름(화면 안의 앵커 id와 같다) → 표시 이름. 순서대로 링크를 만든다.
     private static final Map<String, String> DETAIL_SECTIONS = detailSections();
+    // 생성·수정 폼의 th:object 이름(create.html, edit.html)
+    private static final String FESTIVAL_FORM = "festival";
+    // 수정 폼(edit.html)의 칸. 포스터 키·아티스트 목록은 폼 칸이 아니라 요청으로 바꿀 수 없다
+    private static final Set<String> EDITABLE_FIELDS = Set.of(
+            "title", "titleEn", "description", "location", "startDate", "endDate",
+            "genres", "region", "ageRestriction", "latitude", "longitude");
 
     private static Map<String, String> detailSections() {
         Map<String, String> sections = new LinkedHashMap<>();
@@ -86,6 +99,13 @@ public class FestivalAdminController {
     private final AdminReviewService adminReviewService;
     private final AdminLogService adminLogService;
     private final KakaoMapsProperties kakaoMapsProperties;
+    private final AdminFormBinder adminFormBinder;
+
+    // 생성 폼도 포스터 키·아티스트 목록은 요청으로 받지 않는다(포스터는 업로드, 아티스트는 artistIds로만)
+    @InitBinder(FESTIVAL_FORM)
+    void restrictFestivalForm(WebDataBinder binder) {
+        binder.setDisallowedFields("posterKey", "artists*");
+    }
 
     @GetMapping("/new")
     public String showCreateForm(@RequestParam(required = false) String name,
@@ -246,23 +266,28 @@ public class FestivalAdminController {
                 ra);
     }
 
+    // 보낸 칸만 바꾼다: 현재 값으로 채운 폼 위에 요청을 덮어써서, 설명 한 줄만 보내도 나머지 칸은 그대로 남는다.
+    // 포스터 파일 없이 일반 폼(application/x-www-form-urlencoded)으로 보내도 된다.
     @PostMapping("/{id}/edit")
     public String updateFestival(@PathVariable Long id,
-                                 @Valid @ModelAttribute("festival") FestivalRequestDto dto,
-                                 BindingResult bindingResult,
+                                 HttpServletRequest request,
                                  @RequestParam(value="posterFile", required=false) MultipartFile posterFile,
                                  Model model,
                                  RedirectAttributes ra
     ) {
+        Optional<FestivalResponseDto> current = findFestivalForEdit(id, ra);
+        if (current.isEmpty()) return "redirect:/admin/festivals";
+        String currentPosterUrl = current.get().getPosterUrl();
+        FestivalRequestDto dto = FestivalRequestDto.from(current.get());
+        AdminFormBinder.BoundForm form = adminFormBinder.bindSentFields(dto, FESTIVAL_FORM, request, EDITABLE_FIELDS);
+        BindingResult bindingResult = form.bindingResult();
+        model.addAllAttributes(bindingResult.getModel());
         applyPosterFile(posterFile, dto, bindingResult);
-        PosterLookup posterLookup = loadCurrentPosterUrl(id, ra);
-        if (!posterLookup.found()) return "redirect:/admin/festivals";
-        String currentPosterUrl = posterLookup.posterUrl();
         if (bindingResult.hasErrors()) {
             return renderEditFormWithError(bindingResult, id, currentPosterUrl, model);
         }
         try {
-            festivalService.updateFestival(id, dto);
+            festivalService.updateFestival(id, new FestivalEdit(dto, form.sentFields()));
             adminLogService.log(AdminAction.FESTIVAL_UPDATE, "FESTIVAL", id, dto.getTitle());
             ra.addFlashAttribute("successMessage", "페스티벌이 수정되었습니다.");
         } catch (InvalidRequestException e) {
@@ -276,16 +301,12 @@ public class FestivalAdminController {
         return "redirect:/admin/festivals/" + id;
     }
 
-    // posterUrl 자체는 포스터가 없으면 null일 수 있어(정상 상태), Optional<String>으로는
-    // "페스티벌을 찾지 못함"과 "포스터가 없음"을 구분할 수 없다 — found 플래그로 명시적으로 구분한다.
-    private record PosterLookup(String posterUrl, boolean found) {}
-
-    private PosterLookup loadCurrentPosterUrl(Long id, RedirectAttributes ra) {
+    private Optional<FestivalResponseDto> findFestivalForEdit(Long id, RedirectAttributes ra) {
         try {
-            return new PosterLookup(festivalService.getFestival(id).getPosterUrl(), true);
+            return Optional.of(festivalService.getFestival(id));
         } catch (ResourceNotFoundException e) {
             ra.addFlashAttribute("errorMessage", e.getMessage());
-            return new PosterLookup(null, false);
+            return Optional.empty();
         }
     }
 

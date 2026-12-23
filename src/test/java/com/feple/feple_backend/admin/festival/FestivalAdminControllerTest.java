@@ -14,12 +14,15 @@ import com.feple.feple_backend.admin.checklist.FestivalChecklistService;
 import com.feple.feple_backend.admin.log.AdminLogService;
 import com.feple.feple_backend.admin.review.AdminReviewDto;
 import com.feple.feple_backend.admin.review.AdminReviewService;
+import com.feple.feple_backend.admin.support.AdminFormBinder;
 import com.feple.feple_backend.artist.service.ArtistAdminService;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
 import com.feple.feple_backend.booth.entity.BoothType;
+import com.feple.feple_backend.festival.dto.FestivalEdit;
 import com.feple.feple_backend.festival.dto.FestivalResponseDto;
 import com.feple.feple_backend.festival.service.FestivalAdminService;
 import com.feple.feple_backend.festival.suggestion.service.FestivalSuggestionAdminService;
+import com.feple.feple_backend.global.MusicGenre;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.global.exception.ResourceNotFoundException;
 import java.time.LocalDate;
@@ -30,13 +33,16 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.format.support.DefaultFormattingConversionService;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 
 @ExtendWith(MockitoExtension.class)
 class FestivalAdminControllerTest {
@@ -60,10 +66,17 @@ class FestivalAdminControllerTest {
         controller = new FestivalAdminController(festivalService, artistService, artistFestivalService,
                 festivalDetailAggregationService, festivalChecklistService, festivalCompletenessService,
                 festivalSuggestionAdminService,
-                adminReviewService, adminLogService, new KakaoMapsProperties(""));
+                adminReviewService, adminLogService, new KakaoMapsProperties(""), adminFormBinder());
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
         // 검수 정보가 없으면 서비스는 null이 아니라 EMPTY를 돌려준다(상세의 완성도 체크리스트가 쓴다)
         lenient().when(adminReviewService.getReview(any(), anyLong())).thenReturn(AdminReviewDto.EMPTY);
+    }
+
+    // 운영과 같은 변환(@DateTimeFormat)·검증(@NotBlank 등)으로 보낸 칸만 바인딩한다
+    private static AdminFormBinder adminFormBinder() {
+        LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
+        validator.afterPropertiesSet();
+        return new AdminFormBinder(new DefaultFormattingConversionService(), validator);
     }
 
     // ── GET /admin/festivals/new ──────────────────────────────────────────────
@@ -434,6 +447,77 @@ class FestivalAdminControllerTest {
                 .andExpect(flash().attribute("successMessage", "페스티벌이 수정되었습니다."));
 
         then(festivalService).should().updateFestival(eq(1L), any());
+    }
+
+    private static FestivalResponseDto savedFestival() {
+        FestivalResponseDto festival = mock(FestivalResponseDto.class);
+        given(festival.getTitle()).willReturn("원래 제목");
+        given(festival.getDescription()).willReturn("원래 설명");
+        given(festival.getLocation()).willReturn("잠실종합운동장");
+        given(festival.getStartDate()).willReturn(LocalDate.of(2026, 8, 1));
+        given(festival.getEndDate()).willReturn(LocalDate.of(2026, 8, 2));
+        given(festival.getGenres()).willReturn(List.of(MusicGenre.BAND));
+        return festival;
+    }
+
+    @Test
+    void 페스티벌_수정은_보낸_칸만_서비스에_넘긴다() throws Exception {
+        // 다른 목의 stubbing 도중에 savedFestival()의 stubbing을 시작하면 Mockito가 거부하므로 먼저 만든다
+        FestivalResponseDto saved = savedFestival();
+        given(festivalService.getFestival(1L)).willReturn(saved);
+
+        mockMvc.perform(post("/admin/festivals/1/edit").param("description", "설명 한 줄만 수정"))
+                .andExpect(redirectedUrl("/admin/festivals/1"))
+                .andExpect(flash().attribute("successMessage", "페스티벌이 수정되었습니다."));
+
+        ArgumentCaptor<FestivalEdit> sent = ArgumentCaptor.forClass(FestivalEdit.class);
+        then(festivalService).should().updateFestival(eq(1L), sent.capture());
+        assertThat(sent.getValue().sentFields()).containsExactly("description");
+        assertThat(sent.getValue().values().getDescription()).isEqualTo("설명 한 줄만 수정");
+    }
+
+    @Test
+    void 페스티벌_수정시_장르를_모두_끄면_표시값으로_비운다() throws Exception {
+        // 다른 목의 stubbing 도중에 savedFestival()의 stubbing을 시작하면 Mockito가 거부하므로 먼저 만든다
+        FestivalResponseDto saved = savedFestival();
+        given(festivalService.getFestival(1L)).willReturn(saved);
+
+        mockMvc.perform(post("/admin/festivals/1/edit").param("_genres", "on"))
+                .andExpect(redirectedUrl("/admin/festivals/1"));
+
+        ArgumentCaptor<FestivalEdit> sent = ArgumentCaptor.forClass(FestivalEdit.class);
+        then(festivalService).should().updateFestival(eq(1L), sent.capture());
+        assertThat(sent.getValue().sentFields()).containsExactly("genres");
+        assertThat(sent.getValue().values().getGenres()).isEmpty();
+    }
+
+    @Test
+    void 페스티벌_수정은_폼에_없는_포스터_키를_요청으로_바꾸지_않는다() throws Exception {
+        // 다른 목의 stubbing 도중에 savedFestival()의 stubbing을 시작하면 Mockito가 거부하므로 먼저 만든다
+        FestivalResponseDto saved = savedFestival();
+        given(festivalService.getFestival(1L)).willReturn(saved);
+
+        mockMvc.perform(post("/admin/festivals/1/edit").param("posterKey", "festivals/other.jpg"))
+                .andExpect(redirectedUrl("/admin/festivals/1"));
+
+        ArgumentCaptor<FestivalEdit> sent = ArgumentCaptor.forClass(FestivalEdit.class);
+        then(festivalService).should().updateFestival(eq(1L), sent.capture());
+        assertThat(sent.getValue().sentFields()).isEmpty();
+        assertThat(sent.getValue().values().getPosterKey()).isNull();
+    }
+
+    @Test
+    void 페스티벌_수정시_형식이_틀린_값은_예외_원문_없이_알려준다() throws Exception {
+        // 다른 목의 stubbing 도중에 savedFestival()의 stubbing을 시작하면 Mockito가 거부하므로 먼저 만든다
+        FestivalResponseDto saved = savedFestival();
+        given(festivalService.getFestival(1L)).willReturn(saved);
+        given(artistService.getAllArtistsSortedByName()).willReturn(List.of());
+
+        mockMvc.perform(post("/admin/festivals/1/edit").param("region", "NOWHERE"))
+                .andExpect(view().name("admin/festival/edit"))
+                .andExpect(model().attribute("errors", List.of("'region' 칸의 형식이 올바르지 않습니다.")));
+
+        then(festivalService).should(never()).updateFestival(any(), any());
     }
 
     @Test

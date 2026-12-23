@@ -1218,6 +1218,13 @@ details[open] .summary-arrow { transform: rotate(180deg); }
 .song-thumb     { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
 .song-title-text { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .song-yt-link   { font-size: 11px; color: var(--primary); }
+.song-edit > summary { list-style: none; cursor: pointer; }
+.song-edit > summary::-webkit-details-marker { display: none; }
+/* 펼치면 입력칸이 들어갈 자리가 없어 줄을 바꿔 행 아래에 연다 */
+.song-item-row:has(> .song-edit[open]) { flex-wrap: wrap; }
+.song-edit[open] { flex-basis: 100%; order: 10; }
+.song-edit-form { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.song-edit-form .compact-input { flex: 1 1 200px; min-width: 0; }
 
 /* ── 아티스트 목록 ── */
 .genre-active-label { font-size: 12px; font-weight: 500; color: var(--primary); margin-left: 6px; }

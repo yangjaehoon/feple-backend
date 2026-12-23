@@ -12,12 +12,16 @@
     } else {
         kakao.maps.load(function () {
             var container = document.getElementById('kakaoMap');
+            // 수정 폼은 저장된 좌표를 data-lat/data-lng로 넘긴다 — 있으면 그 위치에 마커를 찍고 시작한다
+            var savedLat = parseFloat(container.dataset.lat);
+            var savedLng = parseFloat(container.dataset.lng);
+            var hasSavedPosition = !isNaN(savedLat) && !isNaN(savedLng);
             var options = {
-                center: new kakao.maps.LatLng(37.5665, 126.9780),
+                center: hasSavedPosition ? new kakao.maps.LatLng(savedLat, savedLng) : new kakao.maps.LatLng(37.5665, 126.9780),
                 level: 5
             };
             map = new kakao.maps.Map(container, options);
-            marker = new kakao.maps.Marker({ position: options.center, map: null });
+            marker = new kakao.maps.Marker({ position: options.center, map: hasSavedPosition ? map : null });
             geocoder = new kakao.maps.services.Geocoder();
 
             kakao.maps.event.addListener(map, 'click', function (mouseEvent) {
@@ -28,7 +32,7 @@
                         var addr = result[0].road_address
                             ? result[0].road_address.address_name
                             : result[0].address.address_name;
-                        document.getElementById('locationInput').value = addr;
+                        fillLocationIfEmpty(addr);
                     }
                 });
             });
@@ -44,11 +48,17 @@
         document.getElementById('lngInput').value = lng;
     }
 
+    // 지도 클릭·주소 검색은 좌표를 찍는 도구라, 이미 적힌 장소명은 덮어쓰지 않는다.
+    // "장소" 칸이 비어 있을 때만 찾은 이름(주소)을 채워 준다.
+    function fillLocationIfEmpty(name) {
+        var input = document.getElementById('locationInput');
+        if (input && !input.value.trim()) input.value = name;
+    }
+
     // keyword로 장소/주소를 찾아 지도에 좌표를 찍는다.
-    // updateLocationField가 true면 검색으로 찾은 정식 명칭으로 "장소" 필드도 덮어쓴다
-    // (주소 검색창 사용 시) — false면 좌표만 채우고 사용자가 쓴 원문은 그대로 둔다
-    // ("장소" 필드에서 자동 보완할 때).
-    function geocodeKeyword(keyword, updateLocationField) {
+    // fromSearchBox가 true면 주소 검색창에서 부른 것이다 — 비어 있는 "장소" 칸만 채우고, 못 찾으면 안내를 띄운다.
+    // false면 "장소" 칸 자동 보완이라 좌표만 채우고 실패해도 조용히 넘어간다.
+    function geocodeKeyword(keyword, fromSearchBox) {
         if (!kakaoAvailable || !keyword) return;
         var ps = new kakao.maps.services.Places();
         var addrErr = document.getElementById('addr-search-error');
@@ -56,15 +66,15 @@
             if (status === kakao.maps.services.Status.OK) {
                 var place = data[0];
                 placeMarker(parseFloat(place.y), parseFloat(place.x));
-                if (updateLocationField) document.getElementById('locationInput').value = place.place_name;
+                if (fromSearchBox) fillLocationIfEmpty(place.place_name);
                 if (addrErr) addrErr.style.display = 'none';
             } else {
                 geocoder.addressSearch(keyword, function (result, status) {
                     if (status === kakao.maps.services.Status.OK) {
                         placeMarker(parseFloat(result[0].y), parseFloat(result[0].x));
-                        if (updateLocationField) document.getElementById('locationInput').value = result[0].address_name;
+                        if (fromSearchBox) fillLocationIfEmpty(result[0].address_name);
                         if (addrErr) addrErr.style.display = 'none';
-                    } else if (updateLocationField && addrErr) {
+                    } else if (fromSearchBox && addrErr) {
                         // "장소" 필드 자동 보완 실패는 조용히 넘어간다 — 자유 텍스트라
                         // 검색 실패가 흔한데 매번 에러를 띄우면 오히려 방해된다
                         addrErr.style.display = 'block';

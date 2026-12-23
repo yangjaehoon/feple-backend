@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 
+import com.feple.feple_backend.festival.dto.FestivalEdit;
 import com.feple.feple_backend.festival.dto.FestivalFilterCriteria;
 import com.feple.feple_backend.festival.dto.FestivalRequestDto;
 import com.feple.feple_backend.festival.dto.FestivalResponseDto;
@@ -15,6 +16,7 @@ import com.feple.feple_backend.global.MusicGenre;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -85,17 +87,31 @@ class FestivalServiceIntegrationTest {
 
         FestivalRequestDto updateDto = makeDto("수정된제목",
                 LocalDate.of(2025, 7, 1), LocalDate.of(2025, 7, 3));
-        festivalAdminService.updateFestival(id, updateDto);
+        festivalAdminService.updateFestival(id, new FestivalEdit(updateDto, Set.of("title")));
 
         FestivalResponseDto result = festivalAdminService.getFestival(id);
         assertThat(result.getTitle()).isEqualTo("수정된제목");
     }
 
     @Test
+    void 보낸_칸만_수정하고_나머지는_DB_값을_유지한다() {
+        Long id = festivalAdminService.createFestival(makeDto("원래제목",
+                LocalDate.of(2025, 7, 1), LocalDate.of(2025, 7, 3)));
+        FestivalRequestDto sent = FestivalRequestDto.builder().description("새 설명").build();
+
+        festivalAdminService.updateFestival(id, new FestivalEdit(sent, Set.of("description")));
+
+        FestivalResponseDto result = festivalAdminService.getFestival(id);
+        assertThat(result.getDescription()).isEqualTo("새 설명");
+        assertThat(result.getTitle()).isEqualTo("원래제목");
+        assertThat(result.getEndDate()).isEqualTo(LocalDate.of(2025, 7, 3));
+    }
+
+    @Test
     void 없는_페스티벌_수정시_404_예외() {
         FestivalRequestDto dto = makeDto("제목", LocalDate.now(), LocalDate.now().plusDays(1));
 
-        assertThatThrownBy(() -> festivalAdminService.updateFestival(9999L, dto))
+        assertThatThrownBy(() -> festivalAdminService.updateFestival(9999L, new FestivalEdit(dto, Set.of("title"))))
                 .isInstanceOf(NoSuchElementException.class);
     }
 

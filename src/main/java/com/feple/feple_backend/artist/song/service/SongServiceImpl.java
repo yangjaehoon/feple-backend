@@ -6,6 +6,7 @@ import com.feple.feple_backend.artist.song.dto.FestivalSetlistEntryDto;
 import com.feple.feple_backend.artist.song.dto.SaveSongDto;
 import com.feple.feple_backend.artist.song.dto.SongFestivalDto;
 import com.feple.feple_backend.artist.song.dto.SongResponseDto;
+import com.feple.feple_backend.artist.song.dto.UpdateSongDto;
 import com.feple.feple_backend.artist.song.dto.YoutubeVideoDto;
 import com.feple.feple_backend.artist.song.entity.ArtistFestivalSong;
 import com.feple.feple_backend.artist.song.entity.Song;
@@ -27,8 +28,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 @Service
 @RequiredArgsConstructor
@@ -40,6 +43,9 @@ public class SongServiceImpl implements SongService, SongAdminService, SetlistAd
     private final ArtistFestivalSongRepository artistFestivalSongRepository;
     private final YoutubeSearchService youtubeSearchService;
     private final FileStorageService fileStorageService;
+    private final TransactionOperations transactionOperations;
+
+    private static final String ERR_DUPLICATE_VIDEO = "이 아티스트에 이미 등록된 영상입니다.";
 
     @Override
     @Transactional(readOnly = true)
@@ -126,14 +132,53 @@ public class SongServiceImpl implements SongService, SongAdminService, SetlistAd
                 .build();
     }
 
+    // 영상을 바꿀 때 YouTube를 부르므로 그 조회는 트랜잭션 밖에서 먼저 끝낸다(응답을 기다리며 DB 연결을 잡지 않게).
+    // 반영은 짧은 트랜잭션에서 곡 등록(trySaveSong)과 같은 아티스트 행 잠금을 잡고, 중복 영상을 다시 확인한 뒤 한다.
+    @Override
+    public void updateSong(Long artistId, Long songId, UpdateSongDto dto) {
+        Song before = findArtistSong(artistId, songId);
+        Optional<YoutubeVideoDto> newVideo = dto.hasVideoUrl() ? findReplacementVideo(before, dto.getVideoUrl()) : Optional.empty();
+        try {
+            transactionOperations.executeWithoutResult(status -> applySongUpdate(artistId, songId, dto.getTitle().strip(), newVideo));
+        } catch (DataIntegrityViolationException e) {
+            // 잠금 밖에서 들어온 같은 영상 등록과 겹친 경우 — 유니크 제약 오류 대신 중복 안내로 돌려준다
+            throw new InvalidRequestException(ERR_DUPLICATE_VIDEO);
+        }
+    }
+
+    // 지금과 같은 영상이면 YouTube를 다시 부르지 않고 빈 값을 돌려준다
+    private Optional<YoutubeVideoDto> findReplacementVideo(Song song, String videoUrl) {
+        if (YoutubeVideoId.extract(videoUrl).filter(song.getYoutubeVideoId()::equals).isPresent()) {
+            return Optional.empty();
+        }
+        return Optional.of(previewVideo(videoUrl));
+    }
+
+    private void applySongUpdate(Long artistId, Long songId, String title, Optional<YoutubeVideoDto> newVideo) {
+        EntityLoader.getOrThrow(artistRepository::findByIdForUpdate, artistId, "아티스트");
+        Song song = findArtistSong(artistId, songId);
+        newVideo.filter(video -> !video.getVideoId().equals(song.getYoutubeVideoId())).ifPresent(video -> {
+            if (songRepository.existsByYoutubeVideoIdAndArtistId(video.getVideoId(), artistId)) {
+                throw new InvalidRequestException(ERR_DUPLICATE_VIDEO);
+            }
+            song.changeVideo(video.getVideoId(), video.getThumbnailUrl());
+        });
+        song.rename(title);
+        songRepository.save(song);
+    }
+
     @Override
     @Transactional
     public void deleteSong(Long artistId, Long songId) {
+        songRepository.delete(findArtistSong(artistId, songId));
+    }
+
+    private Song findArtistSong(Long artistId, Long songId) {
         Song song = EntityLoader.getOrThrow(songRepository::findById, songId, "곡");
         if (!song.getArtistId().equals(artistId)) {
             throw new InvalidRequestException("해당 아티스트의 곡이 아닙니다.");
         }
-        songRepository.delete(song);
+        return song;
     }
 
     @Override

@@ -293,7 +293,15 @@
         if (e.target === this) closeTimetableEdit();
     });
 
+    // 자동화 도구가 아티스트 선택값만 바꾸면 change 이벤트가 나지 않아 전송되는 이름 칸이 옛 값으로 남는다.
+    // 저장하는 순간의 선택값으로 다시 채운다("직접 입력"이면 입력한 글자를 그대로 둔다).
+    function syncTtEditArtistName() {
+        var select = document.getElementById('tt-edit-artistSelect');
+        if (select && select.value !== '__direct__') document.getElementById('tt-edit-artistName').value = select.value;
+    }
+
     document.getElementById('tt-edit-form').addEventListener('submit', function (e) {
+        syncTtEditArtistName();
         var start = document.getElementById('tt-edit-start').value;
         var end   = document.getElementById('tt-edit-end').value;
         if (start && end && start >= end && !isOvernight(start, end)) {
