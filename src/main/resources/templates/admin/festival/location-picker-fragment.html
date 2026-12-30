@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  페스티벌 등록·수정 폼의 좌표 입력(장소 검색 → 결과 고르기 → 좌표 채우기, 지도 미리보기).
+  th:object="${festival}" 안에서 쓴다. 동작은 admin-festival-form.js가 맡는다.
+  위도·경도는 보이는 칸이라 직접 입력해도 되고, 고른 위치는 글자와 카카오맵 링크로도 확인할 수 있다
+  (지도 그림만으로는 잘못 고른 장소를 알아보기 어렵다).
+-->
+<div th:fragment="picker" class="addr-search-wrap">
+    <div class="addr-row">
+        <input type="text" id="addrSearch" placeholder="주소 또는 장소명 검색 (예: 동대문디자인플라자)"
+               aria-label="주소 또는 장소명 검색" class="flex-1 form-input-sm"/>
+        <button type="button" id="addr-search-btn" class="btn btn-primary btn-sm">검색</button>
+    </div>
+    <div id="addr-search-error" class="field-error" role="status">검색 결과가 없습니다.</div>
+    <ul id="place-results" class="place-results" aria-label="장소 검색 결과" hidden></ul>
+    <p id="place-selected" class="place-selected" role="status" aria-live="polite"></p>
+    <div class="form-row">
+        <div class="form-group">
+            <label for="latInput">위도</label>
+            <input type="number" step="any" min="-90" max="90" id="latInput" name="latitude"
+                   th:value="*{latitude}" placeholder="예: 37.5667" class="form-input-sm"/>
+        </div>
+        <div class="form-group">
+            <label for="lngInput">경도</label>
+            <input type="number" step="any" min="-180" max="180" id="lngInput" name="longitude"
+                   th:value="*{longitude}" placeholder="예: 127.0095" class="form-input-sm"/>
+        </div>
+    </div>
+    <div id="kakaoMap" class="map-container" th:data-lat="*{latitude}" th:data-lng="*{longitude}"></div>
+    <p class="hint mt-4">
+        검색 결과에서 장소를 고르거나 지도를 클릭하면 좌표만 바뀝니다. 장소 칸이 비어 있을 때만 고른 이름을 채웁니다.
+        결과가 여러 개면 이름·주소를 보고 맞는 곳을 고르세요.
+    </p>
+</div>
+</body>
+</html>
