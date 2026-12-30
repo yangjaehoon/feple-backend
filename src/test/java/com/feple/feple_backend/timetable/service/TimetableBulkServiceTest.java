@@ -74,7 +74,8 @@ class TimetableBulkServiceTest {
         given(artistRepository.findAllWithAliases()).willReturn(List.of(
                 Artist.builder().id(1L).name("아이유").nameEn("IU").aliases(List.of("이지은")).build(),
                 Artist.builder().id(2L).name("하루").nameEn("Haru").build(),
-                Artist.builder().id(3L).name("하루").build()));
+                Artist.builder().id(3L).name("하루").build(),
+                Artist.builder().id(4L).name("Earth, Wind & Fire").build()));
         given(artistFestivalService.getArtistFestivals(7L))
                 .willReturn(List.of(ArtistFestivalResponseDto.builder().artistId(3L).artistName("하루").build()));
     }
@@ -113,6 +114,59 @@ class TimetableBulkServiceTest {
         BulkResult result = service.addEntries(7L, input("2026-08-07,,아이유,19:00\n2026-08-07,,아이유,22:00\n2026-08-07,,아이유,22:00", "https://src.example"));
 
         assertThat(statuses(result)).containsExactly(Status.SKIPPED, Status.ADDED, Status.SKIPPED);
+    }
+
+    @Test
+    void 별명으로_적어도_같은_아티스트_같은_시간_같은_스테이지면_건너뛰고_스테이지가_다르면_실패로_알린다() {
+        given(timetableRepository.findByFestivalIdWithStage(7L)).willReturn(List.of(TimetableEntry.builder()
+                .artistName("아이유").stageName("Main Stage").festivalDate(LocalDate.of(2026, 8, 7))
+                .startTime(LocalTime.of(19, 0)).endTime(LocalTime.of(20, 0)).build()));
+
+        BulkResult result = service.addEntries(7L, input(
+                "2026-08-07,main stage,이지은,19:00\n2026-08-07,,IU,19:00", "https://src.example"));
+
+        assertThat(statuses(result)).containsExactly(Status.SKIPPED, Status.FAILED);
+        assertThat(result.rows().get(0).detail()).contains("이미 등록된 공연", "아이유", "Main Stage");
+        assertThat(result.rows().get(1).detail()).contains("다른 스테이지", "등록: Main Stage", "입력: 스테이지 미지정");
+        then(timetableService).should(never()).createEntry(any(Festival.class), any(), any());
+    }
+
+    @Test
+    void 한_슬롯의_여러_팀을_묶어_적으면_팀마다_공연을_넣고_팀마다_결과를_보여준다() {
+        BulkResult result = service.addEntries(7L, input(String.join("\n",
+                "2026-08-07,main stage,\"아이유, 하루, 모르는가수\",21:00,22:00",
+                "2026-08-08\tMain Stage\t이지은, 하루\t18:00"), "https://src.example"));
+
+        assertThat(statuses(result)).containsExactly(Status.ADDED, Status.ADDED, Status.FAILED, Status.ADDED, Status.ADDED);
+        // 실패한 팀만 입력칸에 다시 채워도 읽히도록 팀마다 한 줄로 다시 쓴다
+        assertThat(result.rows()).extracting(BulkResult.Row::input).containsExactly(
+                "2026-08-07, main stage, 아이유, 21:00, 22:00",
+                "2026-08-07, main stage, 하루, 21:00, 22:00",
+                "2026-08-07, main stage, 모르는가수, 21:00, 22:00",
+                "2026-08-08, Main Stage, 이지은, 18:00",
+                "2026-08-08, Main Stage, 하루, 18:00");
+        assertThat(result.rows().get(2).detail()).contains("등록되지 않은 아티스트");
+        then(artistFestivalService).should().linkArtistsToFestival(7L, List.of(1L, 3L));
+        then(timetableService).should(times(4)).createEntry(eq(festival), requests.capture(), any(LocalDateTime.class));
+        assertThat(requests.getAllValues()).extracting(TimetableEntryRequestDto::getArtistName)
+                .containsExactly("아이유", "하루", "아이유", "하루");
+    }
+
+    @Test
+    void 쉼표가_든_이름이_등록돼_있으면_한_팀으로_본다() {
+        BulkResult result = service.addEntries(7L, input("2026-08-07,,\"Earth, Wind & Fire\",19:00", "https://src.example"));
+
+        assertThat(statuses(result)).containsExactly(Status.ADDED);
+        assertThat(result.rows().get(0).input()).isEqualTo("2026-08-07,,\"Earth, Wind & Fire\",19:00");
+    }
+
+    @Test
+    void 여러_팀을_따옴표_없이_적으면_묶어_적으라고_알린다() {
+        BulkResult result = service.addEntries(7L, input("2026-08-07,,아이유, 하루,21:00,22:00", "https://src.example"));
+
+        assertThat(statuses(result)).containsExactly(Status.FAILED);
+        assertThat(result.rows().get(0).detail()).contains("큰따옴표로 묶어");
+        then(timetableService).should(never()).createEntry(any(Festival.class), any(), any());
     }
 
     @Test
