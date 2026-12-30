@@ -6,9 +6,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.festival.repository.FestivalRepository;
+import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.ticketlink.dto.TicketLinkRequestDto;
 import com.feple.feple_backend.ticketlink.entity.FestivalTicketLink;
 import com.feple.feple_backend.ticketlink.repository.FestivalTicketLinkRepository;
@@ -33,7 +36,7 @@ class FestivalTicketLinkServiceTest {
 
     @Test
     void createTicketLink_페스티벌_없거나_삭제됐으면_예외() {
-        given(festivalRepository.findByIdAndDeletedAtIsNull(1L)).willReturn(Optional.empty());
+        given(festivalRepository.findByIdForUpdate(1L)).willReturn(Optional.empty());
 
         TicketLinkRequestDto dto = TicketLinkRequestDto.builder()
                 .label("인터파크")
@@ -45,9 +48,53 @@ class FestivalTicketLinkServiceTest {
     }
 
     @Test
+    void createTicketLink_휴지통에_있는_페스티벌이면_예외() {
+        Festival festival = Festival.builder().id(1L).title("락페").build();
+        festival.softDelete();
+        given(festivalRepository.findByIdForUpdate(1L)).willReturn(Optional.of(festival));
+
+        TicketLinkRequestDto dto = TicketLinkRequestDto.builder().url("https://tickets.example/a").build();
+
+        assertThatThrownBy(() -> ticketLinkService.createTicketLink(1L, dto))
+                .isInstanceOf(NoSuchElementException.class);
+        then(ticketLinkRepository).should(never()).save(any());
+    }
+
+    @Test
+    void createTicketLink_이미_등록된_링크면_http와_도메인_대소문자_끝_슬래시를_무시하고_거부한다() {
+        Festival festival = Festival.builder().id(1L).title("락페").build();
+        given(festivalRepository.findByIdForUpdate(1L)).willReturn(Optional.of(festival));
+        given(ticketLinkRepository.findByFestivalId(1L)).willReturn(List.of(FestivalTicketLink.builder()
+                .festival(festival).label("인터파크").url("https://Tickets.Example/goods/123").build()));
+
+        TicketLinkRequestDto dto = TicketLinkRequestDto.builder().url(" http://tickets.example/goods/123/ ").build();
+
+        assertThatThrownBy(() -> ticketLinkService.createTicketLink(1L, dto))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("이미 등록된 링크", "인터파크");
+        then(ticketLinkRepository).should(never()).save(any());
+    }
+
+    @Test
+    void createTicketLink_경로나_쿼리가_다르면_다른_링크로_추가한다() {
+        Festival festival = Festival.builder().id(1L).title("락페").build();
+        given(festivalRepository.findByIdForUpdate(1L)).willReturn(Optional.of(festival));
+        given(ticketLinkRepository.findByFestivalId(1L)).willReturn(List.of(FestivalTicketLink.builder()
+                .festival(festival).url("https://tickets.example/goods/123?day=1").build()));
+        given(ticketLinkRepository.save(any(FestivalTicketLink.class))).willAnswer(invocation -> invocation.getArgument(0));
+
+        ticketLinkService.createTicketLink(1L,
+                TicketLinkRequestDto.builder().url("https://tickets.example/goods/123?day=2").build());
+        ticketLinkService.createTicketLink(1L,
+                TicketLinkRequestDto.builder().url("https://tickets.example/Goods/123?day=1").build());
+
+        then(ticketLinkRepository).should(times(2)).save(any(FestivalTicketLink.class));
+    }
+
+    @Test
     void createTicketLink_성공_링크_ID_반환() {
         Festival festival = mock(Festival.class);
-        given(festivalRepository.findByIdAndDeletedAtIsNull(1L)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdForUpdate(1L)).willReturn(Optional.of(festival));
 
         FestivalTicketLink savedLink = mock(FestivalTicketLink.class);
         given(savedLink.getId()).willReturn(5L);
@@ -66,7 +113,7 @@ class FestivalTicketLinkServiceTest {
     @Test
     void createTicketLink_URL_앞뒤공백_제거후_저장() {
         Festival festival = mock(Festival.class);
-        given(festivalRepository.findByIdAndDeletedAtIsNull(1L)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdForUpdate(1L)).willReturn(Optional.of(festival));
         given(ticketLinkRepository.save(any(FestivalTicketLink.class)))
                 .willAnswer(invocation -> invocation.getArgument(0));
 
@@ -86,7 +133,7 @@ class FestivalTicketLinkServiceTest {
     @Test
     void createTicketLink_공백만_있는_label은_null로_저장() {
         Festival festival = mock(Festival.class);
-        given(festivalRepository.findByIdAndDeletedAtIsNull(1L)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdForUpdate(1L)).willReturn(Optional.of(festival));
         given(ticketLinkRepository.save(any(FestivalTicketLink.class)))
                 .willAnswer(invocation -> invocation.getArgument(0));
 
