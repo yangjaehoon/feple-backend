@@ -44,19 +44,7 @@
                             <label for="locationInput">장소 <span class="required-star">*</span></label>
                             <input type="text" id="locationInput" name="location" th:value="*{location}" placeholder="행사 장소 (지도에서 선택하거나 직접 입력)" required/>
                             <span class="field-error">장소를 입력해주세요.</span>
-                            <input type="hidden" id="latInput" name="latitude" th:value="*{latitude}"/>
-                            <input type="hidden" id="lngInput" name="longitude" th:value="*{longitude}"/>
-                            <div class="mt-8">
-                                <div class="addr-row">
-                                    <input type="text" id="addrSearch" placeholder="주소 또는 장소명 검색..." aria-label="주소 또는 장소명 검색"
-                                           class="flex-1 form-input-sm"/>
-                                    <button type="button" id="addr-search-btn"
-                                            class="btn btn-primary">검색</button>
-                                </div>
-                                <div id="addr-search-error" class="field-error" role="status">검색 결과가 없습니다.</div>
-                                <div id="kakaoMap" class="map-container"></div>
-                                <p class="hint mt-4">지도를 클릭하거나 주소를 검색하면 좌표만 바뀝니다. 장소 칸이 비어 있을 때만 찾은 이름을 채웁니다.</p>
-                            </div>
+                            <div th:replace="~{admin/festival/location-picker-fragment :: picker}"></div>
                         </div>
 
                         <div class="form-row">
