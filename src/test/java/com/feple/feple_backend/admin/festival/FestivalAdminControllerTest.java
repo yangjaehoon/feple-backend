@@ -222,7 +222,11 @@ class FestivalAdminControllerTest {
         mockMvc.perform(get("/admin/festivals/1/edit"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("admin/festival/edit"))
-                .andExpect(model().attributeExists("festivalId", "festival", "currentPosterUrl"));
+                .andExpect(model().attributeExists("festivalId", "festival", "currentPosterUrl"))
+                // 수정 폼은 이 칸들 중 바뀐 것만 보낸다(admin-partial-submit.js) — 서버가 받는 칸과 같아야 한다
+                .andExpect(model().attribute("partialFields",
+                        "ageRestriction,description,endDate,genres,latitude,location,longitude,region,startDate,title,titleEn"))
+                .andExpect(model().attribute("resendFields", ""));
     }
 
     @Test
@@ -599,7 +603,9 @@ class FestivalAdminControllerTest {
                         .param("region", "SEOUL"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("admin/festival/edit"))
-                .andExpect(model().attributeExists("errors"));
+                .andExpect(model().attributeExists("errors"))
+                // 다시 그린 폼에서는 방금 보낸 칸이 화면의 처음 값이 되므로 다음 제출에도 꼭 보내게 한다
+                .andExpect(model().attribute("resendFields", "description,endDate,location,region,startDate,title"));
     }
 
     @Test

@@ -41,6 +41,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -75,6 +76,9 @@ public class FestivalAdminController {
     private static final Set<String> EDITABLE_FIELDS = Set.of(
             "title", "titleEn", "description", "location", "startDate", "endDate",
             "genres", "region", "ageRestriction", "latitude", "longitude");
+
+    // 수정 폼이 "바뀐 칸만 보내기"에 쓰는 칸 목록(admin-partial-submit.js) — 서버가 받는 칸과 같은 목록을 쓴다
+    private static final String EDITABLE_FIELDS_ATTRIBUTE = String.join(",", new TreeSet<>(EDITABLE_FIELDS));
 
     private static Map<String, String> detailSections() {
         Map<String, String> sections = new LinkedHashMap<>();
@@ -257,6 +261,7 @@ public class FestivalAdminController {
                     model.addAttribute("festivalId", id);
                     model.addAttribute("festival", FestivalRequestDto.from(festival));
                     model.addAttribute("currentPosterUrl", festival.getPosterUrl());
+                    addPartialSubmitModel(model, Set.of());
                     populateFestivalFormModel(model);
                 },
                 "admin/festival/edit",
@@ -283,6 +288,8 @@ public class FestivalAdminController {
         BindingResult bindingResult = form.bindingResult();
         model.addAllAttributes(bindingResult.getModel());
         applyPosterFile(posterFile, dto, bindingResult);
+        // 오류로 폼을 다시 그리면 방금 고친 값이 화면의 "처음 값"이 되므로, 보냈던 칸은 다음 제출에도 꼭 보내게 한다
+        addPartialSubmitModel(model, form.sentFields());
         if (bindingResult.hasErrors()) {
             return renderEditFormWithError(bindingResult, id, currentPosterUrl, model);
         }
@@ -365,6 +372,15 @@ public class FestivalAdminController {
             if (bindingResult != null)
                 bindingResult.rejectValue("posterKey", "upload.failed", "포스터 업로드 중 오류가 발생했습니다.");
         }
+    }
+
+    /**
+     * 수정 폼은 처음 값과 달라진 칸만 보낸다(admin-partial-submit.js). 손대지 않은 칸(특히 긴 설명)을 다시 보내다
+     * 내용이 바뀌는 사고를 막는다. resendFields는 바뀌지 않았어도 항상 보낼 칸이다.
+     */
+    private static void addPartialSubmitModel(Model model, Set<String> resendFields) {
+        model.addAttribute("partialFields", EDITABLE_FIELDS_ATTRIBUTE);
+        model.addAttribute("resendFields", String.join(",", new TreeSet<>(resendFields)));
     }
 
     private void populateFestivalFormModel(Model model) {
