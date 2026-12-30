@@ -58,6 +58,22 @@ class TicketLinkBulkServiceTest {
     }
 
     @Test
+    void http와_도메인_대소문자_끝_슬래시만_다른_URL도_같은_링크로_건너뛴다() {
+        given(festivalRepository.findByIdForUpdate(7L)).willReturn(Optional.of(festival));
+        given(ticketLinkRepository.findByFestivalId(7L)).willReturn(List.of(
+                FestivalTicketLink.builder().festival(festival).url("https://Old.Example/goods/1").build()));
+
+        BulkResult result = service.addLinks(7L, String.join("\n",
+                "http://old.example/goods/1/",
+                "https://old.example/Goods/1",
+                "https://new.example/a/",
+                "https://NEW.example/a"));
+
+        assertThat(result.rows()).extracting(BulkResult.Row::status).containsExactly(
+                Status.SKIPPED, Status.ADDED, Status.ADDED, Status.SKIPPED);
+    }
+
+    @Test
     void 큰따옴표로_감싼_이름과_URL을_읽는다() {
         TicketLinkBulkService.Draft draft = TicketLinkBulkService.parse("\"티켓, 공식\",\"https://a.example/x\"");
 

@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class TicketLinkBulkService {
 
-    public static final int MAX_LINES = 50;
+    public static final int MAX_LINES = 200;
     static final int LABEL_MAX_LENGTH = 100;
     static final int URL_MAX_LENGTH = 500;
     static final String DUPLICATE = "이미 등록된 링크입니다.";
@@ -41,7 +41,7 @@ public class TicketLinkBulkService {
 
     /**
      * 페스티벌 행을 잠가 같은 내용이 두 번 제출돼도 뒤 요청은 앞 요청이 저장한 링크를 보고 건너뛴다.
-     * 같은 URL은 한 번만 넣는다(이미 등록된 링크·같은 입력의 앞줄 모두).
+     * 같은 URL은 한 번만 넣는다(이미 등록된 링크·같은 입력의 앞줄 모두, 비교 기준은 TicketLinkUrl).
      */
     @Transactional
     public BulkResult addLinks(Long festivalId, String text) {
@@ -51,7 +51,7 @@ public class TicketLinkBulkService {
             throw new InvalidRequestException("휴지통에 있는 페스티벌에는 예매 링크를 추가할 수 없습니다.");
         }
         Set<String> urls = ticketLinkRepository.findByFestivalId(festivalId).stream()
-                .map(FestivalTicketLink::getUrl).collect(Collectors.toCollection(HashSet::new));
+                .map(link -> TicketLinkUrl.key(link.getUrl())).collect(Collectors.toCollection(HashSet::new));
         List<Row> rows = lines.stream().filter(line -> !isHeader(line.raw()))
                 .map(line -> toRow(festival, line.raw(), urls)).toList();
         return new BulkResult(rows);
@@ -60,7 +60,7 @@ public class TicketLinkBulkService {
     private Row toRow(Festival festival, String raw, Set<String> urls) {
         try {
             Draft draft = parse(raw);
-            if (!urls.add(draft.url())) {
+            if (!urls.add(TicketLinkUrl.key(draft.url()))) {
                 return Row.skipped(raw, DUPLICATE);
             }
             ticketLinkRepository.save(FestivalTicketLink.builder()
