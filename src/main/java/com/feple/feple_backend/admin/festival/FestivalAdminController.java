@@ -79,6 +79,9 @@ public class FestivalAdminController {
 
     // 수정 폼이 "바뀐 칸만 보내기"에 쓰는 칸 목록(admin-partial-submit.js) — 서버가 받는 칸과 같은 목록을 쓴다
     private static final String EDITABLE_FIELDS_ATTRIBUTE = String.join(",", new TreeSet<>(EDITABLE_FIELDS));
+    // 저장 전 확인(FestivalEntryWarningService)을 받는 칸과, 확인했다는 표시의 요청 이름
+    private static final Set<String> WARNING_CHECKED_FIELDS = Set.of("title", "startDate", "endDate");
+    private static final String CONFIRM_WARNINGS = "confirmWarnings";
 
     private static Map<String, String> detailSections() {
         Map<String, String> sections = new LinkedHashMap<>();
@@ -104,6 +107,7 @@ public class FestivalAdminController {
     private final AdminLogService adminLogService;
     private final KakaoMapsProperties kakaoMapsProperties;
     private final AdminFormBinder adminFormBinder;
+    private final FestivalEntryWarningService festivalEntryWarningService;
 
     // 생성 폼도 포스터 키·아티스트 목록은 요청으로 받지 않는다(포스터는 업로드, 아티스트는 artistIds로만)
     @InitBinder(FESTIVAL_FORM)
@@ -131,8 +135,14 @@ public class FestivalAdminController {
                                  @RequestParam(value = "posterFile", required = false) MultipartFile posterFile,
                                  @RequestParam(value = "artistIds", required = false) List<Long> artistIds,
                                  @RequestParam(required = false) Long suggestionId,
+                                 @RequestParam(name = CONFIRM_WARNINGS, defaultValue = "false") boolean confirmWarnings,
                                  Model model,
                                  RedirectAttributes ra) {
+
+        // 확인받을 내용이 있으면 포스터를 올리기 전에 폼을 다시 보여준다(되돌아갈 때 올린 파일이 버려지지 않게)
+        if (!bindingResult.hasErrors() && needsConfirmation(dto, null, confirmWarnings, model)) {
+            return renderCreateFormWithError(bindingResult, suggestionId, model);
+        }
 
         applyPosterFile(posterFile, dto, bindingResult);
 
@@ -293,6 +303,10 @@ public class FestivalAdminController {
         if (bindingResult.hasErrors()) {
             return renderEditFormWithError(bindingResult, id, currentPosterUrl, model);
         }
+        if (sendsCheckedFields(form.sentFields())
+                && needsConfirmation(dto, id, Boolean.parseBoolean(request.getParameter(CONFIRM_WARNINGS)), model)) {
+            return renderEditFormWithError(bindingResult, id, currentPosterUrl, model);
+        }
         try {
             festivalService.updateFestival(id, new FestivalEdit(dto, form.sentFields()));
             adminLogService.log(AdminAction.FESTIVAL_UPDATE, "FESTIVAL", id, dto.getTitle());
@@ -306,6 +320,23 @@ public class FestivalAdminController {
             return "redirect:/admin/festivals/" + id;
         }
         return "redirect:/admin/festivals/" + id;
+    }
+
+    /**
+     * 기간이 지나치게 길거나 같은 제목의 페스티벌이 겹치는 기간에 있으면 확인받는다. 관리자가 "확인했다"를
+     * 표시하고 다시 보내면 저장한다. 확인받아야 하면 경고를 모델에 넣고 true를 돌려준다.
+     */
+    private boolean needsConfirmation(FestivalRequestDto dto, Long excludeId, boolean confirmed, Model model) {
+        if (confirmed) return false;
+        List<String> warnings = festivalEntryWarningService.warningsFor(dto, excludeId);
+        if (warnings.isEmpty()) return false;
+        model.addAttribute("entryWarnings", warnings);
+        return true;
+    }
+
+    // 수정은 보낸 칸만 바꾸므로, 확인할 칸(제목·날짜)을 보냈을 때만 확인받는다
+    private static boolean sendsCheckedFields(Set<String> sentFields) {
+        return WARNING_CHECKED_FIELDS.stream().anyMatch(sentFields::contains);
     }
 
     private Optional<FestivalResponseDto> findFestivalForEdit(Long id, RedirectAttributes ra) {

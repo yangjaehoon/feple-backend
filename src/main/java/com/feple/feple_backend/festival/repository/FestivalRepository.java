@@ -29,6 +29,10 @@ public interface FestivalRepository extends JpaRepository<Festival, Long> {
     @Query("SELECT f FROM Festival f WHERE f.id = :id")
     Optional<Festival> findByIdForUpdate(@Param("id") Long id);
 
+    /** 기간이 [startDate, endDate]와 겹치는 페스티벌(휴지통 제외). 관리자 등록 폼의 중복 경고에 쓴다. */
+    @Query("SELECT f FROM Festival f WHERE f.deletedAt IS NULL AND f.startDate <= :endDate AND f.endDate >= :startDate")
+    List<Festival> findActiveOverlapping(@Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate);
+
     // 소프트 삭제 행이 누적되면 휴지통 화면 로딩이 선형으로 느려지므로 상한을 둔다(게시글 휴지통과 동일).
     @Query(value = "SELECT * FROM festival WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT :limit", nativeQuery = true)
     List<Festival> findSoftDeleted(@Param("limit") int limit);

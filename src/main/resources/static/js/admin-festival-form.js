@@ -253,6 +253,46 @@
         });
     }
 
+    // 고른 기간을 요일·일수와 함께 글자로 보여준다 — 날짜 칸만 보고는 한 달짜리 기간이나 열흘 어긋난 날짜를 놓치기 쉽다.
+    // 서버도 저장 전에 긴 기간을 확인받는다(FestivalEntryWarningService.LONG_PERIOD_DAYS와 같은 값).
+    var LONG_PERIOD_DAYS = 10;
+    var WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+    var periodSummary = document.getElementById('period-summary');
+
+    function parseDate(value) {
+        var parts = (value || '').split('-');
+        if (parts.length !== 3) return null;
+        var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        return isNaN(date.getTime()) ? null : date;
+    }
+
+    function describeDate(date) {
+        return date.getFullYear() + '년 ' + (date.getMonth() + 1) + '월 ' + date.getDate() + '일(' + WEEKDAYS[date.getDay()] + ')';
+    }
+
+    function updatePeriodSummary() {
+        if (!periodSummary || !startDateInput || !endDateInput) return;
+        var start = parseDate(startDateInput.value);
+        var end = parseDate(endDateInput.value);
+        periodSummary.classList.remove('period-summary-long');
+        if (!start) { periodSummary.textContent = ''; return; }
+        if (!end || end < start) { periodSummary.textContent = describeDate(start) + ' 시작'; return; }
+        var days = Math.round((end - start) / 86400000) + 1;
+        var text = days === 1 ? describeDate(start) + ' 하루'
+            : describeDate(start) + ' ~ ' + describeDate(end) + ', ' + days + '일';
+        if (days > LONG_PERIOD_DAYS) {
+            text += ' — 기간이 깁니다. 날짜를 다시 확인해주세요.';
+            periodSummary.classList.add('period-summary-long');
+        }
+        periodSummary.textContent = text;
+    }
+
+    if (startDateInput && endDateInput) {
+        startDateInput.addEventListener('change', updatePeriodSummary);
+        endDateInput.addEventListener('change', updatePeriodSummary);
+        updatePeriodSummary();
+    }
+
     // 값만 채우고 change 이벤트가 나지 않은 경우를 위해 저장 시점에 종료일을 다시 확인한다
     var festivalForm = startDateInput && startDateInput.form;
     if (festivalForm && endDateInput) {

@@ -16,6 +16,8 @@
             <div class="card-body">
                 <form th:action="@{/admin/festivals/new}"
                       th:object="${festival}"
+                      th:data-draft-key="${suggestionId != null ? 'festival-create-suggestion-' + suggestionId : 'festival-create'}"
+                      th:data-draft-save-on-load="${errors != null or entryWarnings != null}"
                       method="post"
                       enctype="multipart/form-data">
 
@@ -63,6 +65,7 @@
                                 <span th:unless="${#fields.hasErrors('endDate')}" class="field-error">종료일을 선택해주세요.</span>
                             </div>
                         </div>
+                        <p id="period-summary" class="hint period-summary" role="status" aria-live="polite"></p>
 
                         <div class="form-group">
                             <label for="festival-posterFile">포스터 이미지</label>
@@ -116,6 +119,8 @@
                         </div>
                     </div>
 
+                    <div th:replace="~{admin/festival/entry-warnings-fragment :: warnings}"></div>
+                    <p class="hint" id="festival-draft-hint">입력하는 내용은 이 브라우저에 자동으로 임시 저장됩니다. 다른 페이지로 나갔다 돌아오면 이어서 쓸 수 있습니다(포스터 이미지는 제외).</p>
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary">등록하기</button>
                         <a th:href="@{/admin/festivals}" class="btn btn-secondary">취소</a>
@@ -127,6 +132,7 @@
 </div>
 <script type="text/javascript" th:src="'https://dapi.kakao.com/v2/maps/sdk.js?appkey=' + ${kakaoMapsKey} + '&libraries=services&autoload=false'"></script>
 <script th:src="@{/js/admin-festival-form.js}"></script>
+<script th:src="@{/js/admin-form-draft.js}"></script>
 <script>AdminUtils.initDirtyGuard();</script>
 </body>
 </html>
