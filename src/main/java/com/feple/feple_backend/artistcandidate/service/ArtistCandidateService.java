@@ -1,7 +1,10 @@
 package com.feple.feple_backend.artistcandidate.service;
 
 import com.feple.feple_backend.artist.ArtistNameMatcher;
+import com.feple.feple_backend.artist.dto.ArtistRequestDto;
+import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.event.ArtistDeletedEvent;
+import com.feple.feple_backend.artist.service.ArtistAdminService;
 import com.feple.feple_backend.artistcandidate.dto.CandidateDetailDto;
 import com.feple.feple_backend.artistcandidate.dto.CandidateListQuery;
 import com.feple.feple_backend.artistcandidate.dto.CandidateSummaryDto;
@@ -11,11 +14,14 @@ import com.feple.feple_backend.artistcandidate.repository.ArtistCandidateReposit
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.global.EntityLoader;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +35,12 @@ public class ArtistCandidateService {
     public static final String SAVE_UNREGISTERED_LABEL = "등록되지 않은 아티스트는 후보로 저장";
 
     private static final String CANDIDATE = "후보 아티스트";
+
+    /**
+     * 일괄 삭제·제외 한 번에 고를 수 있는 최대 후보 수. 관리자 공통 상한(50건)으로는 후보를 한 번에 정리할 수
+     * 없어(수십~백 명 단위로 쌓인다) 검수 일괄 변경과 같은 500건으로 둔다.
+     */
+    public static final int BULK_MAX = 500;
 
     /** 후보로 저장하지 않을 때 등록되지 않은 아티스트의 줄에 보여줄 실패 이유 */
     public static String unregisteredMessage(String name) {
@@ -44,6 +56,7 @@ public class ArtistCandidateService {
 
     private final ArtistCandidateRepository repository;
     private final CandidateLocks candidateLocks;
+    private final ArtistAdminService artistAdminService;
 
     /** 일괄 입력 저장 확인용 — 이 페스티벌에 남은 후보 출연 기록 수 */
     @Transactional(readOnly = true)
@@ -111,6 +124,55 @@ public class ArtistCandidateService {
         candidate.updateNames(names);
     }
 
+    /**
+     * 관리자가 후보를 직접 만든다(출연 기록 없이). 이후 일괄 입력에서 같은 이름이 나오면 이 후보에 기록이 쌓인다.
+     * 이미 등록된 아티스트와 이름이 겹치면 일괄 입력이 그 아티스트로 연결해 후보에 기록이 쌓이지 않으므로 거부한다.
+     */
+    @Transactional
+    public Long create(CandidateNames names) {
+        ArtistCandidate candidate = ArtistCandidate.create(names.name());
+        candidate.updateNames(names);
+        requireNoOverlappingCandidate(candidate);
+        requireNoSameNameArtist(candidate);
+        try {
+            return repository.saveAndFlush(candidate).getId();
+        } catch (DataIntegrityViolationException e) {
+            // 확인한 직후 일괄 입력이 같은 이름의 후보를 만든 경우 — 유니크 키(name_key)가 막는다
+            throw sameNameCandidateException(candidate.getName());
+        }
+    }
+
+    /**
+     * 일괄 입력은 이름을 등록되지 않은 후보들의 이름·영문명·별명과 비교해(hasName) 둘 이상 맞으면 그 줄을 거부한다.
+     * 새 후보의 이름·영문명·별명이 다른 후보와 하나라도 겹치면 그 이름이 든 일괄 입력이 전부 실패하므로 막는다.
+     * 대표 이름 키(name_key)는 등록 완료된 후보까지 포함해 유니크하므로 따로 본다.
+     */
+    private void requireNoOverlappingCandidate(ArtistCandidate candidate) {
+        if (repository.existsByNameKey(candidate.getNameKey())) {
+            throw sameNameCandidateException(candidate.getName());
+        }
+        repository.findUnregisteredWithAppearances().stream()
+                .filter(existing -> candidate.allNames().stream().anyMatch(existing::hasName))
+                .findFirst()
+                .ifPresent(existing -> {
+                    throw new InvalidRequestException("다른 후보와 이름·영문명·별명이 겹칩니다. 같은 팀이면 그 후보를 "
+                            + "고치거나 합치기를 이용해주세요: " + existing.getName());
+                });
+    }
+
+    private static InvalidRequestException sameNameCandidateException(String name) {
+        return new InvalidRequestException("같은 이름의 후보가 이미 있습니다. 목록에서 찾아 이름을 고쳐주세요: " + name);
+    }
+
+    private void requireNoSameNameArtist(ArtistCandidate candidate) {
+        List<ArtistResponseDto> artists = artistAdminService.findDuplicates(ArtistRequestDto.builder()
+                .name(candidate.getName()).nameEn(candidate.getNameEn()).aliases(candidate.getAliases()).build());
+        if (!artists.isEmpty()) {
+            String artistNames = artists.stream().map(ArtistResponseDto::getName).collect(Collectors.joining(", "));
+            throw new InvalidRequestException("이미 등록된 아티스트와 이름이 겹쳐 후보로 추가할 수 없습니다: " + artistNames);
+        }
+    }
+
     @Transactional
     public void deleteAppearance(Long id, Long appearanceId) {
         loadWithAppearances(id).removeAppearance(appearanceId);
@@ -135,6 +197,38 @@ public class ArtistCandidateService {
     @Transactional
     public void onArtistDeleted(ArtistDeletedEvent event) {
         repository.deleteAll(repository.findByRegisteredArtistId(event.artistId()));
+    }
+
+    /**
+     * 고른 후보들을 출연 기록째 한꺼번에 지운다. 이미 지워진 후보는 건너뛰고, 지운 수를 돌려준다.
+     * 하나씩 지울 때({@link #delete})와 같은 순서로 잠근다.
+     */
+    @Transactional
+    public int deleteAll(Collection<Long> ids) {
+        Collection<ArtistCandidate> locked = candidateLocks.lockExisting(requireBulkIds(ids)).values();
+        repository.deleteAll(locked);
+        return locked.size();
+    }
+
+    /**
+     * 고른 후보들을 한꺼번에 제외한다. 후보(PENDING) 상태인 것만 바꾸고 등록 완료·이미 제외된·없는 후보는
+     * 건너뛰며, 제외한 수를 돌려준다. 엔티티를 읽어 고치면 잠금 없이 읽은 옛 값 전체를 다시 써서 같은 순간 끝난
+     * 등록·병합(CandidateLocks로 잠근다)을 덮어쓸 수 있으므로, 상태 조건을 건 UPDATE 한 번으로 바꾼다.
+     */
+    @Transactional
+    public int ignoreAll(Collection<Long> ids) {
+        return repository.ignorePending(requireBulkIds(ids));
+    }
+
+    private static List<Long> requireBulkIds(Collection<Long> ids) {
+        List<Long> distinct = ids == null ? List.of() : ids.stream().distinct().toList();
+        if (distinct.isEmpty()) {
+            throw new InvalidRequestException("선택한 후보가 없습니다.");
+        }
+        if (distinct.size() > BULK_MAX) {
+            throw new InvalidRequestException("한 번에 최대 " + BULK_MAX + "명까지 처리할 수 있습니다. 선택을 줄여 다시 시도해주세요.");
+        }
+        return distinct;
     }
 
     @Transactional

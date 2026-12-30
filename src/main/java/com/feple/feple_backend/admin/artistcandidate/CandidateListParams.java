@@ -1,5 +1,6 @@
 package com.feple.feple_backend.admin.artistcandidate;
 
+import com.feple.feple_backend.admin.support.AdminUrlUtils;
 import com.feple.feple_backend.artistcandidate.dto.CandidateListQuery;
 import com.feple.feple_backend.artistcandidate.entity.ArtistCandidate;
 import com.feple.feple_backend.artistcandidate.entity.CandidateStatus;
@@ -19,6 +20,11 @@ public record CandidateListParams(String status, Integer minCount, Boolean ready
         return toStatus() == null ? CandidateStatus.PENDING.name() : toStatus().name();
     }
 
+    /** 검색 결과 안내에 쓰는 상태 이름 */
+    public String statusLabel() {
+        return ALL.equals(statusValue()) ? "전체" : CandidateStatus.valueOf(statusValue()).getLabel();
+    }
+
     public int minCountValue() {
         int requested = minCount == null || minCount < 0 ? 0 : minCount;
         return Boolean.TRUE.equals(ready) ? Math.max(requested, ArtistCandidate.READY_FESTIVAL_COUNT) : requested;
@@ -30,6 +36,12 @@ public record CandidateListParams(String status, Integer minCount, Boolean ready
 
     public String keywordValue() {
         return keyword == null ? "" : keyword.strip();
+    }
+
+    /** 일괄 작업 뒤 보던 조건 그대로 목록으로 돌아갈 URL */
+    String toListUrl() {
+        return AdminUrlUtils.listUrl(CandidateRedirects.BASE, "status", status, "minCount", minCount,
+                "ready", ready, "keyword", keyword);
     }
 
     public CandidateListQuery toQuery() {

@@ -42,12 +42,50 @@
                     <a th:href="@{/admin/export/artist-candidates.csv(status=${params.statusValue()}, ready=${params.readyOnly()}, keyword=${params.keywordValue()})}"
                        class="btn btn-secondary btn-sm">CSV 내보내기</a>
                 </form>
+                <!-- 검색어가 실제로 적용됐는지 화면에서 바로 알 수 있게 남긴다(URL ?keyword=로 열어도 같다) -->
+                <p th:if="${!params.keywordValue().isEmpty()}" class="hint">
+                    <span th:text="|'${params.keywordValue()}' 검색 결과 ${#lists.size(candidates)}명 (상태: ${params.statusLabel()})|"></span>
+                    <a th:href="@{/admin/artist-candidates(status=${params.statusValue()}, ready=${params.readyOnly() ? true : null})}">검색어 지우기</a>
+                </p>
+
+                <!-- 일괄 입력을 거치지 않고 후보를 직접 만든다. 같은 이름이 나중에 입력되면 이 후보에 기록이 쌓인다. -->
+                <form th:action="@{/admin/artist-candidates}" method="post" class="candidate-filter"
+                      aria-label="후보 아티스트 직접 추가">
+                    <label for="new-candidate-name">후보 직접 추가</label>
+                    <input type="text" id="new-candidate-name" name="name" required maxlength="200"
+                           placeholder="이름" class="compact-input"/>
+                    <input type="text" name="nameEn" maxlength="200" aria-label="새 후보 영문명"
+                           placeholder="영문명 (선택)" class="compact-input"/>
+                    <input type="text" name="aliases" maxlength="500" aria-label="새 후보 별명 (쉼표로 구분)"
+                           placeholder="별명, 쉼표로 구분 (선택)" class="compact-input"/>
+                    <button type="submit" class="btn btn-primary btn-sm">후보 추가</button>
+                </form>
+            </div>
+
+            <!-- 고른 후보를 한꺼번에 제외하거나 삭제하고, 지금 보던 조건 그대로 목록으로 돌아온다 -->
+            <form id="bulk-form" th:action="@{/admin/artist-candidates/bulk}" method="post">
+                <input type="hidden" name="status" th:value="${params.statusValue()}"/>
+                <input type="hidden" name="minCount" th:if="${params.minCount() != null}" th:value="${params.minCount()}"/>
+                <input type="hidden" name="ready" th:if="${params.readyOnly()}" value="true"/>
+                <input type="hidden" name="keyword" th:value="${params.keywordValue()}"/>
+            </form>
+            <div class="bulk-toolbar" id="bulk-toolbar" data-unit="명" data-scope="">
+                <span class="bulk-count" id="select-count">0명 선택</span>
+                <label for="bulk-action" class="sr-only">선택한 후보에 적용할 작업</label>
+                <select id="bulk-action" name="action" form="bulk-form" class="compact-input">
+                    <option th:each="a : ${bulkActions}" th:value="${a.name()}" th:text="${a.label}"></option>
+                </select>
+                <button type="submit" form="bulk-form" class="btn btn-danger btn-sm"
+                        th:attr="data-confirm=|선택한 후보에 적용할까요? 삭제는 출연 기록도 함께 지우며 되돌릴 수 없습니다. 한 번에 최대 ${bulkMax}명까지 처리합니다.|">선택 적용</button>
             </div>
 
             <div class="table-wrap">
                 <table>
                     <thead>
                     <tr>
+                        <th class="col-w36 cell-tight">
+                            <input type="checkbox" id="select-all" title="목록 전체 선택" aria-label="목록 전체 선택" class="cb-input"/>
+                        </th>
                         <th>이름</th>
                         <th class="col-w160">영문명</th>
                         <th class="col-w110">출연 페스티벌 수</th>
@@ -59,6 +97,10 @@
                     <tbody>
                     <tr th:each="c : ${candidates}" th:classappend="${c.readyToRegister} ? 'row-ready'"
                         th:attr="data-candidate-id=${c.id}">
+                        <td class="cell-tight">
+                            <input type="checkbox" name="ids" th:value="${c.id}" form="bulk-form"
+                                   class="row-check cb-input" th:aria-label="|${c.name} 선택|"/>
+                        </td>
                         <td class="cell-primary">
                             <a th:href="@{/admin/artist-candidates/{id}(id=${c.id})}" th:text="${c.name}"
                                th:aria-label="|${c.name} 후보 상세|"></a>
@@ -75,12 +117,13 @@
                                   th:text="${c.status.label}"></span>
                         </td>
                     </tr>
-                    <tr th:replace="${#lists.isEmpty(candidates)} ? ~{admin/fragments :: emptyRow(6, '조건에 맞는 후보 아티스트가 없습니다.')} : ~{}"></tr>
+                    <tr th:replace="${#lists.isEmpty(candidates)} ? ~{admin/fragments :: emptyRow(7, '조건에 맞는 후보 아티스트가 없습니다.')} : ~{}"></tr>
                     </tbody>
                 </table>
             </div>
         </div>
     </div>
 </div>
+<script th:src="@{/js/admin-bulk.js}"></script>
 </body>
 </html>
