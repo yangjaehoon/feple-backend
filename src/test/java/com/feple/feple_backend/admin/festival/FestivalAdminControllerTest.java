@@ -56,6 +56,7 @@ class FestivalAdminControllerTest {
     @Mock AdminReviewService adminReviewService;
     @Mock FestivalCompletenessService festivalCompletenessService;
     @Mock AdminLogService adminLogService;
+    @Mock FestivalEntryWarningService festivalEntryWarningService;
 
     FestivalAdminController controller;
 
@@ -66,7 +67,8 @@ class FestivalAdminControllerTest {
         controller = new FestivalAdminController(festivalService, artistService, artistFestivalService,
                 festivalDetailAggregationService, festivalChecklistService, festivalCompletenessService,
                 festivalSuggestionAdminService,
-                adminReviewService, adminLogService, new KakaoMapsProperties(""), adminFormBinder());
+                adminReviewService, adminLogService, new KakaoMapsProperties(""), adminFormBinder(),
+                festivalEntryWarningService);
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
         // 검수 정보가 없으면 서비스는 null이 아니라 EMPTY를 돌려준다(상세의 완성도 체크리스트가 쓴다)
         lenient().when(adminReviewService.getReview(any(), anyLong())).thenReturn(AdminReviewDto.EMPTY);
@@ -321,6 +323,39 @@ class FestivalAdminControllerTest {
     }
 
     @Test
+    void 페스티벌_생성시_확인할_내용이_있으면_저장하지_않고_경고와_함께_폼을_다시_보여준다() throws Exception {
+        given(festivalEntryWarningService.warningsFor(any(), isNull())).willReturn(List.of("기간이 29일입니다"));
+
+        mockMvc.perform(post("/admin/festivals/new")
+                        .param("title", "한요한 언플러그드")
+                        .param("description", "설명")
+                        .param("location", "서울")
+                        .param("startDate", "2026-02-22")
+                        .param("endDate", "2026-03-22"))
+                .andExpect(view().name("admin/festival/create"))
+                .andExpect(model().attribute("entryWarnings", List.of("기간이 29일입니다")));
+
+        then(festivalService).should(never()).createFestival(any());
+        then(festivalService).should(never()).uploadPosterFile(any(), any());
+    }
+
+    @Test
+    void 페스티벌_생성시_경고를_확인했다고_표시하면_저장한다() throws Exception {
+        given(festivalService.createFestival(any())).willReturn(10L);
+
+        mockMvc.perform(post("/admin/festivals/new")
+                        .param("title", "한요한 언플러그드")
+                        .param("description", "설명")
+                        .param("location", "서울")
+                        .param("startDate", "2026-02-22")
+                        .param("endDate", "2026-03-22")
+                        .param("confirmWarnings", "true"))
+                .andExpect(redirectedUrl("/admin/festivals/10"));
+
+        then(festivalEntryWarningService).should(never()).warningsFor(any(), any());
+    }
+
+    @Test
     void 페스티벌_생성시_suggestionId_있으면_해당_신청_자동_승인() throws Exception {
         given(festivalService.createFestival(any())).willReturn(10L);
 
@@ -478,6 +513,36 @@ class FestivalAdminControllerTest {
         then(festivalService).should().updateFestival(eq(1L), sent.capture());
         assertThat(sent.getValue().sentFields()).containsExactly("description");
         assertThat(sent.getValue().values().getDescription()).isEqualTo("설명 한 줄만 수정");
+    }
+
+    @Test
+    void 페스티벌_수정시_제목이나_날짜를_보내지_않으면_저장_전_확인을_하지_않는다() throws Exception {
+        FestivalResponseDto saved = savedFestival();
+        given(festivalService.getFestival(1L)).willReturn(saved);
+
+        mockMvc.perform(post("/admin/festivals/1/edit").param("description", "설명만"))
+                .andExpect(redirectedUrl("/admin/festivals/1"));
+
+        then(festivalEntryWarningService).should(never()).warningsFor(any(), any());
+    }
+
+    @Test
+    void 페스티벌_수정시_날짜를_보내면_자기_자신을_빼고_확인하고_경고가_있으면_저장하지_않는다() throws Exception {
+        FestivalResponseDto saved = savedFestival();
+        given(festivalService.getFestival(1L)).willReturn(saved);
+        given(festivalEntryWarningService.warningsFor(any(), eq(1L))).willReturn(List.of("기간이 31일입니다"));
+
+        mockMvc.perform(post("/admin/festivals/1/edit").param("endDate", "2026-08-31"))
+                .andExpect(view().name("admin/festival/edit"))
+                .andExpect(model().attribute("entryWarnings", List.of("기간이 31일입니다")))
+                // 다시 보낼 때도 고친 종료일이 빠지지 않게 한다
+                .andExpect(model().attribute("resendFields", "endDate"));
+
+        then(festivalService).should(never()).updateFestival(anyLong(), any());
+
+        mockMvc.perform(post("/admin/festivals/1/edit").param("endDate", "2026-08-31").param("confirmWarnings", "true"))
+                .andExpect(redirectedUrl("/admin/festivals/1"));
+        then(festivalService).should().updateFestival(eq(1L), any());
     }
 
     @Test

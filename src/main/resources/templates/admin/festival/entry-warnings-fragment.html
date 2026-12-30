@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  페스티벌 등록·수정 폼의 저장 전 확인(FestivalEntryWarningService). 경고가 있을 때만 보이며,
+  "확인했고 이대로 저장합니다"를 선택해야 다시 저장할 수 있다(confirmWarnings).
+-->
+<div th:fragment="warnings" th:if="${entryWarnings != null and !entryWarnings.isEmpty()}"
+     id="entry-warnings" class="alert alert-warning" role="alert" data-status="entry-warnings">
+    <p class="entry-warnings-title">저장하기 전에 확인해주세요. 아직 저장하지 않았습니다.</p>
+    <p th:each="warning : ${entryWarnings}" class="form-error-item" th:text="${warning}"></p>
+    <label class="entry-warnings-confirm">
+        <input type="checkbox" name="confirmWarnings" value="true" required data-draft-skip="true"/>
+        확인했고 이대로 저장합니다
+    </label>
+    <p class="hint">포스터 이미지를 골랐다면 다시 골라야 합니다.</p>
+</div>
+</body>
+</html>

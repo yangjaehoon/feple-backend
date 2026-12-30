@@ -57,6 +57,7 @@
                                       th:text="${#fields.errors('endDate')[0]}" style="display: block;"></span>
                             </div>
                         </div>
+                        <p id="period-summary" class="hint period-summary" role="status" aria-live="polite"></p>
 
                         <div class="form-group">
                             <label>현재 포스터</label>
@@ -111,6 +112,7 @@
                         이 폼은 바꾼 칸만 보내고, 서버도 보낸 칸만 바꿉니다. 손대지 않은 칸은 지금 값 그대로 남습니다.
                         요청을 직접 보낼 때도 바꿀 칸만 보내면 되고(예: endDate만), 포스터 파일 없이 보내도 됩니다.
                     </p>
+                    <div th:replace="~{admin/festival/entry-warnings-fragment :: warnings}"></div>
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary" aria-describedby="festival-edit-partial-hint">수정 저장</button>
                         <a th:href="@{/admin/festivals/{id}(id=${festivalId})}" class="btn btn-secondary">취소</a>
