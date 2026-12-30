@@ -18,14 +18,16 @@ import com.feple.feple_backend.stage.entity.Stage;
 import com.feple.feple_backend.stage.service.StageService;
 import com.feple.feple_backend.timetable.dto.TimetableEntryRequestDto;
 import com.feple.feple_backend.timetable.entity.PerformanceTime;
+import com.feple.feple_backend.timetable.entity.TimetableEntry;
 import com.feple.feple_backend.timetable.repository.TimetableRepository;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +42,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 class TimetableBulkWriter {
+
+    private static final String NO_STAGE = "스테이지 미지정";
 
     private final FestivalRepository festivalRepository;
     private final TimetableRepository timetableRepository;
@@ -75,18 +79,17 @@ class TimetableBulkWriter {
     @CacheEvict(value = "timetable", key = "#festivalId")
     public List<Row> saveAll(Long festivalId, List<Draft> drafts, String sourceUrl) {
         Festival festival = EntityLoader.getOrThrow(festivalRepository::findByIdForUpdate, festivalId, "페스티벌");
-        Set<PerformanceKey> registered = PerformanceKey.of(timetableRepository.findByFestivalIdWithStage(festivalId));
+        Map<PerformanceKey, String> registered = stagesByPerformance(timetableRepository.findByFestivalIdWithStage(festivalId));
         List<Row> rows = new ArrayList<>();
         List<Draft> accepted = new ArrayList<>();
         for (Draft draft : drafts) {
             if (draft.request() == null || draft.isCandidate()) {
                 // 후보 줄은 공연을 저장한 뒤 결과로 바꾼다(아래 recordCandidates)
                 rows.add(draft.row());
-            } else if (!registered.add(keyOf(draft.request()))) {
-                rows.add(Row.skipped(draft.row().input(), "같은 날짜·시작 시간에 이미 등록된 공연입니다."));
             } else {
-                accepted.add(draft);
-                rows.add(draft.row());
+                Optional<Row> duplicate = findDuplicate(draft, registered);
+                if (duplicate.isEmpty()) accepted.add(draft);
+                rows.add(duplicate.orElse(draft.row()));
             }
         }
         List<Draft> candidates = drafts.stream().filter(Draft::isCandidate).toList();
@@ -139,6 +142,36 @@ class TimetableBulkWriter {
 
     private static PerformanceKey keyOf(TimetableEntryRequestDto request) {
         return PerformanceKey.of(request.getFestivalDate(), request.getArtistName(), request.getStartTime());
+    }
+
+    // 등록된 공연마다 스테이지 이름(같은 입력 안의 앞줄도 넣어 비교할 수 있게 고칠 수 있는 Map)
+    private static Map<PerformanceKey, String> stagesByPerformance(List<TimetableEntry> entries) {
+        Map<PerformanceKey, String> stages = new HashMap<>();
+        entries.forEach(entry -> stages.putIfAbsent(
+                PerformanceKey.of(entry.getFestivalDate(), entry.getArtistName(), entry.getStartTime()),
+                stageLabel(entry.getStageName())));
+        return stages;
+    }
+
+    /**
+     * 같은 아티스트(별명으로 적어도 같은 사람)가 같은 날짜·시작 시간에 이미 있으면 같은 공연이다. 스테이지까지
+     * 같으면 건너뛰고, 다르면 잘못 넣은 스테이지를 고치려던 것일 수 있어 조용히 건너뛰지 않고 실패로 알린다.
+     */
+    private static Optional<Row> findDuplicate(Draft draft, Map<PerformanceKey, String> registered) {
+        TimetableEntryRequestDto request = draft.request();
+        String stage = stageLabel(request.getStageName());
+        String existing = registered.putIfAbsent(keyOf(request), stage);
+        if (existing == null) return Optional.empty();
+        String slot = request.getArtistName() + " · " + request.getFestivalDate() + " " + request.getStartTime();
+        if (ArtistNameMatcher.normalize(existing).equals(ArtistNameMatcher.normalize(stage))) {
+            return Optional.of(Row.skipped(draft.row().input(), "이미 등록된 공연입니다: " + slot + " · " + existing));
+        }
+        return Optional.of(Row.failed(draft.row().input(), "같은 아티스트가 같은 날짜·시작 시간에 다른 스테이지로 이미 등록돼 있습니다: "
+                + slot + " (등록: " + existing + ", 입력: " + stage + "). 스테이지를 바꾸려면 타임테이블에서 그 공연을 수정해주세요."));
+    }
+
+    private static String stageLabel(String stageName) {
+        return stageName == null || stageName.isEmpty() ? NO_STAGE : stageName;
     }
 
     // 라인업에 먼저 넣어야 공연을 저장할 때 출연일·스테이지가 라인업에 함께 등록된다.

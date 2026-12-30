@@ -22,6 +22,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -30,7 +31,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * "날짜, 스테이지, 아티스트, 시작, 종료(선택)" 줄로 타임테이블을 한 번에 등록한다. 줄을 해석하는 일만 하고,
+ * "날짜, 스테이지, 아티스트, 시작, 종료(선택)" 줄로 타임테이블을 한 번에 등록한다. 한 슬롯에 여러 팀이 서면
+ * 아티스트 칸에 "A, B, C"처럼 적어 팀마다 같은 시간대의 공연으로 넣는다. 줄을 해석하는 일만 하고,
  * 저장은 짧은 트랜잭션으로 끝나도록 TimetableBulkWriter에 맡긴다. 선택하면 등록되지 않은 아티스트의 줄은
  * 실패로 두지 않고 후보 아티스트의 출연 기록으로 저장한다.
  */
@@ -45,6 +47,8 @@ public class TimetableBulkService {
     private static final DateTimeFormatter TIME =
             DateTimeFormatter.ofPattern("H:mm[:ss]").withResolverStyle(ResolverStyle.STRICT);
     private static final String END_OF_DAY = "24:00";
+    // 한 슬롯에 서는 여러 팀을 아티스트 칸 하나에 적을 때 나누는 글자
+    private static final char TEAM_SEPARATOR = ',';
     // 일괄 입력 폼의 체크박스 문구 — 실패 안내에서 같은 이름으로 가리킨다
     public static final String CREATE_MISSING_STAGES_LABEL = "등록되지 않은 스테이지는 새로 추가";
 
@@ -81,7 +85,8 @@ public class TimetableBulkService {
         List<CsvLine> lines = CsvLine.parse(input.text(), MAX_LINES).stream()
                 .filter(line -> !line.field(0).equals(HEADER_FIRST_COLUMN)).toList();
         Catalog catalog = loadCatalog(festivalId, input);
-        List<TimetableBulkWriter.Draft> drafts = lines.stream().map(line -> toDraft(line, catalog)).toList();
+        List<TimetableBulkWriter.Draft> drafts =
+                lines.stream().flatMap(line -> toDrafts(line, catalog).stream()).toList();
         return new BulkResult(timetableBulkWriter.saveAll(festivalId, drafts, sourceUrl));
     }
 
@@ -93,26 +98,73 @@ public class TimetableBulkService {
                 input);
     }
 
-    private static TimetableBulkWriter.Draft toDraft(CsvLine line, Catalog catalog) {
+    // 아티스트 칸의 팀마다 공연 하나. 여러 팀이면 결과를 팀마다 "날짜, 스테이지, 아티스트, 시작, 종료" 한 줄로
+    // 다시 써서 보여준다 — 실패한 팀만 입력칸에 다시 채워도 그대로 읽힌다.
+    private static List<TimetableBulkWriter.Draft> toDrafts(CsvLine line, Catalog catalog) {
+        List<String> artists;
+        try {
+            artists = artistNames(line, catalog);
+        } catch (InvalidRequestException e) {
+            return List.of(TimetableBulkWriter.Draft.rejected(Row.failed(line.raw(), e.getMessage())));
+        }
+        if (artists.size() == 1) return List.of(toDraft(line, artists.get(0), line.raw(), catalog));
+        return artists.stream().map(artist -> toDraft(line, artist, lineFor(line, artist), catalog)).toList();
+    }
+
+    /**
+     * 아티스트 칸에 적은 팀들. 쉼표가 든 이름도 있으므로 칸 전체가 등록된 아티스트면 한 팀으로 본다.
+     * 따옴표 없이 "A, B, C"를 적으면 칸이 나뉘어 시작 시간 자리에 아티스트가 오므로, 묶어 적으라고 알린다.
+     */
+    private static List<String> artistNames(CsvLine line, Catalog catalog) {
+        String text = line.field(2);
+        if (text.isEmpty()) {
+            throw new InvalidRequestException("아티스트를 입력해주세요.");
+        }
+        if (!isTime(line.field(3)) && line.fields().stream().skip(4).anyMatch(TimetableBulkService::isTime)) {
+            throw new InvalidRequestException(
+                    "한 슬롯에 여러 팀을 적을 때는 아티스트 칸을 \"A, B, C\"처럼 큰따옴표로 묶어주세요.");
+        }
+        if (text.indexOf(TEAM_SEPARATOR) < 0 || catalog.artists().resolve(text).isPresent()) return List.of(text);
+        return Arrays.stream(text.split(String.valueOf(TEAM_SEPARATOR)))
+                .map(String::strip).filter(name -> !name.isEmpty()).distinct().toList();
+    }
+
+    private static boolean isTime(String text) {
+        try {
+            LocalTime.parse(text, TIME);
+            return true;
+        } catch (DateTimeParseException e) {
+            return false;
+        }
+    }
+
+    // 여러 팀 중 한 팀의 줄. 종료 시간을 비웠으면 그대로 비운다.
+    private static String lineFor(CsvLine line, String artist) {
+        String end = line.field(4);
+        return end.isEmpty() ? CsvLine.format(line.field(0), line.field(1), artist, line.field(3))
+                : CsvLine.format(line.field(0), line.field(1), artist, line.field(3), end);
+    }
+
+    private static TimetableBulkWriter.Draft toDraft(CsvLine line, String artistText, String input, Catalog catalog) {
         try {
             TimetableEntryRequestDto request = new TimetableEntryRequestDto();
             Festival festival = catalog.festival();
             request.setFestivalDate(FestivalDateField.parse(line.field(0), festival.getStartDate(), festival.getEndDate()));
             StageChoice stage = findStage(line.field(1), catalog);
             request.setStageName(stage.name());
-            Optional<Artist> artist = findArtist(line.field(2), catalog);
-            request.setArtistName(artist.map(Artist::getName).orElse(line.field(2)));
+            Optional<Artist> artist = findArtist(artistText, catalog);
+            request.setArtistName(artist.map(Artist::getName).orElse(artistText));
             request.setStartTime(parseStartTime(line.field(3)));
             request.setEndTime(parseEndTime(line.field(4)));
             PerformanceTime time = PerformanceTime.of(request.getStartTime(), request.getEndTime());
             if (artist.isEmpty()) {
                 return TimetableBulkWriter.Draft.candidate(request, stage.isNew(),
-                        Row.candidate(line.raw(), describeSlot(request, time, stage)));
+                        Row.candidate(input, describeSlot(request, time, stage)));
             }
             return new TimetableBulkWriter.Draft(artist.get().getId(), request, stage.isNew(),
-                    Row.added(line.raw(), request.getArtistName() + " · " + describeSlot(request, time, stage)));
+                    Row.added(input, request.getArtistName() + " · " + describeSlot(request, time, stage)));
         } catch (InvalidRequestException e) {
-            return TimetableBulkWriter.Draft.rejected(Row.failed(line.raw(), e.getMessage()));
+            return TimetableBulkWriter.Draft.rejected(Row.failed(input, e.getMessage()));
         }
     }
 
