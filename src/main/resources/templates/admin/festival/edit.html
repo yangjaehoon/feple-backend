@@ -13,8 +13,10 @@
                 <div class="card-title">✏ 페스티벌 수정</div>
             </div>
             <div class="card-body">
+                <!-- 바뀐 칸만 보낸다(admin-partial-submit.js). 서버도 보낸 칸만 바꾸므로 손대지 않은 칸은 그대로 남는다. -->
                 <form th:action="@{/admin/festivals/{id}/edit(id=${festivalId})}"
                       th:object="${festival}"
+                      th:attr="data-partial-fields=${partialFields},data-resend-fields=${resendFields}"
                       method="post"
                       enctype="multipart/form-data">
 
@@ -118,7 +120,8 @@
                     </div>
 
                     <p class="hint" id="festival-edit-partial-hint">
-                        보낸 칸만 바뀝니다. 빠진 칸은 지금 값을 유지하므로 한 항목만 보내도 되고, 포스터 파일 없이 보내도 됩니다.
+                        이 폼은 바꾼 칸만 보내고, 서버도 보낸 칸만 바꿉니다. 손대지 않은 칸은 지금 값 그대로 남습니다.
+                        요청을 직접 보낼 때도 바꿀 칸만 보내면 되고(예: endDate만), 포스터 파일 없이 보내도 됩니다.
                     </p>
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary" aria-describedby="festival-edit-partial-hint">수정 저장</button>
@@ -131,5 +134,7 @@
 </div>
 <script type="text/javascript" th:src="'https://dapi.kakao.com/v2/maps/sdk.js?appkey=' + ${kakaoMapsKey} + '&libraries=services&autoload=false'"></script>
 <script th:src="@{/js/admin-festival-form.js}"></script>
+<!-- admin-festival-form.js의 종료일 자동 보정이 끝난 뒤 비교하도록 그 뒤에 불러온다 -->
+<script th:src="@{/js/admin-partial-submit.js}"></script>
 </body>
 </html>
