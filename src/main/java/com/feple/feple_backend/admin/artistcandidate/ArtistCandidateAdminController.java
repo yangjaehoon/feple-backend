@@ -13,6 +13,8 @@ import com.feple.feple_backend.artistcandidate.entity.CandidateNames;
 import com.feple.feple_backend.artistcandidate.entity.CandidateStatus;
 import com.feple.feple_backend.artistcandidate.service.ArtistCandidateRegistrationService;
 import com.feple.feple_backend.artistcandidate.service.ArtistCandidateService;
+import com.feple.feple_backend.global.exception.InvalidRequestException;
+import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -51,7 +53,67 @@ public class ArtistCandidateAdminController {
         model.addAttribute("params", params);
         model.addAttribute("allStatuses", CandidateStatus.values());
         model.addAttribute("readyCount", ArtistCandidate.READY_FESTIVAL_COUNT);
+        model.addAttribute("bulkActions", CandidateBulkAction.values());
+        model.addAttribute("bulkMax", ArtistCandidateService.BULK_MAX);
         return "admin/artist-candidate/list";
+    }
+
+    // 일괄 입력을 거치지 않고 후보를 직접 만든다. 만들면 그 후보 상세로, 실패하면 목록으로 돌아간다.
+    @PostMapping
+    public String create(@ModelAttribute CandidateNames names, RedirectAttributes ra) {
+        AtomicReference<Long> createdId = new AtomicReference<>();
+        AdminActionUtils.tryAction(
+                () -> {
+                    createdId.set(artistCandidateService.create(names));
+                    adminLogService.log(AdminAction.ARTIST_CANDIDATE_CREATE, TARGET_TYPE, createdId.get(), names.name());
+                },
+                "후보를 추가했습니다. 일괄 입력에서 같은 이름이 나오면 이 후보에 출연 기록이 쌓입니다.",
+                e -> log.error("후보 아티스트 추가 실패: name={}", names.name(), e),
+                "후보를 추가하는 중 오류가 발생했습니다.",
+                ra);
+        return createdId.get() != null ? CandidateRedirects.detail(createdId.get()) : CandidateRedirects.list();
+    }
+
+    // 목록에서 고른 후보들을 한꺼번에 제외하거나 삭제하고, 보던 조건 그대로 목록으로 돌아간다
+    @PostMapping("/bulk")
+    public String bulk(@ModelAttribute CandidateBulkForm form, @ModelAttribute CandidateListParams params,
+                       RedirectAttributes ra) {
+        AdminActionUtils.tryActionWithResult(
+                () -> applyBulk(form),
+                changed -> "선택한 " + form.selectedCount() + "명 중 " + changed + "명을 "
+                        + bulkResultVerb(form.action()) + ".",
+                e -> log.error("후보 아티스트 일괄 작업 실패: action={}, ids={}", form.action(), form.ids(), e),
+                "후보를 한꺼번에 처리하는 중 오류가 발생했습니다.",
+                ra);
+        return "redirect:" + params.toListUrl();
+    }
+
+    private int applyBulk(CandidateBulkForm form) {
+        if (form.action() == null) {
+            throw new InvalidRequestException("적용할 작업을 골라주세요.");
+        }
+        return switch (form.action()) {
+            case DELETE -> {
+                int deleted = artistCandidateService.deleteAll(form.ids());
+                adminLogService.log(AdminAction.ARTIST_CANDIDATE_BULK_DELETE, TARGET_TYPE, null,
+                        "삭제 " + deleted + "명, 선택 " + AdminActionUtils.describeIds(form.ids()));
+                yield deleted;
+            }
+            case IGNORE -> {
+                int ignored = artistCandidateService.ignoreAll(form.ids());
+                adminLogService.log(AdminAction.ARTIST_CANDIDATE_BULK_IGNORE, TARGET_TYPE, null,
+                        "제외 " + ignored + "명, 선택 " + AdminActionUtils.describeIds(form.ids()));
+                yield ignored;
+            }
+        };
+    }
+
+    private static String bulkResultVerb(CandidateBulkAction action) {
+        return switch (action) {
+            case DELETE -> "삭제했습니다";
+            // 등록 완료·이미 제외된 후보는 건너뛰므로 고른 수보다 적을 수 있다
+            case IGNORE -> "후보에서 제외했습니다(등록 완료·이미 제외된 후보는 건너뜀)";
+        };
     }
 
     @GetMapping("/{id}")

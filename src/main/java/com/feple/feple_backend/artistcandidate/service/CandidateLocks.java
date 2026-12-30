@@ -27,13 +27,26 @@ class CandidateLocks {
     private final ArtistCandidateRepository repository;
     private final FestivalRepository festivalRepository;
 
-    /** id → 잠근 후보. 부르는 쪽의 트랜잭션이 끝날 때까지 잠금이 유지된다. */
+    /** id → 잠근 후보. 없는 후보가 있으면 실패한다. 부르는 쪽의 트랜잭션이 끝날 때까지 잠금이 유지된다. */
     Map<Long, ArtistCandidate> lock(Collection<Long> candidateIds) {
-        new TreeSet<>(repository.findFestivalIds(candidateIds))
-                .forEach(festivalId -> EntityLoader.getOrThrow(festivalRepository::findByIdForUpdate, festivalId, "페스티벌"));
+        lockFestivals(candidateIds);
         Map<Long, ArtistCandidate> locked = new LinkedHashMap<>();
         new TreeSet<>(candidateIds).forEach(id ->
                 locked.put(id, EntityLoader.getOrThrow(repository::findByIdForUpdate, id, "후보 아티스트")));
         return locked;
+    }
+
+    /** {@link #lock}과 같은 순서로 잠그되, 이미 지워진 후보는 건너뛴다(일괄 삭제용). */
+    Map<Long, ArtistCandidate> lockExisting(Collection<Long> candidateIds) {
+        lockFestivals(candidateIds);
+        Map<Long, ArtistCandidate> locked = new LinkedHashMap<>();
+        new TreeSet<>(candidateIds).forEach(id ->
+                repository.findByIdForUpdate(id).ifPresent(candidate -> locked.put(id, candidate)));
+        return locked;
+    }
+
+    private void lockFestivals(Collection<Long> candidateIds) {
+        new TreeSet<>(repository.findFestivalIds(candidateIds))
+                .forEach(festivalId -> EntityLoader.getOrThrow(festivalRepository::findByIdForUpdate, festivalId, "페스티벌"));
     }
 }

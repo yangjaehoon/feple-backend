@@ -58,6 +58,17 @@ public interface ArtistCandidateRepository extends JpaRepository<ArtistCandidate
     @Query("SELECT c FROM ArtistCandidate c LEFT JOIN FETCH c.appearances WHERE c.nameKey = :nameKey")
     Optional<ArtistCandidate> findByNameKeyForUpdate(@Param("nameKey") String nameKey);
 
+    // 일괄 제외 — 후보 상태인 것만 바꾼다. 행 단위 UPDATE라 동시에 끝난 등록·병합의 값을 덮어쓰지 않는다.
+    @Modifying
+    @Query("UPDATE ArtistCandidate c SET c.status = com.feple.feple_backend.artistcandidate.entity.CandidateStatus.IGNORED, "
+            + "c.updatedAt = CURRENT_TIMESTAMP "
+            + "WHERE c.id IN :ids AND c.status = com.feple.feple_backend.artistcandidate.entity.CandidateStatus.PENDING")
+    int ignorePending(@Param("ids") Collection<Long> ids);
+
+    // 관리자가 후보를 직접 추가할 때 같은 이름(대소문자·띄어쓰기 무시)의 후보가 있는지 본다
+    @Query("SELECT CASE WHEN COUNT(c) > 0 THEN TRUE ELSE FALSE END FROM ArtistCandidate c WHERE c.nameKey = :nameKey")
+    boolean existsByNameKey(@Param("nameKey") String nameKey);
+
     @Query("SELECT CASE WHEN COUNT(c) > 0 THEN TRUE ELSE FALSE END FROM ArtistCandidate c "
             + "WHERE c.nameKey = :nameKey AND c.id <> :id")
     boolean existsByNameKeyAndIdNot(@Param("nameKey") String nameKey, @Param("id") Long id);
