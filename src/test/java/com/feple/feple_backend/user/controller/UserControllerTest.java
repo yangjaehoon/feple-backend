@@ -259,6 +259,29 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.reportCount").doesNotExist());
     }
 
+    // 회귀: 마이페이지 게시글 수가 공개 통계(익명 제외)라 바로 아래 내 게시글 목록(익명 포함)보다 적었다
+    @Test
+    void 본인_통계는_익명_글까지_센다() throws Exception {
+        given(myPageService.getStatsIncludingAnonymous(1L)).willReturn(new UserStatsDto(10, 0, 0, 0, 0, 0));
+
+        mockMvc.perform(get("/users/1/stats").with(AuthTestHelper.userAuth(1L)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.postCount").value(10));
+
+        org.mockito.BDDMockito.then(myPageService).should(org.mockito.Mockito.never()).getUserStats(1L);
+    }
+
+    @Test
+    void 타인_통계는_익명_글을_빼고_센다() throws Exception {
+        given(myPageService.getUserStats(1L)).willReturn(new UserStatsDto(3, 0, 0, 0, 0, 0));
+
+        mockMvc.perform(get("/users/1/stats").with(AuthTestHelper.userAuth(2L)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.postCount").value(3));
+
+        org.mockito.BDDMockito.then(myPageService).should(org.mockito.Mockito.never()).getStatsIncludingAnonymous(1L);
+    }
+
     @Test
     void 사용자_인증내역_조회() throws Exception {
         given(certificationService.getPublicCertifications(1L)).willReturn(List.of());

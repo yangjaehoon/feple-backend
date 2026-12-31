@@ -54,7 +54,7 @@ class UserDetailAggregationServiceTest {
         UserResponseDto user = mock(UserResponseDto.class);
         UserStatsDto stats = mock(UserStatsDto.class);
         given(userAdminService.getAdminUser(userId)).willReturn(user);
-        given(myPageService.getUserStatsForAdmin(userId)).willReturn(stats);
+        given(myPageService.getStatsIncludingAnonymous(userId)).willReturn(stats);
         given(postAdminService.getRecentPostsByUser(userId, 10)).willReturn(List.of());
         given(commentService.getRecentCommentsByUser(userId, 10)).willReturn(List.of());
         given(myPageService.getLikedFestivals(userId)).willReturn(List.of());
@@ -73,7 +73,7 @@ class UserDetailAggregationServiceTest {
     void getDetail_최근_게시글_댓글은_limit_10으로_조회() {
         Long userId = 2L;
         given(userAdminService.getAdminUser(userId)).willReturn(mock(UserResponseDto.class));
-        given(myPageService.getUserStatsForAdmin(userId)).willReturn(mock(UserStatsDto.class));
+        given(myPageService.getStatsIncludingAnonymous(userId)).willReturn(mock(UserStatsDto.class));
         given(postAdminService.getRecentPostsByUser(userId, 10)).willReturn(List.of());
         given(commentService.getRecentCommentsByUser(userId, 10)).willReturn(List.of());
         given(myPageService.getLikedFestivals(userId)).willReturn(List.of());
@@ -96,7 +96,7 @@ class UserDetailAggregationServiceTest {
         List<FestivalResponseDto> festivals = List.of(mock(FestivalResponseDto.class));
         List<ArtistResponseDto> artists = List.of(mock(ArtistResponseDto.class));
         given(userAdminService.getAdminUser(userId)).willReturn(mock(UserResponseDto.class));
-        given(myPageService.getUserStatsForAdmin(userId)).willReturn(mock(UserStatsDto.class));
+        given(myPageService.getStatsIncludingAnonymous(userId)).willReturn(mock(UserStatsDto.class));
         given(postAdminService.getRecentPostsByUser(userId, 10)).willReturn(posts);
         given(commentService.getRecentCommentsByUser(userId, 10)).willReturn(comments);
         given(myPageService.getLikedFestivals(userId)).willReturn(festivals);
@@ -119,7 +119,7 @@ class UserDetailAggregationServiceTest {
         UserResponseDto user = mock(UserResponseDto.class);
         given(user.getCreatedAt()).willReturn(LocalDateTime.now().minusDays(3));
         given(userAdminService.getAdminUser(userId)).willReturn(user);
-        given(myPageService.getUserStatsForAdmin(userId)).willReturn(mock(UserStatsDto.class));
+        given(myPageService.getStatsIncludingAnonymous(userId)).willReturn(mock(UserStatsDto.class));
         given(postAdminService.countBlindedPostsByUser(userId)).willReturn(2L);
         given(adminLogService.countUserBans(userId)).willReturn(1L);
         given(postAdminService.getRecentPostsByUser(userId, 10)).willReturn(List.of());
@@ -143,7 +143,7 @@ class UserDetailAggregationServiceTest {
         UserResponseDto user = mock(UserResponseDto.class);
         given(user.getCreatedAt()).willReturn(null);
         given(userAdminService.getAdminUser(userId)).willReturn(user);
-        given(myPageService.getUserStatsForAdmin(userId)).willReturn(mock(UserStatsDto.class));
+        given(myPageService.getStatsIncludingAnonymous(userId)).willReturn(mock(UserStatsDto.class));
         given(postAdminService.getRecentPostsByUser(userId, 10)).willReturn(List.of());
         given(commentService.getRecentCommentsByUser(userId, 10)).willReturn(List.of());
         given(myPageService.getLikedFestivals(userId)).willReturn(List.of());
