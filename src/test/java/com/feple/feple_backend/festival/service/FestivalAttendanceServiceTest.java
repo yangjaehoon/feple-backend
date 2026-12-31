@@ -56,10 +56,6 @@ class FestivalAttendanceServiceTest {
 
     @Test
     void 참석_취소시_참석수_감소되고_false_반환() {
-        User user = user(1L);
-        Festival festival = festival(5L);
-        given(festivalRepository.findById(5L)).willReturn(Optional.of(festival));
-        given(userRepository.findById(1L)).willReturn(Optional.of(user));
         given(attendanceRepository.deleteByUserIdAndFestivalId(1L, 5L)).willReturn(1);
 
         boolean result = festivalAttendanceService.toggleAttending(5L, 1L);
@@ -73,7 +69,7 @@ class FestivalAttendanceServiceTest {
     void 참석_추가시_저장되고_참석수_증가되며_true_반환() {
         User user = user(1L);
         Festival festival = festival(5L);
-        given(festivalRepository.findById(5L)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(5L)).willReturn(Optional.of(festival));
         given(userRepository.findById(1L)).willReturn(Optional.of(user));
         given(attendanceRepository.deleteByUserIdAndFestivalId(1L, 5L)).willReturn(0);
 
@@ -88,7 +84,7 @@ class FestivalAttendanceServiceTest {
     void 동시요청_경합으로_unique_제약_위반이어도_예외없이_true_반환() {
         User user = user(1L);
         Festival festival = festival(5L);
-        given(festivalRepository.findById(5L)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(5L)).willReturn(Optional.of(festival));
         given(userRepository.findById(1L)).willReturn(Optional.of(user));
         given(attendanceRepository.deleteByUserIdAndFestivalId(1L, 5L)).willReturn(0);
         given(attendanceRepository.saveAndFlush(any(FestivalAttendance.class)))
@@ -102,16 +98,36 @@ class FestivalAttendanceServiceTest {
 
     @Test
     void 존재하지_않는_페스티벌에_참석시_예외() {
-        given(festivalRepository.findById(99L)).willReturn(Optional.empty());
+        given(festivalRepository.findByIdAndDeletedAtIsNull(99L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> festivalAttendanceService.toggleAttending(99L, 1L))
                 .isInstanceOf(NoSuchElementException.class);
     }
 
+    // 앱에 캐시된 상세 화면에서 누르면 휴지통의 페스티벌에 참석 수가 오르던 문제
+    @Test
+    void 휴지통에_있는_페스티벌에는_참석할_수_없다() {
+        given(attendanceRepository.deleteByUserIdAndFestivalId(1L, 5L)).willReturn(0);
+        given(festivalRepository.findByIdAndDeletedAtIsNull(5L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> festivalAttendanceService.toggleAttending(5L, 1L))
+                .isInstanceOf(NoSuchElementException.class);
+        verify(festivalRepository, never()).incrementAttendingCount(5L);
+    }
+
+    // 취소는 페스티벌을 읽지 않으므로 휴지통에 있어도 된다
+    @Test
+    void 휴지통에_있는_페스티벌도_참석_취소는_된다() {
+        given(attendanceRepository.deleteByUserIdAndFestivalId(1L, 5L)).willReturn(1);
+
+        assertThat(festivalAttendanceService.toggleAttending(5L, 1L)).isFalse();
+        verify(festivalRepository, never()).findByIdAndDeletedAtIsNull(5L);
+    }
+
     @Test
     void 존재하지_않는_사용자가_참석시_예외() {
         Festival festival = festival(5L);
-        given(festivalRepository.findById(5L)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(5L)).willReturn(Optional.of(festival));
         given(userRepository.findById(99L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> festivalAttendanceService.toggleAttending(5L, 99L))

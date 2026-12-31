@@ -27,13 +27,15 @@ public class FestivalAttendanceService {
 
     @Transactional
     public boolean toggleAttending(Long festivalId, Long userId) {
-        Festival festival = EntityLoader.getOrThrow(festivalRepository::findById, festivalId, "페스티벌");
-        User user = EntityLoader.getOrThrow(userRepository::findById, userId, "사용자");
-
+        // 페스티벌·사용자는 저장이 필요한 추가 경로에서만 읽는다. 추가는 휴지통에 있는 페스티벌을 거부하고
+        // (앱에 캐시된 상세 화면에서 누르면 지운 페스티벌의 참석 수가 오르던 문제), 취소는 그대로 허용한다.
         return LikeToggler.toggle(
                 () -> attendanceRepository.deleteByUserIdAndFestivalId(userId, festivalId),
                 () -> festivalRepository.decrementAttendingCount(festivalId),
                 () -> {
+                    Festival festival = EntityLoader.getOrThrow(
+                            festivalRepository::findByIdAndDeletedAtIsNull, festivalId, "페스티벌");
+                    User user = EntityLoader.getOrThrow(userRepository::findById, userId, "사용자");
                     attendanceRepository.saveAndFlush(FestivalAttendance.of(user, festival));
                     festivalRepository.incrementAttendingCount(festivalId);
                 });
