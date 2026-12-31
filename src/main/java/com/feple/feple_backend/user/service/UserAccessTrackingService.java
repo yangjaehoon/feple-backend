@@ -42,6 +42,8 @@ public class UserAccessTrackingService {
         } catch (TaskRejectedException e) {
             // accessLogExecutor의 스레드+큐가 모두 찼을 때 Spring이 호출 스레드(=이 필터 요청 스레드)로
             // 동기적으로 던진다 — 접속 기록은 부가 지표일 뿐이므로 여기서 삼켜 요청 처리를 막지 않는다.
+            // 표시는 되돌린다: 남겨 두면 그날 이후 요청이 전부 "이미 기록함"으로 걸러져 하루 접속이 통째로 빠진다.
+            recordedToday.invalidate(cacheKey);
             log.warn("[UserAccessTracking] 접속 기록 작업이 풀 포화로 거부됨 userId={}", userId, e);
         }
     }

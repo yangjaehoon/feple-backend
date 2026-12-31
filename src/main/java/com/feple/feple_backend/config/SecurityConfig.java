@@ -49,6 +49,9 @@ public class SecurityConfig {
     private static final Pattern ANY_HOST_ORIGIN =
             Pattern.compile("^(?:\\*|[A-Za-z][A-Za-z0-9+.\\-]*://\\*(?::\\d+)?)$");
 
+    /** springdoc이 서빙하는 API 문서 경로. */
+    private static final String[] API_DOC_PATHS = {"/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**"};
+
     private final JwtProvider jwtProvider;
     private final AdminLoginFailureHandler adminLoginFailureHandler;
     private final AdminLoginSuccessHandler adminLoginSuccessHandler;
@@ -110,7 +113,7 @@ public class SecurityConfig {
     @ConditionalOnProperty(name = "app.swagger.public-access", havingValue = "true")
     public SecurityFilterChain swaggerFilterChain(HttpSecurity http) throws Exception {
         http
-            .securityMatcher("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**")
+            .securityMatcher(API_DOC_PATHS)
             .headers(headers -> headers
                 .contentSecurityPolicy(csp -> csp.policyDirectives(
                     "default-src 'self'; " +
@@ -213,6 +216,10 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                // API 문서는 swaggerFilterChain(공개 선언 시)에서만 연다. 여기로 떨어졌다는 건 공개를
+                // 선언하지 않은 환경이다 — 아래 anyRequest().authenticated()에 맡기면 가입만 하면
+                // 받는 앱 토큰으로 문서 전체가 열리므로(운영 설정에 springdoc이 켜져 있을 때) 항상 거부한다.
+                .requestMatchers(API_DOC_PATHS).denyAll()
                 .requestMatchers("/auth/**").permitAll()
                 .requestMatchers("/actuator/health").permitAll()
                 // 앱 콜드스타트 시 강제 업데이트·점검 여부를 판단하는 설정 조회 — 로그인 전에 호출된다

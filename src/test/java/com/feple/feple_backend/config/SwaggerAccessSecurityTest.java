@@ -1,15 +1,19 @@
 package com.feple.feple_backend.config;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.awspring.cloud.s3.S3Template;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -56,6 +60,16 @@ class SwaggerAccessSecurityTest {
         void swaggerUi_인증요구() throws Exception {
             mockMvc.perform(get("/swagger-ui/index.html"))
                     .andExpect(status().isUnauthorized());
+        }
+
+        // 앱 토큰은 가입만 하면 누구나 받는다 — "로그인만 돼 있으면 통과"로 두면 문서가 사실상 공개다.
+        @Test
+        @DisplayName("로그인한 앱 사용자에게도 /v3/api-docs는 열리지 않는다")
+        void apiDocs_앱사용자_거부() throws Exception {
+            var appUser = new UsernamePasswordAuthenticationToken(
+                    1L, null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+            mockMvc.perform(get("/v3/api-docs").with(authentication(appUser)))
+                    .andExpect(status().isForbidden());
         }
     }
 

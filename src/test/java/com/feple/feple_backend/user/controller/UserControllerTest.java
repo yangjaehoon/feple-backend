@@ -199,6 +199,22 @@ class UserControllerTest {
                 .andExpect(status().isBadGateway());
     }
 
+    // 파일 파트가 빠진 업로드는 클라이언트 요청 문제 — catch-all로 떨어져 500이 되면 안 된다
+    @Test
+    void 프로필_이미지_수정_파일_없으면_400() throws Exception {
+        mockMvcWithGlobalHandler.perform(multipart("/users/1/profile-image")
+                        .with(AuthTestHelper.userAuth(1L)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 프로필_이미지_수정_멀티파트_아니면_400() throws Exception {
+        mockMvcWithGlobalHandler.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/users/1/profile-image")
+                        .with(AuthTestHelper.userAuth(1L)))
+                .andExpect(status().isBadRequest());
+    }
+
     @Test
     void 내정보_조회() throws Exception {
         UserResponseDto dto = mock(UserResponseDto.class);

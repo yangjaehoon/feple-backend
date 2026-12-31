@@ -83,4 +83,30 @@ class AppConfigAdminControllerTest {
 
         then(appConfigAdminService).should(never()).updateConfig(any());
     }
+
+    // 최소 지원 버전이 최신보다 높으면 스토어에 없는 버전을 요구해 모든 사용자가 갇힌다.
+    // 자리별 숫자 비교여야 한다(문자열 비교면 "1.10.0" < "1.9.0"으로 오판).
+    @Test
+    void 최소_지원_버전이_최신보다_높으면_저장하지_않고_폼을_다시_렌더한다() throws Exception {
+        mockMvc.perform(post("/admin/app-config")
+                        .param("minSupportedVersion", "1.10.0")
+                        .param("latestVersion", "1.9.0")
+                        .param("featureFlags", "{}"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("admin/system/app-config"))
+                .andExpect(model().attributeExists("errors"));
+
+        then(appConfigAdminService).should(never()).updateConfig(any());
+    }
+
+    @Test
+    void 최소_지원_버전과_최신_버전이_같으면_저장한다() throws Exception {
+        mockMvc.perform(post("/admin/app-config")
+                        .param("minSupportedVersion", "1.9.0")
+                        .param("latestVersion", "01.9.0")
+                        .param("featureFlags", "{}"))
+                .andExpect(status().is3xxRedirection());
+
+        then(appConfigAdminService).should().updateConfig(any());
+    }
 }

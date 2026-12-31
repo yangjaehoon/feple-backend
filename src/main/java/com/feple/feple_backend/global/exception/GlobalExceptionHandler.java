@@ -23,6 +23,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.reactive.function.client.WebClientException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -194,6 +196,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorResponse> handleMaxUploadSize(MaxUploadSizeExceededException ex) {
         return body(HttpStatus.PAYLOAD_TOO_LARGE, "파일 크기가 허용 범위를 초과했습니다.", ErrorCode.FILE_TOO_LARGE);
+    }
+
+    // 업로드 요청에 파일 파트가 빠졌거나(MissingServletRequestPartException) 멀티파트 형식이 아닌 경우
+    // (MultipartException) — 둘 다 ServletRequestBindingException 계열이 아니라 전용 핸들러가 없으면
+    // catch-all로 떨어져 500 + log.error가 된다. 클라이언트 요청 문제이므로 400.
+    // (MaxUploadSizeExceededException은 MultipartException의 하위라 위 핸들러가 더 구체적이라 우선한다)
+    @ExceptionHandler({MissingServletRequestPartException.class, MultipartException.class})
+    public ResponseEntity<ErrorResponse> handleMalformedMultipart(Exception ex) {
+        log.debug("Malformed multipart request: {}", ex.getMessage());
+        return body(HttpStatus.BAD_REQUEST, "업로드할 파일이 없거나 요청 형식이 올바르지 않습니다.", ErrorCode.INVALID_REQUEST);
     }
 
     @ExceptionHandler(IllegalStateException.class)
