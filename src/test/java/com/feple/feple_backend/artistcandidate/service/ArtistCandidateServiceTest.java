@@ -131,6 +131,77 @@ class ArtistCandidateServiceTest {
                 .hasMessageContaining("같은 이름의 후보가 이미 있습니다");
     }
 
+    // ── 이름 고치기 ────────────────────────────────────────────────────────
+
+    @Test
+    void 이름을_고치면_잠근_뒤_저장한다() {
+        ArtistCandidate candidate = withId(ArtistCandidate.create("오타밴드"), 5L);
+        given(candidateLocks.lock(List.of(5L))).willReturn(Map.of(5L, candidate));
+        given(repository.findUnregisteredWithAppearances()).willReturn(List.of(candidate));
+        given(artistAdminService.findDuplicates(any())).willReturn(List.of());
+
+        service.updateNames(5L, new CandidateNames("새밴드", "New Band", "오타밴드"));
+
+        assertThat(candidate.getName()).isEqualTo("새밴드");
+        assertThat(candidate.getNameEn()).isEqualTo("New Band");
+    }
+
+    // 회귀: 이름 고치기는 name_key만 확인해, 다른 후보의 별명과 겹치는 영문명을 넣으면 그 이름이 든
+    // 일괄 입력 줄이 전부 "같은 이름의 후보가 여럿" 오류로 실패했다.
+    @Test
+    void 고친_이름이_다른_후보의_별명과_겹치면_거부한다() {
+        ArtistCandidate target = withId(ArtistCandidate.create("새밴드"), 5L);
+        ArtistCandidate other = withId(ArtistCandidate.create("아이유"), 6L);
+        other.updateNames(new CandidateNames("아이유", null, "XYZ"));
+        given(candidateLocks.lock(List.of(5L))).willReturn(Map.of(5L, target));
+        given(repository.findUnregisteredWithAppearances()).willReturn(List.of(target, other));
+
+        assertThatThrownBy(() -> service.updateNames(5L, new CandidateNames("새밴드", "xyz", null)))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("다른 후보와 이름·영문명·별명이 겹칩니다")
+                .hasMessageContaining("아이유");
+    }
+
+    @Test
+    void 고친_이름이_등록된_아티스트와_겹치면_거부한다() {
+        ArtistCandidate candidate = withId(ArtistCandidate.create("오타밴드"), 5L);
+        given(candidateLocks.lock(List.of(5L))).willReturn(Map.of(5L, candidate));
+        given(repository.findUnregisteredWithAppearances()).willReturn(List.of(candidate));
+        given(artistAdminService.findDuplicates(any()))
+                .willReturn(List.of(ArtistResponseDto.builder().name("잔나비").build()));
+
+        assertThatThrownBy(() -> service.updateNames(5L, new CandidateNames("잔나비", null, null)))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("이미 등록된 아티스트");
+    }
+
+    @Test
+    void 등록_완료된_후보는_이름을_고칠_수_없다() {
+        ArtistCandidate candidate = withId(ArtistCandidate.create("새밴드"), 5L);
+        candidate.markRegistered(295L);
+        given(candidateLocks.lock(List.of(5L))).willReturn(Map.of(5L, candidate));
+
+        assertThatThrownBy(() -> service.updateNames(5L, new CandidateNames("다른이름", null, null)))
+                .isInstanceOf(InvalidRequestException.class);
+        assertThat(candidate.getName()).isEqualTo("새밴드");
+    }
+
+    // ── 제외·복원 ─────────────────────────────────────────────────────────
+
+    // 회귀: 잠그지 않고 읽어 고치면 같은 순간 끝난 등록 위에 옛 값(PENDING)을 다시 썼다
+    @Test
+    void 제외와_복원은_후보를_잠근_뒤_바꾼다() {
+        ArtistCandidate candidate = withId(ArtistCandidate.create("새밴드"), 5L);
+        given(candidateLocks.lock(List.of(5L))).willReturn(Map.of(5L, candidate));
+
+        service.ignore(5L);
+        assertThat(candidate.getStatus()).isEqualTo(CandidateStatus.IGNORED);
+
+        service.restorePending(5L);
+        assertThat(candidate.getStatus()).isEqualTo(CandidateStatus.PENDING);
+        then(repository).should(never()).findById(any());
+    }
+
     // ── 일괄 삭제·제외 ─────────────────────────────────────────────────────
 
     @Test

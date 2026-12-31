@@ -35,6 +35,7 @@ import com.feple.feple_backend.timetable.service.LineupDayChange;
 import com.feple.feple_backend.timetable.service.TimetableSyncService;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -102,6 +103,15 @@ class ArtistFestivalServiceTest {
         return TimetableEntry.builder().artistName(artistName).stageName(stageName).festivalDate(date).build();
     }
 
+    // 여러 팀이 함께 나오는 공연 — 대표 아티스트 crewName에 멤버들이 묶인다
+    private TimetableEntry crewEntry(String crewName, String stageName, LocalDate date, String... memberNames) {
+        TimetableEntry crew = timetableEntry(crewName, stageName, date);
+        crew.replaceMembers(Arrays.stream(memberNames)
+                .map(name -> TimetableEntryMember.builder().entry(crew).artistName(name).build())
+                .toList());
+        return crew;
+    }
+
     // ── getArtistFestivals ──────────────────────────────────────────────────
 
     @Test
@@ -118,6 +128,18 @@ class ArtistFestivalServiceTest {
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getPerformanceDate()).isEqualTo("2026-08-01");
+    }
+
+    @Test
+    void 아티스트_목록_조회_크루_멤버도_크루_공연_날짜가_보인다() {
+        ArtistFestival af = artistFestival(artist(1L, "아이유"), festival(100L, null));
+        given(artistFestivalRepository.findByFestivalIdOrderByLineupOrderAsc(100L)).willReturn(List.of(af));
+        given(timetableRepository.findByFestivalIdWithStage(100L))
+                .willReturn(List.of(crewEntry("크루", "메인", DAY1, "아이유")));
+
+        ArtistFestivalResponseDto result = service.getArtistFestivals(100L).get(0);
+
+        assertThat(result.getPerformanceDates()).containsExactly(DAY1.toString());
     }
 
     @Test
@@ -541,6 +563,52 @@ class ArtistFestivalServiceTest {
 
         assertThat(result.errors()).isEqualTo(1);
         assertThat(af.getPerformanceDates()).containsExactly(DAY1, DAY2);
+    }
+
+    // 회귀: 크루 공연으로만 나오는 멤버의 날짜를 그리드에서 바꾸면, 타임테이블은 대표 아티스트의 공연만
+    // 옮기므로 그대로 남아 라인업과 어긋났다.
+    @Test
+    void 라인업_일괄수정_크루_멤버로만_나오는_날짜를_옮기면_거부() {
+        ArtistFestival af = artistFestivalWithId(10L, "아이유", DAY1);
+        given(timetableRepository.findByFestivalIdWithStage(100L))
+                .willReturn(List.of(crewEntry("크루", "메인", DAY1, "아이유")));
+
+        // 스테이지 확인은 통과시켜, 크루 날짜 검사만으로 거부되는지 본다(앞선 검사에서 걸리면 불리지 않는다)
+        lenient().when(timetableSyncService.canSyncStage(eq(100L), any(), any())).thenReturn(true);
+
+        ArtistFestivalService.BatchUpdateResult result = updateSingle(af, new LineupUpdate(null, DAY2, DAY1));
+
+        assertThat(result.errors()).isEqualTo(1);
+        assertThat(af.getPerformanceDates()).containsExactly(DAY1);
+        then(timetableSyncService).should(never()).syncDays(any(), any(), any());
+    }
+
+    @Test
+    void 라인업_일괄수정_크루_멤버로만_나오는_날짜를_지우면_거부() {
+        ArtistFestival af = artistFestivalWithId(10L, "아이유", DAY1, DAY2);
+        given(timetableRepository.findByFestivalIdWithStage(100L))
+                .willReturn(List.of(crewEntry("크루", "메인", DAY1, "아이유")));
+
+        // 스테이지 확인은 통과시켜, 크루 날짜 검사만으로 거부되는지 본다(앞선 검사에서 걸리면 불리지 않는다)
+        lenient().when(timetableSyncService.canSyncStage(eq(100L), any(), any())).thenReturn(true);
+
+        ArtistFestivalService.BatchUpdateResult result = updateSingle(af, new LineupUpdate(null, DAY2, DAY2));
+
+        assertThat(result.errors()).isEqualTo(1);
+        assertThat(af.getPerformanceDates()).containsExactly(DAY1, DAY2);
+    }
+
+    @Test
+    void 라인업_일괄수정_대표_아티스트로도_나오는_날짜는_크루_공연이_있어도_옮긴다() {
+        ArtistFestival af = artistFestivalWithId(10L, "아이유", DAY1);
+        given(timetableRepository.findByFestivalIdWithStage(100L)).willReturn(List.of(
+                crewEntry("크루", "메인", DAY1, "아이유"), timetableEntry("아이유", "서브", DAY1)));
+        allowAllStages();
+
+        ArtistFestivalService.BatchUpdateResult result = updateSingle(af, new LineupUpdate(null, DAY2, DAY1));
+
+        assertThat(result.success()).isEqualTo(1);
+        then(timetableSyncService).should().syncDays(100L, "아이유", List.of(new LineupDayChange(DAY1, DAY2, null)));
     }
 
     @Test
