@@ -52,6 +52,7 @@ public class ArtistFestivalService {
 
     static final String SETLIST_REMAINS_MESSAGE =
             "셋리스트가 등록된 아티스트는 라인업에서 제외할 수 없습니다. 셋리스트를 먼저 삭제해주세요.";
+    static final String TRASHED_ARTIST_MESSAGE = "휴지통에 있는 아티스트는 라인업에 추가할 수 없습니다.";
     private final FestivalRepository festivalRepository;
     private final ArtistRepository artistRepository;
     private final FileStorageService fileStorageService;
@@ -124,8 +125,11 @@ public class ArtistFestivalService {
 
     @Transactional
     public Long addArtistToFestival(Long festivalId, ArtistFestivalCreateRequestDto request) {
-        Festival festival = EntityLoader.getOrThrow(festivalRepository::findById, festivalId, "페스티벌");
+        Festival festival = loadFestivalForLineupAdd(festivalId);
         Artist artist = EntityLoader.getOrThrow(artistRepository::findById, request.getArtistId(), "아티스트");
+        if (artist.isDeleted()) {
+            throw new InvalidRequestException(TRASHED_ARTIST_MESSAGE);
+        }
 
         if (artistFestivalRepository.existsByFestivalIdAndArtistId(festivalId, request.getArtistId())) {
             throw new ConflictException("이미 이 페스티벌에 참여 중인 아티스트입니다.");
@@ -177,7 +181,7 @@ public class ArtistFestivalService {
                                    Map<Long, List<LocalDate>> performanceDatesByArtistId, boolean notifyFollowers) {
         if (artistIds == null || artistIds.isEmpty()) return new LinkArtistsResult(0, 0, 0);
 
-        Festival festival = EntityLoader.getOrThrow(festivalRepository::findById, festivalId, "페스티벌");
+        Festival festival = loadFestivalForLineupAdd(festivalId);
         Map<Long, ArtistFestival> existingByArtistId = artistFestivalRepository
                 .findByFestivalIdOrderByLineupOrderAsc(festivalId).stream()
                 .collect(Collectors.toMap(ArtistFestival::getArtistId, af -> af));
@@ -195,6 +199,15 @@ public class ArtistFestivalService {
         return new LinkArtistsResult(batch.addedArtists().size(), batch.duplicates(), batch.errors());
     }
 
+    // 휴지통 페스티벌은 상세 화면이 404라, 라인업을 추가하면 팔로워가 열 수 없는 페스티벌 알림을 받는다
+    private Festival loadFestivalForLineupAdd(Long festivalId) {
+        Festival festival = EntityLoader.getOrThrow(festivalRepository::findById, festivalId, "페스티벌");
+        if (festival.isDeleted()) {
+            throw new InvalidRequestException("휴지통에 있는 페스티벌에는 라인업을 추가할 수 없습니다.");
+        }
+        return festival;
+    }
+
     private record ArtistLinkBatch(List<ArtistFestival> toSave, List<Artist> addedArtists,
                                     int duplicates, int errors) {}
 
@@ -208,7 +221,8 @@ public class ArtistFestivalService {
         List<Artist> addedArtists = new ArrayList<>();
         for (Long artistId : artistIds) {
             Artist artist = context.artistsById().get(artistId);
-            if (artist == null) {
+            // 휴지통 아티스트는 공개 라인업에서 빠지므로 추가해도 보이지 않고, 팔로워 알림만 나간다
+            if (artist == null || artist.isDeleted()) {
                 log.debug("[ArtistFestival] 존재하지 않는 아티스트라 건너뜀 festivalId={}, artistId={}",
                         context.festival().getId(), artistId);
                 errors++;

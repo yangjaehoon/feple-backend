@@ -13,6 +13,7 @@ import com.feple.feple_backend.artistfestival.entity.LineupUpdate;
 import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.festival.repository.FestivalRepository;
+import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.stage.entity.Stage;
 import com.feple.feple_backend.stage.service.StageService;
 import com.feple.feple_backend.timetable.dto.TimetableEntryRequestDto;
@@ -105,6 +106,34 @@ class TimetableServiceTest {
     }
 
     // ── createEntry ───────────────────────────────────────────────────
+
+    // 앱은 기간 안의 날짜만 탭으로 그려, 기간 밖 공연은 어디에도 보이지 않는다 — 일괄 입력과 같은 규칙으로 막는다
+    @Test
+    void 한_건_추가는_페스티벌_기간_밖_날짜를_거부한다() {
+        Festival f = Festival.builder().id(1L).title("락페")
+                .startDate(LocalDate.of(2026, 8, 2)).endDate(LocalDate.of(2026, 8, 3)).build();
+        given(festivalRepository.findById(1L)).willReturn(Optional.of(f));
+
+        assertThatThrownBy(() -> timetableService.createEntry(1L,
+                requestDto("아이유", "", LocalTime.of(19, 0), LocalTime.of(20, 0))))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("페스티벌 기간이 아닌 날짜");
+        verify(timetableRepository, never()).save(any());
+    }
+
+    @Test
+    void 한_건_수정도_페스티벌_기간_밖_날짜를_거부한다() {
+        Festival f = Festival.builder().id(1L).title("락페")
+                .startDate(LocalDate.of(2026, 8, 1)).endDate(LocalDate.of(2026, 8, 2)).build();
+        TimetableEntry existing = entry(100L, f, "아이유", "메인");
+        given(timetableRepository.findById(100L)).willReturn(Optional.of(existing));
+        TimetableEntryRequestDto moved = requestDto("아이유", "메인", LocalTime.of(19, 0), LocalTime.of(20, 0));
+        moved.setFestivalDate(LocalDate.of(2026, 8, 5));
+
+        assertThatThrownBy(() -> timetableService.updateEntry(1L, 100L, moved))
+                .isInstanceOf(InvalidRequestException.class);
+        assertThat(existing.getFestivalDate()).isEqualTo(LocalDate.of(2026, 8, 1));
+    }
 
     @Test
     void 존재하지_않는_페스티벌에_항목_생성시_예외() {

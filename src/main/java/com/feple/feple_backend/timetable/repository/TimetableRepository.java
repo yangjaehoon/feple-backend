@@ -2,6 +2,7 @@ package com.feple.feple_backend.timetable.repository;
 
 import com.feple.feple_backend.timetable.dto.TimetableInputBatch;
 import com.feple.feple_backend.timetable.entity.TimetableEntry;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -11,6 +12,12 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 public interface TimetableRepository extends JpaRepository<TimetableEntry, Long> {
+
+    /** 이 페스티벌의 공연 중 start~end 밖 날짜의 수 — 기간 수정 전 확인 경고용. */
+    @Query("SELECT COUNT(t) FROM TimetableEntry t WHERE t.festival.id = :festivalId "
+            + "AND (t.festivalDate < :start OR t.festivalDate > :end)")
+    long countOutsidePeriod(@Param("festivalId") Long festivalId,
+                            @Param("start") LocalDate start, @Param("end") LocalDate end);
 
     // 관리자 페스티벌 목록의 "타임테이블 없음" 필터
     @Query("SELECT DISTINCT t.festival.id FROM TimetableEntry t")
