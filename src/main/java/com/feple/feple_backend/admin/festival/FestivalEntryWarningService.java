@@ -1,8 +1,10 @@
 package com.feple.feple_backend.admin.festival;
 
+import com.feple.feple_backend.artistfestival.repository.ArtistFestivalRepository;
 import com.feple.feple_backend.festival.dto.FestivalRequestDto;
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.festival.repository.FestivalRepository;
+import com.feple.feple_backend.timetable.repository.TimetableRepository;
 import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -17,7 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 페스티벌을 저장하기 전에 사람이 한 번 더 확인해야 할 입력. 막지는 않고, 관리자가 "확인했다"고 표시하면 저장한다.
- * 하루 공연이 한 달로 들어가거나 같은 공연이 두 번 등록된 일이 있어 둔다.
+ * 하루 공연이 한 달로 들어가거나 같은 공연이 두 번 등록된 일이 있어 둔다. 수정할 때는 새 기간 밖에 남는
+ * 공연·출연일도 알린다.
  */
 @Service
 @RequiredArgsConstructor
@@ -28,6 +31,8 @@ public class FestivalEntryWarningService {
     private static final int MAX_DUPLICATES_SHOWN = 3;
 
     private final FestivalRepository festivalRepository;
+    private final TimetableRepository timetableRepository;
+    private final ArtistFestivalRepository artistFestivalRepository;
 
     /**
      * 확인받을 내용. excludeId는 수정 중인 페스티벌(자기 자신은 중복이 아니다)이며, 새로 등록할 때는 null이다.
@@ -44,7 +49,20 @@ public class FestivalEntryWarningService {
             warnings.add("기간이 " + days + "일입니다(" + start + " ~ " + end + "). 하루·이틀 공연이라면 시작일과 종료일을 다시 확인해주세요.");
         }
         duplicateWarning(dto, start, end, excludeId).ifPresent(warnings::add);
+        if (excludeId != null) {
+            outsidePeriodWarning(excludeId, start, end).ifPresent(warnings::add);
+        }
         return warnings;
+    }
+
+    // 기간을 줄이거나 옮기면 그 밖에 남은 공연·출연일은 앱에 보이지 않는다(날짜 탭을 기간으로 그린다)
+    private Optional<String> outsidePeriodWarning(Long festivalId, LocalDate start, LocalDate end) {
+        long entries = timetableRepository.countOutsidePeriod(festivalId, start, end);
+        long days = artistFestivalRepository.countPerformanceDaysOutsidePeriod(festivalId, start, end);
+        if (entries == 0 && days == 0) return Optional.empty();
+        return Optional.of("새 기간(" + start + " ~ " + end + ") 밖에 타임테이블 공연 " + entries + "건, 아티스트 출연일 "
+                + days + "건이 남습니다. 앱은 기간 안의 날짜만 보여 주므로 이 공연은 보이지 않습니다. "
+                + "저장한 뒤 타임테이블·라인업에서 날짜를 옮기거나 지워주세요.");
     }
 
     // 제목이 같고(띄어쓰기·대소문자·기호 무시) 기간이 겹치는 페스티벌. 휴지통에 있는 것은 보지 않는다.

@@ -23,11 +23,19 @@ public final class FestivalDateField {
         } catch (DateTimeParseException e) {
             throw new InvalidRequestException("날짜는 2026-08-07 형식으로 입력해주세요: " + text);
         }
+        requireWithinPeriod(date, start, end, text);
+        return date;
+    }
+
+    /**
+     * 날짜가 페스티벌 기간(start~end, 정해지지 않은 쪽은 제한 없음) 안인지 확인한다. 앱은 기간 안의 날짜만
+     * 탭으로 그리므로 기간 밖에 저장된 공연은 어디에도 보이지 않는다. shownText는 안내 문구에 보일 입력값이다.
+     */
+    public static void requireWithinPeriod(LocalDate date, LocalDate start, LocalDate end, String shownText) {
         boolean beforeStart = start != null && date.isBefore(start);
         boolean afterEnd = end != null && date.isAfter(end);
         if (beforeStart || afterEnd) {
-            throw new InvalidRequestException("페스티벌 기간이 아닌 날짜입니다: " + text);
+            throw new InvalidRequestException("페스티벌 기간이 아닌 날짜입니다: " + shownText);
         }
-        return date;
     }
 }

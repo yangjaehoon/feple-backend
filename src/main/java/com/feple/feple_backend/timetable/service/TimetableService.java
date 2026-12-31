@@ -6,6 +6,7 @@ import com.feple.feple_backend.artistfestival.service.ArtistFestivalService;
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.festival.repository.FestivalRepository;
 import com.feple.feple_backend.global.EntityLoader;
+import com.feple.feple_backend.global.bulk.FestivalDateField;
 import com.feple.feple_backend.stage.entity.Stage;
 import com.feple.feple_backend.stage.service.StageService;
 import com.feple.feple_backend.timetable.dto.EstimatedEndEntry;
@@ -63,6 +64,8 @@ public class TimetableService {
     @CacheEvict(value = "timetable", key = "#festivalId")
     public TimetableEntryResponseDto createEntry(Long festivalId, TimetableEntryRequestDto req) {
         Festival festival = getFestivalOrThrow(festivalId);
+        // 관리자 화면 한 건 추가 — 날짜 칸이 기간으로 제한돼 있지만 자동화 도구는 넘을 수 있어 서버에서도 막는다
+        requireWithinFestivalPeriod(festival, req.getFestivalDate());
         return createEntry(festival, req);
     }
 
@@ -106,6 +109,12 @@ public class TimetableService {
     @Transactional(readOnly = true)
     public Set<PerformanceKey> getPerformanceKeys(Long festivalId) {
         return PerformanceKey.of(timetableRepository.findByFestivalIdWithStage(festivalId));
+    }
+
+    // 일괄 입력(FestivalDateField.parse)과 같은 규칙. 날짜가 비었으면 DTO 검증(@NotNull)에 맡긴다
+    private static void requireWithinFestivalPeriod(Festival festival, LocalDate date) {
+        if (date == null) return;
+        FestivalDateField.requireWithinPeriod(date, festival.getStartDate(), festival.getEndDate(), date.toString());
     }
 
     public Festival getFestivalOrThrow(Long festivalId) {
@@ -155,6 +164,7 @@ public class TimetableService {
     public void updateEntry(Long festivalId, Long entryId, TimetableEntryRequestDto req) {
         TimetableEntry entry = EntityLoader.getOrThrow(timetableRepository::findById, entryId, "타임테이블 항목");
         EntityLoader.requireBelongsToFestival(festivalId, entry.getFestivalId(), "항목이");
+        requireWithinFestivalPeriod(entry.getFestival(), req.getFestivalDate());
         PerformanceTime time = resolveTime(req);
         StageResolution stageResolution = resolveStage(festivalId, req.getStageName());
         LocalDate previousDate = entry.getFestivalDate();

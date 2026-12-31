@@ -9,6 +9,7 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 
 import com.feple.feple_backend.artist.entity.Artist;
 import com.feple.feple_backend.artist.repository.ArtistRepository;
@@ -326,6 +327,38 @@ class ArtistFestivalServiceTest {
         assertThat(resultId).isEqualTo(999L);
     }
 
+    // 휴지통 페스티벌은 상세가 404라, 추가하면 팔로워가 열 수 없는 페스티벌의 라인업 알림을 받는다
+    @Test
+    void 휴지통_페스티벌에는_아티스트를_추가할_수_없다() {
+        Festival trashed = festival(100L, LocalDate.now().plusDays(10));
+        trashed.softDelete();
+        given(festivalRepository.findById(100L)).willReturn(Optional.of(trashed));
+        ArtistFestivalCreateRequestDto req = new ArtistFestivalCreateRequestDto();
+        req.setArtistId(1L);
+
+        assertThatThrownBy(() -> service.addArtistToFestival(100L, req))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("휴지통에 있는 페스티벌");
+        then(artistFestivalRepository).should(never()).save(any());
+        then(eventPublisher).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void 휴지통_아티스트는_라인업에_추가할_수_없다() {
+        given(festivalRepository.findById(100L)).willReturn(Optional.of(festival(100L, LocalDate.now().plusDays(10))));
+        Artist trashed = artist(1L, "아이유");
+        trashed.softDelete();
+        given(artistRepository.findById(1L)).willReturn(Optional.of(trashed));
+        ArtistFestivalCreateRequestDto req = new ArtistFestivalCreateRequestDto();
+        req.setArtistId(1L);
+
+        assertThatThrownBy(() -> service.addArtistToFestival(100L, req))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessage(ArtistFestivalService.TRASHED_ARTIST_MESSAGE);
+        then(artistFestivalRepository).should(never()).save(any());
+        then(eventPublisher).shouldHaveNoInteractions();
+    }
+
     @Test
     void 아티스트_추가_이미_참여중이면_예외() {
         given(festivalRepository.findById(100L)).willReturn(Optional.of(festival(100L, null)));
@@ -435,6 +468,37 @@ class ArtistFestivalServiceTest {
         then(artistFestivalRepository).should().saveAll(captor.capture());
         assertThat(captor.getValue()).hasSize(1);
         assertThat(captor.getValue().get(0).getArtistId()).isEqualTo(2L);
+    }
+
+    @Test
+    void 아티스트_일괄연결은_휴지통_페스티벌을_거부한다() {
+        Festival trashed = festival(100L, LocalDate.now().plusDays(10));
+        trashed.softDelete();
+        given(festivalRepository.findById(100L)).willReturn(Optional.of(trashed));
+
+        assertThatThrownBy(() -> service.linkArtistsToFestival(100L, List.of(1L)))
+                .isInstanceOf(InvalidRequestException.class);
+        then(artistFestivalRepository).should(never()).saveAll(any());
+        then(eventPublisher).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void 아티스트_일괄연결은_휴지통_아티스트를_건너뛰고_알리지_않는다() {
+        Festival festival = festival(100L, LocalDate.now().plusDays(10));
+        Artist trashed = artist(1L, "아이유");
+        trashed.softDelete();
+        given(festivalRepository.findById(100L)).willReturn(Optional.of(festival));
+        given(artistFestivalRepository.findByFestivalIdOrderByLineupOrderAsc(100L)).willReturn(List.of());
+        given(artistRepository.findAllById(List.of(1L, 2L))).willReturn(List.of(trashed, artist(2L, "뉴진스")));
+
+        ArtistFestivalService.LinkArtistsResult result = service.linkArtistsToFestival(100L, List.of(1L, 2L));
+
+        assertThat(result.added()).isEqualTo(1);
+        assertThat(result.errors()).isEqualTo(1);
+        ArgumentCaptor<List<ArtistFestival>> captor = ArgumentCaptor.forClass(List.class);
+        then(artistFestivalRepository).should().saveAll(captor.capture());
+        assertThat(captor.getValue()).extracting(ArtistFestival::getArtistId).containsExactly(2L);
+        then(eventPublisher).should(times(1)).publishEvent(any(Object.class));
     }
 
     @Test

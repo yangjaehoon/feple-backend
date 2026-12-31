@@ -2,6 +2,7 @@ package com.feple.feple_backend.artistfestival.repository;
 
 import com.feple.feple_backend.artistfestival.entity.ArtistFestival;
 import jakarta.persistence.LockModeType;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +29,14 @@ public interface ArtistFestivalRepository extends JpaRepository<ArtistFestival, 
 
     @Query("SELECT af FROM ArtistFestival af WHERE af.festival.id = :festivalId")
     List<ArtistFestival> findByFestivalId(@Param("festivalId") Long festivalId);
+
+    /** 이 페스티벌 라인업(휴지통 아티스트 제외)의 출연일 중 start~end 밖 날짜의 수 — 기간 수정 전 확인 경고용. */
+    @Query("SELECT COUNT(d) FROM ArtistFestivalDay d WHERE d.artistFestival.festival.id = :festivalId "
+            + "AND d.artistFestival.artist.deletedAt IS NULL "
+            + "AND (d.performanceDate < :start OR d.performanceDate > :end)")
+    long countPerformanceDaysOutsidePeriod(@Param("festivalId") Long festivalId,
+                                           @Param("start") LocalDate start,
+                                           @Param("end") LocalDate end);
 
     /** 셋리스트 저장이 동시에 두 번 제출돼도 순서대로 처리되도록 참여 행을 잠근다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
