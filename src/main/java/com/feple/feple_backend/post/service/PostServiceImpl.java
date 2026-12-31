@@ -7,9 +7,7 @@ import com.feple.feple_backend.badword.BadWordValidator;
 import com.feple.feple_backend.certification.service.FestivalCertificationService;
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.festival.repository.FestivalRepository;
-import com.feple.feple_backend.file.S3PathConstants;
 import com.feple.feple_backend.file.service.FileStorageService;
-import com.feple.feple_backend.file.service.S3ObjectVerificationService;
 import com.feple.feple_backend.global.EntityLoader;
 import com.feple.feple_backend.global.OwnershipValidator;
 import com.feple.feple_backend.global.PageSize;
@@ -54,7 +52,7 @@ public class PostServiceImpl implements PostService {
     private final BadWordValidator badWordFilter;
     private final PopularPostCache popularPostCache;
     private final BlockedContentFilter blockedContentFilter;
-    private final S3ObjectVerificationService s3ObjectVerificationService;
+    private final PostImageKeyService postImageKeyService;
     private final FileStorageService fileStorageService;
     // DB 영속 로직은 별도 트랜잭션 경계(PostWriter)에 위임한다 — 아래 create/update 진입점은
     // 트랜잭션 밖에서 검증(S3 오브젝트 확인 등 외부 I/O 포함)을 끝내고 이 빈을 호출한다.
@@ -113,8 +111,8 @@ public class PostServiceImpl implements PostService {
             throw new InvalidRequestException("신고로 가려진 글은 수정할 수 없습니다.");
         }
         validatePostContent(dto);
-        validateImageUrls(dto.getImageUrls(), requestUserId);
-        postWriter.update(postId, dto);
+        List<String> imageKeys = postImageKeyService.resolveForUpdate(dto.getImageUrls(), requestUserId, postId);
+        postWriter.update(postId, withImageKeys(dto, imageKeys));
     }
 
     @Override
@@ -270,12 +268,12 @@ public class PostServiceImpl implements PostService {
     // PostWriter의 트랜잭션 경계에 위임한다.
     private Long savePost(PostRequestDto dto, User user, PostContext ctx) {
         validatePostContent(dto);
-        validateImageUrls(dto.getImageUrls(), user.getId());
+        List<String> imageKeys = postImageKeyService.resolveForCreate(dto.getImageUrls(), user.getId());
         // 검증 통과 후에만 토큰을 소비한다 — 금칙어·이미지 오류로 반려된 시도까지 한도에
         // 포함하면, 내용을 고쳐 다시 올리려는 정상 사용자가 잠기기 때문(엔드포인트 자체의
         // 남용은 공통 WriteOperationRateLimiter가 분당 30회로 이미 차단).
         postCreationRateLimiter.check(user.getId());
-        return postWriter.save(dto, user, ctx);
+        return postWriter.save(withImageKeys(dto, imageKeys), user, ctx);
     }
 
     private void validatePostContent(PostRequestDto dto) {
@@ -287,14 +285,7 @@ public class PostServiceImpl implements PostService {
         }
     }
 
-    // 클라이언트가 presign 없이 임의 문자열(타인의 S3 키·외부 URL)을 이미지로 제출하는 것을 막는다.
-    // /posts/image-upload-url이 발급한 "posts/{userId}/..." 접두사 범위 내 실제 업로드된 객체만 허용.
-    private void validateImageUrls(List<String> imageUrls, Long userId) {
-        if (imageUrls == null) return;
-        for (String imageUrl : imageUrls) {
-            if (imageUrl == null || imageUrl.isBlank()) continue;
-            S3PathConstants.requireWithinPrefix(imageUrl, S3PathConstants.postImagePrefix(userId));
-            s3ObjectVerificationService.verifyImageObject(imageUrl);
-        }
+    private PostRequestDto withImageKeys(PostRequestDto dto, List<String> imageKeys) {
+        return dto.toBuilder().imageUrls(imageKeys).build();
     }
 }

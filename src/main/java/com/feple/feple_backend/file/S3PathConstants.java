@@ -9,6 +9,7 @@ public final class S3PathConstants {
     public static final String USER_PROFILES = "user-profiles";
     public static final String ARTISTS = "artists";
     public static final String BOOTHS = "booths";
+    public static final String POST_IMAGES = "posts";
 
     public static String certificationPrefix(Long userId) {
         return "certifications/" + userId + "/";
@@ -16,10 +17,6 @@ public final class S3PathConstants {
 
     public static String artistPhotoPrefix(Long artistId) {
         return "artist-photos/" + artistId + "/";
-    }
-
-    public static String postImagePrefix(Long userId) {
-        return "posts/" + userId + "/";
     }
 
     public static String diaryPhotoPrefix(Long userId) {

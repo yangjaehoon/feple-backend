@@ -21,7 +21,6 @@ import com.feple.feple_backend.certification.service.FestivalCertificationServic
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.festival.repository.FestivalRepository;
 import com.feple.feple_backend.file.service.FileStorageService;
-import com.feple.feple_backend.file.service.S3ObjectVerificationService;
 import com.feple.feple_backend.global.exception.BadWordException;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.global.exception.TooManyRequestsException;
@@ -45,6 +44,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -67,7 +67,7 @@ class PostServiceImplTest {
     @Mock FestivalCertificationService certificationService;
     @Mock BadWordValidator badWordFilter;
     @Mock PopularPostCache popularPostCache;
-    @Mock S3ObjectVerificationService s3ObjectVerificationService;
+    @Mock PostImageKeyService postImageKeyService;
     UserBlockService userBlockService = mock(UserBlockService.class);
     @Spy BlockedContentFilter blockedContentFilter = new BlockedContentFilter(userBlockService);
 
@@ -148,31 +148,34 @@ class PostServiceImplTest {
     }
 
     @Test
-    void 본인_프리픽스_밖의_이미지URL이면_게시글_생성_예외() {
+    void 본인이_올리지_않은_이미지면_게시글_생성_예외() {
         User author = user(1L);
         PostRequestDto dto = PostRequestDto.builder().title("제목").content("내용")
-                .imageUrls(List.of("posts/2/other-user.jpg")).build();
+                .imageUrls(List.of("posts/other-user.jpg")).build();
         given(userRepository.findById(1L)).willReturn(Optional.of(author));
+        given(postImageKeyService.resolveForCreate(dto.getImageUrls(), 1L))
+                .willThrow(new InvalidRequestException("잘못된 오브젝트 키입니다."));
 
         assertThatThrownBy(() -> postService.createPost(dto, 1L, BoardType.FREE))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("잘못된 오브젝트 키입니다.");
+                .isInstanceOf(InvalidRequestException.class);
+        verify(postCreationRateLimiter, never()).check(any());
         verify(postWriter, never()).save(any(), any(), any());
     }
 
     @Test
-    void 본인_프리픽스_이미지URL이면_S3_존재검증후_게시글_생성() {
+    void 게시글_생성시_검증된_이미지_키로_저장한다() {
         User author = user(1L);
-        PostRequestDto dto = PostRequestDto.builder().title("제목").content("내용")
-                .imageUrls(List.of("posts/1/photo.jpg")).build();
+        PostRequestDto dto = PostRequestDto.builder().title("제목").content("내용").anonymous(true)
+                .tags(List.of("rock")).imageUrls(List.of("https://cdn.example.com/posts/a.jpg")).build();
         given(userRepository.findById(1L)).willReturn(Optional.of(author));
-        given(postWriter.save(any(), eq(author), any())).willReturn(10L);
+        given(postImageKeyService.resolveForCreate(dto.getImageUrls(), 1L)).willReturn(List.of("posts/a.jpg"));
 
-        Long id = postService.createPost(dto, 1L, BoardType.FREE);
+        postService.createPost(dto, 1L, BoardType.FREE);
 
-        assertThat(id).isEqualTo(10L);
-        // S3 오브젝트 검증은 트랜잭션(PostWriter) 진입 전에 수행돼야 한다
-        verify(s3ObjectVerificationService).verifyImageObject("posts/1/photo.jpg");
+        ArgumentCaptor<PostRequestDto> captor = ArgumentCaptor.forClass(PostRequestDto.class);
+        verify(postWriter).save(captor.capture(), eq(author), any());
+        assertThat(captor.getValue()).usingRecursiveComparison()
+                .isEqualTo(dto.toBuilder().imageUrls(List.of("posts/a.jpg")).build());
     }
 
     // ── getPost ──────────────────────────────────────────────────────
@@ -285,7 +288,9 @@ class PostServiceImplTest {
 
         postService.updateOwnPost(10L, dto, 1L);
 
-        verify(postWriter).update(10L, dto);
+        ArgumentCaptor<PostRequestDto> captor = ArgumentCaptor.forClass(PostRequestDto.class);
+        verify(postWriter).update(eq(10L), captor.capture());
+        assertThat(captor.getValue()).usingRecursiveComparison().isEqualTo(dto);
     }
 
     // 관리자는 신고를 검토할 때 현재 내용을 본다 — 블라인드 뒤 수정하면 신고된 원문이 사라진다
@@ -329,16 +334,32 @@ class PostServiceImplTest {
     }
 
     @Test
-    void 게시글_수정시_타인_프리픽스_이미지URL이면_예외() {
-        User author = user(1L);
-        Post post = freePost(10L, author);
+    void 게시글_수정시_본인이_올리지_않은_이미지면_예외() {
+        Post post = freePost(10L, user(1L));
         PostRequestDto dto = PostRequestDto.builder().title("t").content("c")
-                .imageUrls(List.of("posts/2/other-user.jpg")).build();
+                .imageUrls(List.of("posts/other-user.jpg")).build();
         given(postRepository.findById(10L)).willReturn(Optional.of(post));
+        given(postImageKeyService.resolveForUpdate(dto.getImageUrls(), 1L, 10L))
+                .willThrow(new InvalidRequestException("잘못된 오브젝트 키입니다."));
 
         assertThatThrownBy(() -> postService.updateOwnPost(10L, dto, 1L))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("잘못된 오브젝트 키입니다.");
+                .isInstanceOf(InvalidRequestException.class);
+        verify(postWriter, never()).update(any(), any());
+    }
+
+    @Test
+    void 게시글_수정시_검증된_이미지_키로_저장한다() {
+        Post post = freePost(10L, user(1L));
+        PostRequestDto dto = PostRequestDto.builder().title("t").content("c")
+                .imageUrls(List.of("https://cdn.example.com/posts/a.jpg")).build();
+        given(postRepository.findById(10L)).willReturn(Optional.of(post));
+        given(postImageKeyService.resolveForUpdate(dto.getImageUrls(), 1L, 10L)).willReturn(List.of("posts/a.jpg"));
+
+        postService.updateOwnPost(10L, dto, 1L);
+
+        ArgumentCaptor<PostRequestDto> captor = ArgumentCaptor.forClass(PostRequestDto.class);
+        verify(postWriter).update(eq(10L), captor.capture());
+        assertThat(captor.getValue().getImageUrls()).containsExactly("posts/a.jpg");
     }
 
     // ── incrementViewCount ───────────────────────────────────────────

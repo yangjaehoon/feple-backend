@@ -1,7 +1,6 @@
 package com.feple.feple_backend.post.controller;
 
 import com.feple.feple_backend.file.ImageUploadPolicy;
-import com.feple.feple_backend.file.S3PathConstants;
 import com.feple.feple_backend.file.dto.S3PresignedUrlResult;
 import com.feple.feple_backend.file.service.S3PresignService;
 import com.feple.feple_backend.post.dto.CursorPage;
@@ -12,6 +11,7 @@ import com.feple.feple_backend.post.dto.PostRequestDto;
 import com.feple.feple_backend.post.dto.PostResponseDto;
 import com.feple.feple_backend.post.entity.BoardType;
 import com.feple.feple_backend.post.service.PostDraftService;
+import com.feple.feple_backend.post.service.PostImageKeyService;
 import com.feple.feple_backend.post.service.PostLikeService;
 import com.feple.feple_backend.post.service.PostScrapService;
 import com.feple.feple_backend.post.service.PostSearchService;
@@ -21,7 +21,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.List;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -49,6 +48,7 @@ public class PostController {
     private final PostLikeService postLikeService;
     private final PostScrapService postScrapService;
     private final PostDraftService postDraftService;
+    private final PostImageKeyService postImageKeyService;
     private final S3PresignService s3PresignService;
 
     // ── 단건 조회 / 작성 / 수정 / 삭제 ──────────────────────────────────────
@@ -236,7 +236,7 @@ public class PostController {
             @AuthenticationPrincipal Long userId,
             @Valid @RequestBody PostImagePresignRequest req) {
         String ext = ImageUploadPolicy.assertAllowed(req.extension(), req.contentType());
-        String key = S3PathConstants.postImagePrefix(userId) + UUID.randomUUID() + "." + ext;
+        String key = postImageKeyService.issueKey(userId, ext);
         return ResponseEntity.ok(s3PresignService.presignPut(key, req.contentType()));
     }
 
