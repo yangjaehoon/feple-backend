@@ -2,13 +2,16 @@ package com.feple.feple_backend.admin.scraper;
 
 import com.feple.feple_backend.admin.account.AdminPermission;
 import com.feple.feple_backend.admin.account.RequiresAdminPermission;
+import com.feple.feple_backend.admin.festival.FestivalEntryWarningService;
 import com.feple.feple_backend.admin.log.AdminAction;
 import com.feple.feple_backend.admin.log.AdminLogService;
 import com.feple.feple_backend.admin.support.AdminErrorResponses;
+import com.feple.feple_backend.festival.dto.FestivalRequestDto;
 import com.feple.feple_backend.festival.service.FestivalAdminService;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,6 +34,7 @@ public class WebScrapeAdminController {
 
     private final WebScraperService webScraperService;
     private final FestivalAdminService festivalAdminService;
+    private final FestivalEntryWarningService festivalEntryWarningService;
     private final AdminLogService adminLogService;
 
     @PostMapping("/scrape")
@@ -58,7 +62,14 @@ public class WebScrapeAdminController {
         String validationError = validate(req);
         if (validationError != null) return AdminErrorResponses.badRequest(validationError);
         try {
-            Long festivalId = festivalAdminService.createFestival(ScrapedFestivalMapper.toFestivalRequestDto(req));
+            FestivalRequestDto dto = ScrapedFestivalMapper.toFestivalRequestDto(req);
+            // 일반 등록 화면과 같은 저장 전 확인 — 같은 페이지를 두 번 크롤링하거나 이미 손으로 넣은 페스티벌을
+            // 다시 등록하면 앱에 같은 페스티벌이 두 개 생긴다. 화면이 내용을 보여 주고 확인을 받아 다시 보낸다.
+            if (!req.confirmWarnings()) {
+                List<String> warnings = festivalEntryWarningService.warningsFor(dto, null);
+                if (!warnings.isEmpty()) return ResponseEntity.ok(Map.of("warnings", warnings));
+            }
+            Long festivalId = festivalAdminService.createFestival(dto);
             adminLogService.log(AdminAction.FESTIVAL_SCRAPE_CREATE, "FESTIVAL", festivalId, req.title());
             return ResponseEntity.ok(Map.of("festivalId", festivalId));
         } catch (InvalidRequestException e) {

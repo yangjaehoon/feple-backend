@@ -56,6 +56,15 @@ public interface UserDeviceTokenRepository extends JpaRepository<UserDeviceToken
     @Query("SELECT DISTINCT t.token FROM UserDeviceToken t")
     List<String> findAllTokens();
 
+    // 심야 시간대 관리자 발송용 — 심야 알림 끄기를 켠 사용자의 기기는 뺀다
+    @Query("SELECT DISTINCT t.token FROM UserDeviceToken t WHERE NOT EXISTS ("
+            + "SELECT 1 FROM NotificationPreference p WHERE p.userId = t.user.id AND p.quietHoursEnabled = true)")
+    List<String> findAllTokensExceptQuietHoursUsers();
+
+    @Query("SELECT t.token FROM UserDeviceToken t WHERE t.user.id IN :userIds AND NOT EXISTS ("
+            + "SELECT 1 FROM NotificationPreference p WHERE p.userId = t.user.id AND p.quietHoursEnabled = true)")
+    List<String> findTokensByUserIdsExceptQuietHoursUsers(@Param("userIds") List<Long> userIds);
+
     @Modifying
     @Transactional
     @Query("DELETE FROM UserDeviceToken t WHERE t.token IN :tokens")

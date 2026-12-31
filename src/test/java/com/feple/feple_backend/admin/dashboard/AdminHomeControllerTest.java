@@ -78,4 +78,18 @@ class AdminHomeControllerTest {
 
         Mockito.verify(adminLogService, Mockito.never()).getRecentLogs();
     }
+
+    @Test
+    void USERS_권한이_있어야_최근_가입_회원을_보여_준다() throws Exception {
+        given(dashboardAssembler.assemble()).willReturn(mock(AdminDashboardDto.class));
+        given(adminAccountService.findByUsername("admin")).willReturn(Optional.empty());
+
+        mockMvc.perform(get("/admin")
+                        .principal(new UsernamePasswordAuthenticationToken("admin", null, List.of())))
+                .andExpect(model().attribute("canViewUsers", false));
+        mockMvc.perform(get("/admin")
+                        .principal(new UsernamePasswordAuthenticationToken("admin", null,
+                                List.of(new SimpleGrantedAuthority("PERM_USERS_READ")))))
+                .andExpect(model().attribute("canViewUsers", true));
+    }
 }
