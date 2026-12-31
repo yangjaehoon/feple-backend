@@ -133,6 +133,15 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public void restrictForAge(@NonNull Long id, LocalDate rejoinAllowedFrom) {
+        User user = EntityLoader.getOrThrow(userRepository::findById, id, "사용자");
+        // 삭제 처리 중 영속성 컨텍스트가 비워져 user가 detached가 되므로(UserCascadeDeleteService 참고)
+        // 삭제 전에 기록해 둔다 — 삭제의 save()가 이 값까지 함께 병합한다.
+        user.recordAgeRestriction(rejoinAllowedFrom);
+        cascadeDeleteService.delete(user, WithdrawalReason.AGE_RESTRICTED, null);
+    }
+
+    @Override
     public UserResponseDto toUserDto(User user) {
         return UserResponseMapper.toUserDto(user, fileStorageService);
     }

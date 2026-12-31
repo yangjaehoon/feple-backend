@@ -18,5 +18,7 @@ public interface UserAdminService {
     void updateUserRole(Long userId, UserRole role);
     void banUser(Long id, int days, String reason);
     void unbanUser(Long id);
+    /** 나이 제한 계정이 다음 로그인부터 다시 가입하게 한다. */
+    void liftAgeRestriction(Long id);
     List<UserResponseDto> getAllUsersForExport();
 }

@@ -11,9 +11,12 @@ import com.feple.feple_backend.artistfestival.dto.PerformanceDayDto;
 import com.feple.feple_backend.festival.dto.FestivalRequestDto;
 import com.feple.feple_backend.global.bulk.BulkResult;
 import com.feple.feple_backend.notice.dto.NoticeRequestDto;
+import com.feple.feple_backend.user.dto.UserResponseDto;
+import com.feple.feple_backend.user.entity.UserRole;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -266,6 +269,25 @@ class AdminTemplateRenderSmokeTest {
         assertThat(html)
                 .containsPattern("name=\"originalDates\" value=\"2026-08-07\"")
                 .containsPattern("name=\"originalDates\" value=\"2026-08-09\"");
+    }
+
+    @Test
+    void 나이_제한_계정은_다시_가입할_날짜와_해제_버튼이_보인다() {
+        MockHttpServletRequest req = new MockHttpServletRequest(servletContext);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        Map<String, Object> model = model("admin/user/detail", req, res);
+        model.put("user", UserResponseDto.builder()
+                .id(5L).nickname("(탈퇴한 사용자)").role(UserRole.USER)
+                .deletedAt(LocalDateTime.of(2026, 12, 31, 10, 0))
+                .ageRestricted(true).ageRestrictedUntil(LocalDate.of(2029, 4, 1))
+                .build());
+
+        String html = engine.process("admin/user/detail",
+                new WebContext(webApp.buildExchange(req, res), Locale.KOREAN, model));
+
+        assertThat(html)
+                .contains("2029년 04월 01일부터")
+                .contains("action=\"/admin/users/5/lift-age-restriction\"");
     }
 
     // 회귀: th:if를 th:replace와 같은 태그에 두면 조건을 보기 전에 태그가 바뀌어 모든 섹션이 그려진다

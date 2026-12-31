@@ -181,6 +181,20 @@ public class UserAdminController {
         return "redirect:/admin/users/" + id;
     }
 
+    @PostMapping("/{id}/lift-age-restriction")
+    public String liftAgeRestriction(@PathVariable Long id, RedirectAttributes ra) {
+        AdminActionUtils.tryAction(
+                () -> {
+                    userService.liftAgeRestriction(id);
+                    adminLogService.log(AdminAction.USER_AGE_RESTRICTION_LIFT, "USER", id, null);
+                },
+                "나이 제한을 해제했습니다. 같은 계정으로 다시 로그인하면 생년월일부터 다시 입력합니다.",
+                e -> log.error("나이 제한 해제 중 오류. userId={}", id, e),
+                "나이 제한 해제 중 오류가 발생했습니다.",
+                ra);
+        return "redirect:/admin/users/" + id;
+    }
+
     @PostMapping("/{id}/points/grant")
     public String grantPoints(@PathVariable Long id,
                               @RequestParam int amount,

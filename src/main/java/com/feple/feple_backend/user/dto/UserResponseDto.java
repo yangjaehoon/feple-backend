@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.feple.feple_backend.user.entity.AuthProvider;
 import com.feple.feple_backend.user.entity.UserRole;
 import com.feple.feple_backend.user.entity.UserStatusPolicy;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import lombok.Builder;
 import lombok.Getter;
@@ -35,6 +36,10 @@ public class UserResponseDto {
 
     /** 관리자 페이지에서만 사용. null이면 정상 계정. */
     private LocalDateTime deletedAt;
+    /** 관리자 페이지에서만 사용. 만 14세 미만으로 막힌 계정이면 true, 아니면 null(응답에서 생략). */
+    private Boolean ageRestricted;
+    /** 관리자 페이지에서만 사용. 나이 제한 계정이 다시 가입할 수 있는 날짜. null이면 해제 전까지 막힘. */
+    private LocalDate ageRestrictedUntil;
     /** 관리자 페이지에서만 사용. */
     private AuthProvider provider;
     /** 관리자 페이지에서만 사용. */
