@@ -4,6 +4,7 @@ import com.feple.feple_backend.comment.entity.Comment;
 import com.feple.feple_backend.user.entity.User;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -24,6 +25,11 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
     @Query("SELECT c FROM Comment c WHERE c.post.id = :postId "
             + "AND c.deletedAt IS NULL AND c.blinded = false ORDER BY c.createdAt ASC")
     Page<Comment> findByPostIdOrderByCreatedAtAsc(@Param("postId") Long postId, Pageable pageable);
+
+    // 답글·좋아요 대상 조회용. 목록에 안 보이는 댓글에 답글을 달면 앱이 원댓글을 못 찾아
+    // 아무 화면에도 나오지 않는 답글이 생긴다.
+    @Query("SELECT c FROM Comment c WHERE c.id = :id AND c.deletedAt IS NULL AND c.blinded = false")
+    Optional<Comment> findVisibleById(@Param("id") Long id);
 
     // 관리자 댓글 검토용 — 블라인드는 포함, 삭제만 제외
     @Query(value = "SELECT * FROM comment WHERE post_id = :postId AND deleted_at IS NULL "
