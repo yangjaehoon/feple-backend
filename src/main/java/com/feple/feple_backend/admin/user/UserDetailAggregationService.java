@@ -44,7 +44,7 @@ public class UserDetailAggregationService {
         UserResponseDto user = userAdminService.getAdminUser(userId);
         return new UserDetailDto(
                 user,
-                myPageService.getUserStatsForAdmin(userId),
+                myPageService.getStatsIncludingAnonymous(userId),
                 buildModerationSummary(userId, user),
                 postAdminService.getRecentPostsByUser(userId, RECENT_LIMIT),
                 commentService.getRecentCommentsByUser(userId, RECENT_LIMIT),

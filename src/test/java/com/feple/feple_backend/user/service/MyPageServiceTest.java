@@ -204,7 +204,7 @@ class MyPageServiceTest {
         given(commentReportService.getAuthorReportCounts(List.of(1L))).willReturn(Map.of());
         given(photoReportService.getAuthorReportCounts(List.of(1L))).willReturn(Map.of());
 
-        UserStatsDto stats = myPageService.getUserStatsForAdmin(1L);
+        UserStatsDto stats = myPageService.getStatsIncludingAnonymous(1L);
 
         assertThat(stats.getPostCount()).isEqualTo(7L);
         assertThat(stats.getCommentCount()).isEqualTo(2L);
