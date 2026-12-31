@@ -25,22 +25,23 @@ public class SearchService {
     private static final int MAX_SUGGESTIONS = 5;
 
     /**
-     * @param logSearch 검색어를 집계용 로그(search_log)에 남길지 여부. 비로그인 게스트
-     *                  요청은 false로 넘겨 관리자 대시보드의 '인기 검색어' 지표가 봇·
-     *                  심사자 트래픽으로 오염되지 않게 하고, 인증 없는 쓰기 경로를 만들지 않는다.
+     * @param viewerId 검색한 사용자(비로그인 게스트면 null). 게시글 결과에서 이 사용자가 차단한
+     *                 작성자의 글을 빼는 데 쓴다. 게스트 검색어는 집계용 로그(search_log)에 남기지
+     *                 않는다 — 관리자 대시보드의 '인기 검색어' 지표가 봇·심사자 트래픽으로
+     *                 오염되지 않게 하고, 인증 없는 쓰기 경로를 만들지 않기 위해서다.
      */
-    public SearchResultDto search(String keyword, boolean logSearch) {
+    public SearchResultDto search(String keyword, Long viewerId) {
         if (keyword == null || keyword.isBlank()) {
             return new SearchResultDto(List.of(), List.of(), List.of());
         }
         String kw = keyword.trim();
-        if (logSearch) {
+        if (viewerId != null) {
             searchLogRepository.save(SearchLog.of(kw));
         }
         return new SearchResultDto(
                 artistService.searchArtists(kw).stream().limit(MAX_RESULTS).toList(),
                 festivalService.searchFestivals(kw).stream().limit(MAX_RESULTS).toList(),
-                postSearchService.searchPosts(kw, null, null).stream().limit(MAX_RESULTS).toList()
+                postSearchService.searchPosts(kw, null, viewerId).stream().limit(MAX_RESULTS).toList()
         );
     }
 

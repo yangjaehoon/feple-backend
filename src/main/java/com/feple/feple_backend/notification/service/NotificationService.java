@@ -380,7 +380,7 @@ public class NotificationService {
 
     private void pushIfEnabled(Long userId, NotificationMessage message) {
         NotificationPreference pref = preferenceService.getOrCreate(userId);
-        if (!pref.isEnabledFor(message.type()) || isBlockedByQuietHours(pref)) return;
+        if (!pref.isEnabledFor(message.type()) || isSilencedNow(pref, message.type())) return;
         pushOrDeferToMorning(message, List.of(userId));
     }
 
@@ -393,9 +393,18 @@ public class NotificationService {
         List<Long> allUserIds = users.stream().map(User::getId).toList();
         Map<Long, NotificationPreference> prefMap = preferenceService.getOrCreateBatch(allUserIds);
         List<Long> enabledUserIds = allUserIds.stream()
-                .filter(id -> prefMap.get(id).isEnabledFor(message.type()) && !isBlockedByQuietHours(prefMap.get(id)))
+                .filter(id -> prefMap.get(id).isEnabledFor(message.type()) && !isSilencedNow(prefMap.get(id), message.type()))
                 .toList();
         pushOrDeferToMorning(messageWithImage, enabledUserIds);
+    }
+
+    /**
+     * 지금 이 사용자에게 푸시를 보내지 않을지. 오전 9시로 미뤄 보낼 알림은 심야 차단과 상관없이
+     * 대기열에 넣는다 — 9시는 차단 시간(0~7시) 밖이라, 여기서 빼면 차단을 켠 사용자만 밤사이 생긴
+     * 알림을 영영 푸시로 받지 못한다.
+     */
+    private boolean isSilencedNow(NotificationPreference pref, NotificationType type) {
+        return isBlockedByQuietHours(pref) && !shouldDeferToMorning(type);
     }
 
     private boolean isBlockedByQuietHours(NotificationPreference pref) {
