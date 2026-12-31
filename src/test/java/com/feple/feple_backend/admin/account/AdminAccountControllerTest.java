@@ -142,6 +142,48 @@ class AdminAccountControllerTest {
         then(accountService).should().update(eq(1L), any(AdminAccountUpdateRequestDto.class));
     }
 
+    // 다른 관리자의 비밀번호를 새로 정하면 그 사실이 기록에 남아야 한다 — 비밀번호 값은 남기지 않는다
+    @Test
+    void 비밀번호를_바꾸면_수정_기록에_비밀번호_변경을_남긴다() throws Exception {
+        AdminAccount before = mock(AdminAccount.class);
+        given(before.getUsername()).willReturn("target");
+        given(before.getRole()).willReturn(AdminRole.MANAGER);
+        given(before.getPermissions()).willReturn(java.util.Map.of());
+        given(accountService.findById(1L)).willReturn(before);
+
+        mockMvc.perform(multipart("/admin/accounts/1/update")
+                        .file(new MockMultipartFile("profileImage", new byte[0]))
+                        .param("role", "MANAGER")
+                        .param("password", "New-Passw0rd!")
+                        .contentType(MediaType.MULTIPART_FORM_DATA))
+                .andExpect(redirectedUrl("/admin/accounts"));
+
+        then(adminLogService).should().log(eq(com.feple.feple_backend.admin.log.AdminAction.ADMIN_ACCOUNT_UPDATE),
+                eq("ADMIN_ACCOUNT"), eq(1L),
+                org.mockito.ArgumentMatchers.argThat(detail -> detail.endsWith("| 비밀번호 변경")
+                        && !detail.contains("New-Passw0rd!")));
+    }
+
+    @Test
+    void 비밀번호를_비워두면_수정_기록에_비밀번호_변경이_없다() throws Exception {
+        AdminAccount before = mock(AdminAccount.class);
+        given(before.getUsername()).willReturn("target");
+        given(before.getRole()).willReturn(AdminRole.MANAGER);
+        given(before.getPermissions()).willReturn(java.util.Map.of());
+        given(accountService.findById(1L)).willReturn(before);
+
+        mockMvc.perform(multipart("/admin/accounts/1/update")
+                        .file(new MockMultipartFile("profileImage", new byte[0]))
+                        .param("role", "MANAGER")
+                        .param("password", "")
+                        .contentType(MediaType.MULTIPART_FORM_DATA))
+                .andExpect(redirectedUrl("/admin/accounts"));
+
+        then(adminLogService).should().log(eq(com.feple.feple_backend.admin.log.AdminAction.ADMIN_ACCOUNT_UPDATE),
+                eq("ADMIN_ACCOUNT"), eq(1L),
+                org.mockito.ArgumentMatchers.argThat(detail -> !detail.contains("비밀번호")));
+    }
+
     @Test
     void 계정_수정_실패_errorMessage_설정() throws Exception {
         AdminAccount before = mock(AdminAccount.class);

@@ -17,6 +17,18 @@ class RateLimiterSupportTest {
     }
 
     @Test
+    void isExhausted는_토큰을_쓰지_않고_한도_소진_여부만_본다() {
+        RateLimiterSupport limiter = new RateLimiterSupport(Duration.ofMinutes(5), 100, 2, Duration.ofMinutes(10));
+
+        assertThat(limiter.isExhausted("k")).isFalse();
+        limiter.tryConsume("k");
+        assertThat(limiter.isExhausted("k")).isFalse();
+        // 확인만 했으므로 남은 1개는 그대로 쓸 수 있다
+        assertThat(limiter.tryConsume("k")).isTrue();
+        assertThat(limiter.isExhausted("k")).isTrue();
+    }
+
+    @Test
     void 키가_다르면_독립적으로_소비() {
         RateLimiterSupport limiter = new RateLimiterSupport(Duration.ofMinutes(5), 100, 1, Duration.ofMinutes(10));
 

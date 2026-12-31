@@ -92,11 +92,14 @@ public class AdminAccountController {
 
     // 권한 관리 화면의 감사로그는 표시이름이 아니라 실제 변경된 역할·권한을 남겨야 사고 조사 시
     // "누가 언제 SUPER_ADMIN을 부여받았는지" 추적할 수 있다.
+    // 다른 관리자의 비밀번호를 새로 정하는 것은 계정을 넘겨받는 데 쓰일 수 있어 사실만 남긴다(값은 남기지 않음).
     private String buildUpdateLogDetail(AdminAccount before, AdminAccountUpdateRequestDto req) {
+        String passwordChange = (req.password() != null && !req.password().isBlank()) ? " | 비밀번호 변경" : "";
         return before.getUsername()
                 + " | role: " + before.getRole() + " → " + req.role()
                 + " | permissions: " + before.getPermissions() + " → "
-                + AdminAccountService.resolvePermissions(req.role(), req.readPermissions(), req.writePermissions());
+                + AdminAccountService.resolvePermissions(req.role(), req.readPermissions(), req.writePermissions())
+                + passwordChange;
     }
 
     @PostMapping("/{id}/delete")

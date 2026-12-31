@@ -23,7 +23,11 @@ import org.springframework.stereotype.Component;
  * (묶으면 서로 무관한 클라이언트들이 아이디 미입력만으로 하나의 버킷을 공유하게 됨).
  * 리버스 프록시 없이 JVM이 직접 트래픽을 받으므로 remoteAddr이 곧 실제 클라이언트 IP —
  * X-Forwarded-For는 신뢰하지 않는다(조작 시 이 제한이 우회될 수 있음).
- * 각 기준마다 10분 동안 최대 5회 실패 허용, 초과 시 429 응답.
+ * 각 기준마다 10분 동안 최대 5회 실패 허용, 초과하면 로그인 화면에 잠김 안내를 띄운다.
+ *
+ * <p>실패 횟수는 실패한 뒤에야 세므로, 잠긴 뒤의 시도는 {@link AdminLoginLockoutFilter}가
+ * 비밀번호 검사 전에 {@link #rejectIfLocked}로 먼저 돌려보낸다. 이 확인이 없으면 잠긴 상태에서도
+ * 비밀번호 검사가 계속 돌아 맞는 비밀번호를 넣으면 로그인됐다(무제한 대입 가능).
  * AdminLogService는 JPA 리포지토리에 의존하고 이 핸들러는 SecurityFilterChain 처리 중에
  * 생성되므로, 생성자 파라미터의 {@code @Lazy}로 해석을 첫 요청 시점까지 미룬다.
  */
@@ -69,19 +73,39 @@ public class AdminLoginFailureHandler extends SimpleUrlAuthenticationFailureHand
         response.sendRedirect(request.getContextPath() + "/admin/login");
     }
 
-    /** 두 제한 중 하나라도 초과했으면 어느 쪽인지 담은 사유 문자열을, 아니면 {@code null}을 반환한다. */
+    /**
+     * 로그인 요청이 비밀번호 검사에 들어가기 전에 부른다. IP나 아이디가 이미 잠겼으면 실패 횟수를 더 쓰지
+     * 않고 잠김 안내로 돌려보낸 뒤 {@code true}를 반환한다 — 이때는 비밀번호를 검사하지 않는다.
+     */
+    public boolean rejectIfLocked(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String attemptedUsername = request.getParameter(USERNAME_PARAM);
+        String usernameKey = normalizeUsername(attemptedUsername);
+        boolean ipLocked = ipLimiter.isExhausted(request.getRemoteAddr());
+        boolean usernameLocked = !usernameKey.isEmpty() && usernameLimiter.isExhausted(usernameKey);
+        String lockReason = lockReason(ipLocked, usernameLocked);
+        if (lockReason == null) {
+            return false;
+        }
+        lockOut(request.getSession(), response, request, attemptedUsername, lockReason);
+        return true;
+    }
+
+    /** 실패 한 번을 두 기준에 모두 세고, 하나라도 한도를 넘었으면 사유 문자열을, 아니면 {@code null}을 반환한다. */
     private String rateLimitLockReason(String ip, String attemptedUsername) {
         boolean ipAllowed = ipLimiter.tryConsume(ip);
         String usernameKey = normalizeUsername(attemptedUsername);
         boolean usernameAllowed = usernameKey.isEmpty() || usernameLimiter.tryConsume(usernameKey);
+        return lockReason(!ipAllowed, !usernameAllowed);
+    }
 
-        if (ipAllowed && usernameAllowed) {
+    private static String lockReason(boolean ipLocked, boolean usernameLocked) {
+        if (!ipLocked && !usernameLocked) {
             return null;
         }
-        if (!ipAllowed && !usernameAllowed) {
+        if (ipLocked && usernameLocked) {
             return "locked(ip+username)";
         }
-        return ipAllowed ? "locked(username)" : "locked(ip)";
+        return ipLocked ? "locked(ip)" : "locked(username)";
     }
 
     private void lockOut(HttpSession session, HttpServletResponse response, HttpServletRequest request,

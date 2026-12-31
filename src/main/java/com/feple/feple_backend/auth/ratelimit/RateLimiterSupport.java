@@ -43,6 +43,15 @@ public final class RateLimiterSupport {
         return resolveBucket(key).tryConsume(1);
     }
 
+    /**
+     * 토큰을 쓰지 않고 이 키가 한도를 다 썼는지만 본다. 한 번도 소비한 적 없는 키는 버킷을 만들지 않는다
+     * — 시도 전에 잠금 여부만 확인하는 경로(관리자 로그인)가 키마다 캐시를 채우지 않게 하기 위함.
+     */
+    public boolean isExhausted(String key) {
+        Bucket bucket = cache.getIfPresent(key);
+        return bucket != null && bucket.getAvailableTokens() <= 0;
+    }
+
     void checkOrThrow(String key) {
         if (!tryConsume(key)) {
             throw new TooManyRequestsException(TOO_MANY_REQUESTS_MESSAGE);
