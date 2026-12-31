@@ -7,6 +7,7 @@ import com.feple.feple_backend.global.exception.UserBannedException;
 import com.feple.feple_backend.user.entity.AuthProvider;
 import com.feple.feple_backend.user.entity.User;
 import com.google.firebase.ErrorCode;
+import com.google.firebase.auth.AuthErrorCode;
 import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.FirebaseToken;
 import java.util.EnumSet;
@@ -68,7 +69,7 @@ public class FirebaseAuthService implements OAuthLoginService {
             // 구분하지 않으면 장애 내내 사용자에게 "다시 로그인해주세요"를 띄워 재인증
             // 루프를 유발한다. 카카오 경로(KakaoApiClient)는 이미 4xx만 사용자 오류로
             // 변환하고 5xx는 그대로 올려보낸다.
-            if (UPSTREAM_OUTAGE_CODES.contains(e.getErrorCode())) {
+            if (isUpstreamOutage(e)) {
                 log.error("[Firebase Auth] Firebase 장애로 토큰 검증 실패: {}", e.getErrorCode(), e);
                 throw e;
             }
@@ -78,6 +79,14 @@ public class FirebaseAuthService implements OAuthLoginService {
             log.warn("[Firebase Auth] idToken 검증 실패: {} - {}", e.getClass().getSimpleName(), e.getMessage());
             throw new InvalidRequestException("인증에 실패했습니다. 다시 로그인해주세요.");
         }
+    }
+
+    // 구글 공개키를 못 받아온 경우(구글 장애·서버 네트워크 문제)는 SDK가 ErrorCode.UNKNOWN을 붙이므로
+    // 코드만 보면 "잘못된 토큰"과 구분되지 않는다 — AuthErrorCode로 따로 판별한다. 이걸 놓치면 장애 내내
+    // 모든 Firebase 로그인이 400 "다시 로그인해주세요" + 경고 로그로만 남아 재로그인 루프가 된다.
+    private static boolean isUpstreamOutage(FirebaseAuthException e) {
+        return UPSTREAM_OUTAGE_CODES.contains(e.getErrorCode())
+                || e.getAuthErrorCode() == AuthErrorCode.CERTIFICATE_FETCH_FAILED;
     }
 
     private User registerOrFind(String uid, String email, String displayName) {
