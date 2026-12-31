@@ -2,6 +2,7 @@ package com.feple.feple_backend.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.feple.feple_backend.admin.auth.AdminLoginFailureHandler;
+import com.feple.feple_backend.admin.auth.AdminLoginLockoutFilter;
 import com.feple.feple_backend.admin.auth.AdminLoginSuccessHandler;
 import com.feple.feple_backend.admin.auth.AdminLogoutSuccessHandler;
 import com.feple.feple_backend.admin.auth.AdminSessionEndHandler;
@@ -148,6 +149,9 @@ public class SecurityConfig {
                 // 만료 안내 주소가 로그인 필요로 막혀 안내 없는 로그인 화면으로 다시 넘어갔다. 경로만 보고 허용한다.
                 .requestMatchers(HttpMethod.GET, "/admin/login").permitAll()
                 .anyRequest().hasRole("ADMIN"))
+            // 실패 횟수 제한으로 잠긴 IP·아이디는 비밀번호 검사 전에 돌려보낸다 (CSRF 검사 뒤에 돈다)
+            .addFilterBefore(new AdminLoginLockoutFilter(adminLoginFailureHandler),
+                UsernamePasswordAuthenticationFilter.class)
             .formLogin(form -> form
                 .loginPage("/admin/login")
                 .loginProcessingUrl("/admin/login")
