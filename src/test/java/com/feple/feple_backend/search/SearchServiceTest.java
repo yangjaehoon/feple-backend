@@ -38,7 +38,7 @@ class SearchServiceTest {
 
     @Test
     void search_null_키워드_빈_결과() {
-        SearchResultDto result = searchService.search(null, true);
+        SearchResultDto result = searchService.search(null, 1L);
 
         assertThat(result.artists()).isEmpty();
         assertThat(result.festivals()).isEmpty();
@@ -48,7 +48,7 @@ class SearchServiceTest {
 
     @Test
     void search_공백_키워드_빈_결과() {
-        SearchResultDto result = searchService.search("   ", true);
+        SearchResultDto result = searchService.search("   ", 1L);
 
         assertThat(result.artists()).isEmpty();
         assertThat(result.festivals()).isEmpty();
@@ -61,12 +61,24 @@ class SearchServiceTest {
         ArtistResponseDto artist = mock(ArtistResponseDto.class);
         given(artistService.searchArtists("test")).willReturn(List.of(artist));
         given(festivalService.searchFestivals("test")).willReturn(List.of());
-        given(postSearchService.searchPosts("test", null, null)).willReturn(List.of());
+        given(postSearchService.searchPosts("test", null, 1L)).willReturn(List.of());
 
-        SearchResultDto result = searchService.search("test", true);
+        SearchResultDto result = searchService.search("test", 1L);
 
         then(searchLogRepository).should().save(any(SearchLog.class));
         assertThat(result.artists()).hasSize(1);
+    }
+
+    // 게시글 결과에서 내가 차단한 작성자의 글을 빼려면 검색한 사용자를 넘겨야 한다
+    @Test
+    void search_게시글_검색에_검색한_사용자를_넘긴다() {
+        given(artistService.searchArtists("test")).willReturn(List.of());
+        given(festivalService.searchFestivals("test")).willReturn(List.of());
+        given(postSearchService.searchPosts("test", null, 7L)).willReturn(List.of());
+
+        searchService.search("test", 7L);
+
+        then(postSearchService).should().searchPosts("test", null, 7L);
     }
 
     @Test
@@ -75,7 +87,7 @@ class SearchServiceTest {
         given(festivalService.searchFestivals("test")).willReturn(List.of());
         given(postSearchService.searchPosts("test", null, null)).willReturn(List.of());
 
-        searchService.search("test", false);
+        searchService.search("test", null);
 
         then(searchLogRepository).should(never()).save(any());
     }
@@ -88,9 +100,9 @@ class SearchServiceTest {
         }
         given(artistService.searchArtists("test")).willReturn(artists);
         given(festivalService.searchFestivals("test")).willReturn(List.of());
-        given(postSearchService.searchPosts("test", null, null)).willReturn(List.of());
+        given(postSearchService.searchPosts("test", null, 1L)).willReturn(List.of());
 
-        SearchResultDto result = searchService.search("test", true);
+        SearchResultDto result = searchService.search("test", 1L);
 
         assertThat(result.artists()).hasSize(10);
     }

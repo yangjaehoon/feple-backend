@@ -30,7 +30,7 @@ public class SearchController {
             @RequestParam @NotBlank @Size(max = 100) String keyword,
             @AuthenticationPrincipal Long userId) {
         // 비로그인 게스트(userId == null)의 검색어는 집계 로그에 남기지 않는다.
-        return ResponseEntity.ok(searchService.search(keyword, userId != null));
+        return ResponseEntity.ok(searchService.search(keyword, userId));
     }
 
     @GetMapping("/suggestions")

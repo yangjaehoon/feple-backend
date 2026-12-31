@@ -500,6 +500,24 @@ class NotificationServiceTest {
                 p.getType() == NotificationType.CERT_APPROVED && p.getUserIds().equals(List.of(1L))));
     }
 
+    // 9시는 심야 차단 시간 밖이다 — 차단을 켰다고 대기열에서 빼면 밤사이 알림을 영영 푸시로 못 받는다
+    @Test
+    void 심야차단을_켠_사용자도_새벽_인증승인알림은_대기열에_적재() {
+        given(userRepository.findById(1L)).willReturn(Optional.of(user(1L)));
+        given(festivalRepository.findById(10L)).willReturn(Optional.of(Festival.builder().id(10L).title("펜타포트").build()));
+        NotificationPreference quietHours = mock(NotificationPreference.class);
+        given(quietHours.isEnabledFor(any())).willReturn(true);
+        lenient().when(quietHours.isQuietHoursEnabled()).thenReturn(true);
+        given(preferenceService.getOrCreate(1L)).willReturn(quietHours);
+        lenient().when(koreaClock.now()).thenReturn(LocalTime.of(3, 0));
+
+        service.onCertificationApproved(new CertificationApprovedEvent(1L, "펜타포트", "Pentaport", 10L));
+
+        then(deviceTokenRepository).should(never()).findTokensWithLanguageByUserIds(any());
+        then(pendingPushRepository).should().save(argThat(p ->
+                p.getType() == NotificationType.CERT_APPROVED && p.getUserIds().equals(List.of(1L))));
+    }
+
     @Test
     void 낮시간_인증승인알림은_즉시발송() {
         given(userRepository.findById(1L)).willReturn(Optional.of(user(1L)));
