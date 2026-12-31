@@ -15,6 +15,8 @@ public interface UserService {
     void updateBio(Long id, String bio);
     void recordBirthDate(Long id, LocalDate birthDate);
     void deleteUser(Long id, WithdrawalReason reason, String detail);
+    /** 만 14세 미만으로 확인된 계정을 삭제하고, 다시 가입할 수 있는 날짜를 남긴다. */
+    void restrictForAge(Long id, LocalDate rejoinAllowedFrom);
     Long currentUserId();
     UserResponseDto toUserDto(User user);
 }

@@ -7,8 +7,8 @@ import com.feple.feple_backend.global.exception.UserBannedException;
 import com.feple.feple_backend.user.NicknameGenerator;
 import com.feple.feple_backend.user.entity.AgePolicy;
 import com.feple.feple_backend.user.entity.User;
-import com.feple.feple_backend.user.entity.WithdrawalReason;
 import com.feple.feple_backend.user.repository.UserRepository;
+import java.time.LocalDate;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -32,7 +32,7 @@ public class OAuthUserRegistrationService {
     public User registerOrFind(OAuthProfile profile) {
         Optional<User> existing = findExisting(profile);
         if (existing.isPresent()) {
-            return requireLoginAllowed(existing.get());
+            return requireLoginAllowed(existing.get(), profile);
         }
         return registerNew(profile, MAX_NICKNAME_COLLISION_RETRIES);
     }
@@ -41,10 +41,14 @@ public class OAuthUserRegistrationService {
         return userRepository.findByProviderAndOauthId(profile.provider(), profile.oauthId());
     }
 
-    /** 탈퇴·나이 제한·정지 계정이면 로그인을 거부하고, 아니면 그대로 반환한다. */
-    private User requireLoginAllowed(User user) {
+    /**
+     * 탈퇴·나이 제한·정지 계정이면 로그인을 거부하고, 아니면 그대로 반환한다.
+     * 나이 제한 계정은 다시 가입할 수 있는 날짜가 지났으면(또는 관리자가 해제했으면) 새 가입처럼 되살린다.
+     */
+    private User requireLoginAllowed(User found, OAuthProfile profile) {
+        User user = found.canRejoinAfterAgeRestriction(LocalDate.now()) ? rejoin(found, profile) : found;
         if (user.isDeleted()) {
-            if (user.getWithdrawalReason() == WithdrawalReason.AGE_RESTRICTED) {
+            if (user.isAgeRestricted()) {
                 throw new AgeRestrictedException(AgePolicy.UNDER_MINIMUM_AGE_MESSAGE);
             }
             throw new InvalidRequestException("탈퇴 처리된 계정입니다. 동일한 계정으로 재가입할 수 없습니다.");
@@ -56,6 +60,13 @@ public class OAuthUserRegistrationService {
         return user;
     }
 
+    /** 같은 소셜 계정의 행을 새 닉네임·프로필로 되살린다. 생년월일이 비어 있어 나이 확인을 다시 거친다. */
+    private User rejoin(User user, OAuthProfile profile) {
+        String nickname = nicknameGenerator.generateFrom(profile.rawNickname(), profile.fallbackNickname());
+        user.rejoinAfterAgeRestriction(nickname, profile.email(), profile.profileImageUrl());
+        return userRepository.save(user);
+    }
+
     private User registerNew(OAuthProfile profile, int attemptsLeft) {
         try {
             String nickname = nicknameGenerator.generateFrom(profile.rawNickname(), profile.fallbackNickname());
@@ -63,7 +74,7 @@ public class OAuthUserRegistrationService {
         } catch (DataIntegrityViolationException e) {
             // 동일 유저의 동시 가입 경합(provider+oauthId unique)이면 이미 저장된 행을 반환
             Optional<User> existing = findExisting(profile);
-            if (existing.isPresent()) return requireLoginAllowed(existing.get());
+            if (existing.isPresent()) return requireLoginAllowed(existing.get(), profile);
             // 그 외(서로 다른 신규 유저의 닉네임 후보 충돌 등)는 새 닉네임 후보로 재시도
             if (attemptsLeft > 1) {
                 return registerNew(profile, attemptsLeft - 1);

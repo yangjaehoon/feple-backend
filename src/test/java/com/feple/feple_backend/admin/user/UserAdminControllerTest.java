@@ -252,6 +252,18 @@ class UserAdminControllerTest {
                 .andExpect(flash().attribute("errorMessage", "정지 해제 중 오류가 발생했습니다."));
     }
 
+    // ── POST /admin/users/{id}/lift-age-restriction ─────────────────────────
+
+    @Test
+    void 나이_제한_해제_성공() throws Exception {
+        mockMvc.perform(post("/admin/users/1/lift-age-restriction"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/admin/users/1"))
+                .andExpect(flash().attributeExists("successMessage"));
+
+        then(userService).should().liftAgeRestriction(1L);
+    }
+
     // ── POST /admin/users/{id}/points/grant ─────────────────────────────────
 
     @Test

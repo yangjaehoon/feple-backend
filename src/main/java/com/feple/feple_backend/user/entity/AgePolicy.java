@@ -23,6 +23,19 @@ public final class AgePolicy {
         return Period.between(birthDate, today).getYears();
     }
 
+    /**
+     * 최소 연령 미달로 막힌 계정이 다시 가입할 수 있는 날짜. 만 {@value #MINIMUM_AGE}세가 되는 날을
+     * 그 달의 다음 달 1일로 올린다(이미 1일이면 그날) — 막힌 계정에 정확한 생년월일을 남기지 않기 위해서다.
+     * 늦어져도 한 달 안이다.
+     */
+    public static LocalDate rejoinAllowedFrom(LocalDate birthDate) {
+        LocalDate reachesMinimumAge = birthDate.plusYears(MINIMUM_AGE);
+        if (reachesMinimumAge.getDayOfMonth() == 1) {
+            return reachesMinimumAge;
+        }
+        return reachesMinimumAge.withDayOfMonth(1).plusMonths(1);
+    }
+
     /** 오늘 기준으로 최소 연령을 충족하는지. */
     public static boolean meetsMinimumAge(LocalDate birthDate, LocalDate today) {
         return birthDate != null && ageOn(birthDate, today) >= MINIMUM_AGE;

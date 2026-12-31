@@ -15,6 +15,7 @@ import com.feple.feple_backend.user.entity.AuthProvider;
 import com.feple.feple_backend.user.entity.User;
 import com.feple.feple_backend.user.entity.WithdrawalReason;
 import com.feple.feple_backend.user.repository.UserRepository;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -85,6 +86,50 @@ class OAuthUserRegistrationServiceTest {
         assertThatThrownBy(() -> registrationService.registerOrFind(profile("oauth-age")))
                 .isInstanceOf(AgeRestrictedException.class)
                 .hasMessageContaining("14세");
+    }
+
+    private User ageRestricted(LocalDate rejoinAllowedFrom) {
+        return User.builder().id(4L).nickname("(탈퇴한 사용자)").oauthId("oauth-age")
+                .provider(AuthProvider.KAKAO).deletedAt(LocalDateTime.now().minusYears(1))
+                .withdrawalReason(WithdrawalReason.AGE_RESTRICTED)
+                .ageRestrictedUntil(rejoinAllowedFrom).build();
+    }
+
+    @Test
+    void 다시_가입할_날짜_전이면_여전히_AgeRestrictedException() {
+        given(userRepository.findByProviderAndOauthId(AuthProvider.KAKAO, "oauth-age"))
+                .willReturn(Optional.of(ageRestricted(LocalDate.now().plusDays(1))));
+
+        assertThatThrownBy(() -> registrationService.registerOrFind(profile("oauth-age")))
+                .isInstanceOf(AgeRestrictedException.class);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void 다시_가입할_날짜가_지났으면_새_닉네임으로_되살리고_나이_확인을_다시_받는다() {
+        User restricted = ageRestricted(LocalDate.now());
+        given(userRepository.findByProviderAndOauthId(AuthProvider.KAKAO, "oauth-age"))
+                .willReturn(Optional.of(restricted));
+        given(nicknameGenerator.generateFrom("raw", "fallback")).willReturn("새닉네임");
+        given(userRepository.save(restricted)).willReturn(restricted);
+
+        User result = registrationService.registerOrFind(profile("oauth-age"));
+
+        assertThat(result.isDeleted()).isFalse();
+        assertThat(result.isAgeRestricted()).isFalse();
+        assertThat(result.getAgeRestrictedUntil()).isNull();
+        assertThat(result.getNickname()).isEqualTo("새닉네임");
+        assertThat(result.getEmail()).isEqualTo("a@b.com");
+        assertThat(result.needsAgeVerification()).isTrue();
+    }
+
+    @Test
+    void 다시_가입할_날짜가_없는_예전_나이제한_계정은_계속_막힌다() {
+        given(userRepository.findByProviderAndOauthId(AuthProvider.KAKAO, "oauth-age"))
+                .willReturn(Optional.of(ageRestricted(null)));
+
+        assertThatThrownBy(() -> registrationService.registerOrFind(profile("oauth-age")))
+                .isInstanceOf(AgeRestrictedException.class);
     }
 
     @Test

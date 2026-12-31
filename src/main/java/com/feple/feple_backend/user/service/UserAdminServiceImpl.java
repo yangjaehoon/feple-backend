@@ -14,6 +14,7 @@ import com.feple.feple_backend.user.dto.UserResponseDto;
 import com.feple.feple_backend.user.entity.User;
 import com.feple.feple_backend.user.entity.UserRole;
 import com.feple.feple_backend.user.repository.UserRepository;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -158,6 +159,15 @@ public class UserAdminServiceImpl implements UserAdminService {
     public void unbanUser(Long userId) {
         User user = EntityLoader.getOrThrow(userRepository::findById, userId, "사용자");
         user.unban();
+    }
+
+    @Override
+    public void liftAgeRestriction(Long userId) {
+        User user = EntityLoader.getOrThrow(userRepository::findById, userId, "사용자");
+        if (!user.isAgeRestricted()) {
+            throw new InvalidRequestException("만 14세 미만으로 막힌 계정이 아닙니다.");
+        }
+        user.liftAgeRestriction(LocalDate.now());
     }
 
     @Override

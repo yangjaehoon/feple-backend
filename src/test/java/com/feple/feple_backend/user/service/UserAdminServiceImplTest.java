@@ -17,7 +17,10 @@ import com.feple.feple_backend.post.service.PostAdminService;
 import com.feple.feple_backend.user.dto.UserResponseDto;
 import com.feple.feple_backend.user.entity.User;
 import com.feple.feple_backend.user.entity.UserRole;
+import com.feple.feple_backend.user.entity.WithdrawalReason;
 import com.feple.feple_backend.user.repository.UserRepository;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
@@ -255,6 +258,29 @@ class UserAdminServiceImplTest {
         userAdminService.unbanUser(1L);
 
         assertThat(user.isBanned()).isFalse();
+    }
+
+    // ── liftAgeRestriction ───────────────────────────────────────────
+
+    @Test
+    void 나이_제한_해제하면_오늘부터_다시_가입할_수_있다() {
+        User restricted = User.builder().id(1L).nickname("(탈퇴한 사용자)").oauthId("o1")
+                .deletedAt(LocalDateTime.now())
+                .withdrawalReason(WithdrawalReason.AGE_RESTRICTED)
+                .ageRestrictedUntil(LocalDate.now().plusYears(3)).build();
+        given(userRepository.findById(1L)).willReturn(Optional.of(restricted));
+
+        userAdminService.liftAgeRestriction(1L);
+
+        assertThat(restricted.canRejoinAfterAgeRestriction(LocalDate.now())).isTrue();
+    }
+
+    @Test
+    void 나이_제한_계정이_아니면_해제_거부() {
+        given(userRepository.findById(1L)).willReturn(Optional.of(user(1L, "유저")));
+
+        assertThatThrownBy(() -> userAdminService.liftAgeRestriction(1L))
+                .isInstanceOf(InvalidRequestException.class);
     }
 
     // ── getAllUsersForExport ─────────────────────────────────────────

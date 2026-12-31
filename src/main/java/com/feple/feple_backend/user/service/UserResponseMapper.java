@@ -36,6 +36,8 @@ final class UserResponseMapper {
                 .banReason(user.getBanReason())
                 .bannedBy(user.getBannedBy())
                 .deletedAt(user.getDeletedAt())
+                .ageRestricted(user.isAgeRestricted() ? Boolean.TRUE : null)
+                .ageRestrictedUntil(user.getAgeRestrictedUntil())
                 .build();
     }
 }

@@ -101,6 +101,11 @@ public class User {
     @Column(name = "withdrawal_detail", length = 300)
     private String withdrawalDetail;
 
+    // 만 14세 미만으로 막힌 계정이 다시 가입할 수 있는 날짜(AgePolicy.rejoinAllowedFrom).
+    // 생년월일은 남기지 않는다. NULL이면 이 컬럼 도입 전에 막힌 계정이라 관리자 해제 전까지 막힌다.
+    @Column(name = "age_restricted_until")
+    private LocalDate ageRestrictedUntil;
+
     @Column(nullable = false)
     @Builder.Default
     private int point = 0;
@@ -171,6 +176,41 @@ public class User {
 
     public UserLevel getLevel() {
         return UserLevel.of(this.point);
+    }
+
+    /** 만 14세 미만이라 막힌(나이 제한으로 삭제된) 계정인지. */
+    public boolean isAgeRestricted() {
+        return isDeleted() && withdrawalReason == WithdrawalReason.AGE_RESTRICTED;
+    }
+
+    /** 나이 제한 계정이 오늘 다시 가입할 수 있는지 — 다시 가입할 수 있는 날짜가 지났으면 true. */
+    public boolean canRejoinAfterAgeRestriction(LocalDate today) {
+        return isAgeRestricted() && ageRestrictedUntil != null && !today.isBefore(ageRestrictedUntil);
+    }
+
+    /** 삭제 전에 다시 가입할 수 있는 날짜를 기록한다. 삭제는 {@link #softDelete}가 한다. */
+    public void recordAgeRestriction(LocalDate rejoinAllowedFrom) {
+        this.ageRestrictedUntil = rejoinAllowedFrom;
+    }
+
+    /** 관리자 해제 — 생년월일을 잘못 입력했다는 문의를 확인한 뒤, 다음 로그인부터 다시 가입하게 한다. */
+    public void liftAgeRestriction(LocalDate today) {
+        this.ageRestrictedUntil = today;
+    }
+
+    /**
+     * 다시 가입할 수 있게 된 나이 제한 계정을 새 가입처럼 되살린다. 같은 소셜 계정(provider+oauthId)은
+     * 행이 하나뿐이라 새 행을 만들 수 없다. 생년월일은 비워 두므로 나이 확인을 다시 거친다.
+     */
+    public void rejoinAfterAgeRestriction(String nickname, String email, String profileImageUrl) {
+        this.deletedAt = null;
+        this.withdrawalReason = null;
+        this.withdrawalDetail = null;
+        this.ageRestrictedUntil = null;
+        this.birthDate = null;
+        this.nickname = nickname;
+        this.email = email;
+        this.profileImageUrl = profileImageUrl;
     }
 
     public void softDelete(WithdrawalReason reason, String detail) {

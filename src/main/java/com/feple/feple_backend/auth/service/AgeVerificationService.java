@@ -5,7 +5,6 @@ import com.feple.feple_backend.global.exception.AuthenticationRequiredException;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.user.entity.AgePolicy;
 import com.feple.feple_backend.user.entity.User;
-import com.feple.feple_backend.user.entity.WithdrawalReason;
 import com.feple.feple_backend.user.repository.UserRepository;
 import com.feple.feple_backend.user.service.UserService;
 import java.time.LocalDate;
@@ -18,14 +17,14 @@ import org.springframework.stereotype.Service;
  * 만 {@link AgePolicy#MINIMUM_AGE}세 이상이면 저장하고, 미만이면 계정을 즉시 소프트
  * 삭제해 수집된 개인정보를 파기한다(Apple 심사 가이드라인 5.1.1 대응).
  *
- * <p>트랜잭션 경계 주의: 미달 판정 시 {@link UserService#deleteUser}로 삭제를 커밋한
+ * <p>트랜잭션 경계 주의: 미달 판정 시 {@link UserService#restrictForAge}로 삭제를 커밋한
  * 뒤에 예외를 던진다. 이 메서드 자체에 {@code @Transactional}을 걸면 마지막 예외가
  * 삭제까지 롤백시켜 계정이 남는다 — 그래서 여기서는 트랜잭션을 열지 않고 각 쓰기를
  * {@code UserService}의 개별 트랜잭션에 위임한다.
  *
  * <p>동시성 주의: {@code needsAgeVerification()} 확인 후 삭제까지가 check-then-act라
  * 클라이언트가 요청을 중복 전송하면(네트워크 재시도 등) 같은 유저에 대해
- * {@code deleteUser}가 동시에 두 번 실행될 수 있다(여러 테이블에 걸친 캐스케이드 삭제가
+ * {@code restrictForAge}가 동시에 두 번 실행될 수 있다(여러 테이블에 걸친 캐스케이드 삭제가
  * 겹쳐 InnoDB 데드락 위험 — LikeToggler에서 겪은 것과 같은 종류의 문제). userId별 락으로
  * 같은 유저의 요청을 직렬화해 막는다. 락 객체는 만료·크기 제한이 있는 캐시가 아니라
  * {@link ConcurrentHashMap}에 보관한다 — 배포 직후에는 기존 유저 전체가 한꺼번에 이
@@ -73,8 +72,9 @@ public class AgeVerificationService {
             return;
         }
 
-        // 소프트 삭제(deleteUser)가 리프레시 토큰 폐기까지 포함한다.
-        userService.deleteUser(userId, WithdrawalReason.AGE_RESTRICTED, null);
+        // 소프트 삭제가 리프레시 토큰 폐기까지 포함한다. 생년월일 대신 다시 가입할 수 있는
+        // 날짜만 남겨, 만 14세가 지나면 같은 계정으로 다시 가입할 수 있게 한다.
+        userService.restrictForAge(userId, AgePolicy.rejoinAllowedFrom(birthDate));
         throw new AgeRestrictedException(AgePolicy.UNDER_MINIMUM_AGE_MESSAGE);
     }
 }
