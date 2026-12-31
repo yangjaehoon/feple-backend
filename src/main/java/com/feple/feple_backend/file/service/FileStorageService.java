@@ -121,7 +121,7 @@ public class FileStorageService {
      */
     public void deleteFile(String key) {
         if (key == null || key.isBlank()) return;
-        String objectKey = key.startsWith("http") ? stripToObjectKey(key) : key;
+        String objectKey = toObjectKey(key);
         if (objectKey == null) return;
         try {
             s3Template.deleteObject(s3Properties.bucket(), objectKey);
@@ -130,6 +130,12 @@ public class FileStorageService {
             // 즉 여기 잡히는 예외는 권한 오류·네트워크 문제 등 진짜 삭제 실패이므로 반드시 로그를 남긴다.
             log.warn("[FileStorage] S3 파일 삭제 실패 key={}", objectKey, e);
         }
+    }
+
+    /** buildUrl()의 역변환. 이미 key면 그대로, 우리 버킷·CDN이 아닌 외부 URL이면 null을 반환한다. */
+    public String toObjectKey(String keyOrUrl) {
+        if (keyOrUrl == null) return null;
+        return keyOrUrl.startsWith("http") ? stripToObjectKey(keyOrUrl) : keyOrUrl;
     }
 
     private String stripToObjectKey(String url) {

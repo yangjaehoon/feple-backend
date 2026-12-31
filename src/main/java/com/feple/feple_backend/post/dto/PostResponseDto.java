@@ -106,7 +106,7 @@ public class PostResponseDto {
                 .anonymous(anon)
                 .pinned(post.isPinned())
                 .blinded(post.isBlinded())
-                .imageUrls(post.getImageKeys())
+                .imageUrls(post.getImageKeys().stream().map(fileStorageService::buildUrl).toList())
                 .tags(post.getTagNames())
                 .deletedAt(post.getDeletedAt())
                 .authorLevel(anon ? null : post.getAuthorLevel())

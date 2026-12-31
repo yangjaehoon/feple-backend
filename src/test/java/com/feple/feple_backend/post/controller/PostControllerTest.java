@@ -11,6 +11,7 @@ import com.feple.feple_backend.file.service.S3PresignService;
 import com.feple.feple_backend.global.exception.GlobalExceptionHandler;
 import com.feple.feple_backend.post.dto.CursorPage;
 import com.feple.feple_backend.post.dto.PostResponseDto;
+import com.feple.feple_backend.post.service.PostImageKeyService;
 import com.feple.feple_backend.post.service.PostLikeService;
 import com.feple.feple_backend.post.service.PostScrapService;
 import com.feple.feple_backend.post.service.PostSearchService;
@@ -37,6 +38,7 @@ class PostControllerTest {
     @Mock PostSearchService postSearchService;
     @Mock PostLikeService postLikeService;
     @Mock PostScrapService postScrapService;
+    @Mock PostImageKeyService postImageKeyService;
     @Mock S3PresignService s3PresignService;
 
     @InjectMocks PostController controller;
@@ -124,8 +126,9 @@ class PostControllerTest {
 
     @Test
     void 이미지_업로드_URL_허용된_타입_성공() throws Exception {
-        S3PresignedUrlResult result = new S3PresignedUrlResult("https://s3.example.com/upload", "posts/1/image.jpg");
-        given(s3PresignService.presignPut(anyString(), eq("image/jpeg"))).willReturn(result);
+        S3PresignedUrlResult result = new S3PresignedUrlResult("https://s3.example.com/upload", "posts/image.jpg");
+        given(postImageKeyService.issueKey(1L, "jpg")).willReturn("posts/image.jpg");
+        given(s3PresignService.presignPut("posts/image.jpg", "image/jpeg")).willReturn(result);
 
         mockMvc.perform(post("/posts/image-upload-url")
                         .with(AuthTestHelper.userAuth(1L))

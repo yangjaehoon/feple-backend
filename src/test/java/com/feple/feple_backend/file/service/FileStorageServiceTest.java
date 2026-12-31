@@ -75,6 +75,22 @@ class FileStorageServiceTest {
                 .isEqualTo("https://my-bucket.s3.ap-northeast-2.amazonaws.com/posters/a.jpg");
     }
 
+    // ── toObjectKey ───────────────────────────────────────────────────────
+
+    @Test
+    void toObjectKey_buildUrl로_만든_주소는_원래_key로_돌아간다() {
+        setBucketAndCdn("bucket", "https://cdn.example.com");
+        assertThat(service.toObjectKey(service.buildUrl("posts/a.jpg"))).isEqualTo("posts/a.jpg");
+        assertThat(service.toObjectKey("https://bucket.s3.ap-northeast-2.amazonaws.com/posts/a.jpg")).isEqualTo("posts/a.jpg");
+        assertThat(service.toObjectKey("posts/a.jpg")).isEqualTo("posts/a.jpg");
+    }
+
+    @Test
+    void toObjectKey_외부_주소면_null() {
+        setBucketAndCdn("bucket", "https://cdn.example.com");
+        assertThat(service.toObjectKey("https://evil.example.com/posts/a.jpg")).isNull();
+    }
+
     // ── resolveProfileImageUrl ───────────────────────────────────────────────
 
     @Test
