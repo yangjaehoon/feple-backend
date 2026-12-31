@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import com.feple.feple_backend.admin.review.AdminReviewDto;
 import com.feple.feple_backend.appconfig.dto.AppConfigFormDto;
 import com.feple.feple_backend.artist.dto.ArtistRequestDto;
+import com.feple.feple_backend.artist.song.dto.SongRequestResponseDto;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
 import com.feple.feple_backend.artistfestival.dto.PerformanceDayDto;
 import com.feple.feple_backend.festival.dto.FestivalRequestDto;
@@ -321,6 +322,25 @@ class AdminTemplateRenderSmokeTest {
         assertThat(html)
                 .contains("추가 1건, 건너뜀 0건, 실패 1건")
                 .contains("badge-success", "badge-danger", "YouTube에 없는 영상입니다.");
+    }
+
+    // 곡 요청의 유튜브 주소는 사용자가 적은 값이다 — javascript: 주소가 관리자 화면에 링크로 그려지면
+    // 관리자가 누를 때 관리자 권한으로 스크립트가 실행될 수 있다. http(s)만 링크로 그린다.
+    @Test
+    void 곡_요청의_유튜브_주소는_http일_때만_링크로_그린다() {
+        MockHttpServletRequest req = new MockHttpServletRequest(servletContext);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        Map<String, Object> model = model("admin/artist/songs", req, res);
+        model.put("pendingRequests", List.of(
+                SongRequestResponseDto.builder().id(1L).songTitle("안전").youtubeUrl("https://youtu.be/abcdefghijk").build(),
+                SongRequestResponseDto.builder().id(2L).songTitle("위험").youtubeUrl("javascript:alert(1)").build()));
+
+        String html = engine.process("admin/artist/songs",
+                new WebContext(webApp.buildExchange(req, res), Locale.KOREAN, model));
+
+        assertThat(html)
+                .contains("href=\"https://youtu.be/abcdefghijk\"")
+                .doesNotContain("href=\"javascript:alert(1)\"");
     }
 
     // 처음 여는 등록 폼에는 중복 확인 값이 모델에 없다. null을 boolean으로 바꾸는 SpEL은 예외를 던진다.

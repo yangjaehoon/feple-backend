@@ -24,6 +24,7 @@ import com.feple.feple_backend.artist.song.repository.SongRequestRepository;
 import com.feple.feple_backend.badword.BadWordValidator;
 import com.feple.feple_backend.global.UserNicknameLookup;
 import com.feple.feple_backend.global.exception.ConflictException;
+import com.feple.feple_backend.global.exception.InvalidRequestException;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -75,7 +76,7 @@ class SongRequestServiceImplTest {
     @Test
     void 요청_정상_제출() {
         Artist artist = artist(1L, "아이유");
-        given(artistRepository.findById(1L)).willReturn(Optional.of(artist));
+        given(artistRepository.findByIdAndDeletedAtIsNull(1L)).willReturn(Optional.of(artist));
         SubmitSongRequestDto dto = new SubmitSongRequestDto();
         ReflectionTestUtils.setField(dto, "songTitle", "밤편지");
         given(songRequestRepository.existsByArtistIdAndUserIdAndSongTitleIgnoreCaseAndStatus(
@@ -93,7 +94,7 @@ class SongRequestServiceImplTest {
     @Test
     void 요청_이미_동일곡_대기중이면_예외() {
         Artist artist = artist(1L, "아이유");
-        given(artistRepository.findById(1L)).willReturn(Optional.of(artist));
+        given(artistRepository.findByIdAndDeletedAtIsNull(1L)).willReturn(Optional.of(artist));
         SubmitSongRequestDto dto = new SubmitSongRequestDto();
         ReflectionTestUtils.setField(dto, "songTitle", "밤편지");
         given(songRequestRepository.existsByArtistIdAndUserIdAndSongTitleIgnoreCaseAndStatus(
@@ -107,13 +108,39 @@ class SongRequestServiceImplTest {
 
     @Test
     void 요청_존재하지_않는_아티스트면_예외() {
-        given(artistRepository.findById(99L)).willReturn(Optional.empty());
+        given(artistRepository.findByIdAndDeletedAtIsNull(99L)).willReturn(Optional.empty());
         SubmitSongRequestDto dto = new SubmitSongRequestDto();
         ReflectionTestUtils.setField(dto, "songTitle", "어떤 곡");
 
         assertThatThrownBy(() -> service.submit(99L, 10L, dto))
                 .isInstanceOf(NoSuchElementException.class);
         verify(songRequestRepository, never()).save(any());
+    }
+
+    // 관리자 화면이 이 주소를 링크로 그리므로 유튜브 주소만 받는다
+    @Test
+    void 요청_유튜브가_아닌_주소면_예외() {
+        SubmitSongRequestDto dto = new SubmitSongRequestDto();
+        ReflectionTestUtils.setField(dto, "songTitle", "밤편지");
+        ReflectionTestUtils.setField(dto, "youtubeUrl", "javascript:alert(1)");
+
+        assertThatThrownBy(() -> service.submit(1L, 10L, dto))
+                .isInstanceOf(InvalidRequestException.class);
+        verify(songRequestRepository, never()).save(any());
+    }
+
+    @Test
+    void 요청_유튜브_주소면_저장한다() {
+        Artist artist = artist(1L, "아이유");
+        given(artistRepository.findByIdAndDeletedAtIsNull(1L)).willReturn(Optional.of(artist));
+        SubmitSongRequestDto dto = new SubmitSongRequestDto();
+        ReflectionTestUtils.setField(dto, "songTitle", "밤편지");
+        ReflectionTestUtils.setField(dto, "youtubeUrl", "https://music.youtube.com/watch?v=abcdefghijk");
+        given(songRequestRepository.save(any(SongRequest.class))).willReturn(pending(1L, artist, 10L, "밤편지"));
+
+        service.submit(1L, 10L, dto);
+
+        verify(songRequestRepository).save(any(SongRequest.class));
     }
 
     // ── approveAndMaybeSaveSong ──────────────────────────────────────────

@@ -57,8 +57,9 @@
                         <td class="td-id sr-id" th:text="${req.id}"></td>
                         <td class="sr-song">
                             <div class="cell-primary" th:text="${req.songTitle}"></div>
-                            <a th:if="${req.youtubeUrl != null and !req.youtubeUrl.isEmpty()}"
-                               th:href="${req.youtubeUrl}" target="_blank"
+                            <!-- 사용자가 적은 주소라 http(s)일 때만 링크로 그린다 (javascript: 주소 차단) -->
+                            <a th:if="${req.youtubeUrl != null and (#strings.startsWith(req.youtubeUrl, 'https://') or #strings.startsWith(req.youtubeUrl, 'http://'))}"
+                               th:href="${req.youtubeUrl}" target="_blank" rel="noopener noreferrer"
                                class="yt-link">YouTube &nearr;</a>
                         </td>
                         <td class="sr-artist" data-label="아티스트">

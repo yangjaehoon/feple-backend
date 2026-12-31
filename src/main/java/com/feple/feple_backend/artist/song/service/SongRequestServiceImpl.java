@@ -47,7 +47,9 @@ public class SongRequestServiceImpl implements SongRequestService, SongRequestAd
     public SongRequestResponseDto submit(Long artistId, Long userId, SubmitSongRequestDto dto) {
         // 곡 제목은 관리자 화면에 그대로 노출되므로 다른 사용자 입력과 동일하게 금칙어를 거른다.
         badWordValidator.validateField("songTitle", dto.getSongTitle());
-        Artist artist = EntityLoader.getOrThrow(artistRepository::findById, artistId, "아티스트");
+        requireYoutubeUrlIfPresent(dto.getYoutubeUrl());
+        // 휴지통에 있는 아티스트의 요청은 받지 않는다(상세 화면이 404인 아티스트)
+        Artist artist = EntityLoader.getOrThrow(artistRepository::findByIdAndDeletedAtIsNull, artistId, "아티스트");
 
         boolean alreadyRequested = songRequestRepository
                 .existsByArtistIdAndUserIdAndSongTitleIgnoreCaseAndStatus(
@@ -66,6 +68,13 @@ public class SongRequestServiceImpl implements SongRequestService, SongRequestAd
         SongRequest saved = songRequestRepository.save(request);
         String nickname = nicknameResolver.lookup(userId);
         return SongRequestResponseDto.from(saved, nickname);
+    }
+
+    // 관리자 곡 요청 화면이 이 값을 링크(th:href)로 그린다 — javascript: 주소나 다른 사이트 주소를 막는다
+    private static void requireYoutubeUrlIfPresent(String youtubeUrl) {
+        if (youtubeUrl != null && !youtubeUrl.isBlank() && !YoutubeVideoId.isYoutubeUrl(youtubeUrl)) {
+            throw new InvalidRequestException("유튜브 주소(youtube.com, youtu.be)만 입력할 수 있습니다.");
+        }
     }
 
     @Override
