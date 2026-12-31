@@ -24,12 +24,14 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -110,7 +112,12 @@ public class CommentReportService implements ReportAdminService<CommentReport> {
     @EvictAdminReportCaches
     @Transactional
     public void deleteContentAndResolve(Long reportId) {
-        CommentReport report = EntityLoader.getOrThrow(reportRepository::findById, reportId, "신고");
+        // 같은 댓글의 다른 신고를 처리하며 댓글과 함께 지워졌다(신고 행도 하드 삭제)
+        CommentReport report = reportRepository.findById(reportId).orElse(null);
+        if (report == null) {
+            log.info("[CommentReport] 이미 처리돼 지워진 신고라 건너뜀 reportId={}", reportId);
+            return;
+        }
         Long commentId = report.getCommentId();
         Comment comment = EntityLoader.getOrThrow(commentRepository::findById, commentId, "댓글");
         commentDeleter.deleteSingle(commentId);

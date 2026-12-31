@@ -25,12 +25,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -102,7 +104,12 @@ public class ArtistPhotoReportService implements ReportAdminService<ArtistGaller
     @EvictAdminReportCaches
     @Transactional
     public void deleteContentAndResolve(Long reportId) {
-        ArtistGalleryPhotoReport report = EntityLoader.getOrThrow(reportRepository::findById, reportId, "신고");
+        // 같은 사진의 다른 신고를 처리하며 사진과 함께 지워졌다(신고 행도 하드 삭제)
+        ArtistGalleryPhotoReport report = reportRepository.findById(reportId).orElse(null);
+        if (report == null) {
+            log.info("[PhotoReport] 이미 처리돼 지워진 신고라 건너뜀 reportId={}", reportId);
+            return;
+        }
         Long photoId = report.getPhotoId();
 
         // FK 순서: ArtistGalleryPhotoReport → ArtistGalleryPhotoLike → ArtistGalleryPhoto

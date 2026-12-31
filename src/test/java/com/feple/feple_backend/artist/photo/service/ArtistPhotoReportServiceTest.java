@@ -22,7 +22,6 @@ import com.feple.feple_backend.user.entity.User;
 import com.feple.feple_backend.user.repository.UserRepository;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -180,12 +179,15 @@ class ArtistPhotoReportServiceTest {
         verify(photoRepository).deleteById(5L);
     }
 
+    // 같은 사진의 다른 신고를 처리하며 신고 행이 사진과 함께 지워졌다 — 일괄 삭제에서 실패로 세지 않는다
     @Test
-    void 존재하지_않는_신고_승인시_예외() {
+    void 이미_함께_지워진_신고면_아무것도_하지_않는다() {
         given(reportRepository.findById(1L)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.deleteContentAndResolve(1L))
-                .isInstanceOf(NoSuchElementException.class);
+        service.deleteContentAndResolve(1L);
+
+        verify(reportRepository, never()).deleteAllByPhotoId(any());
+        verify(photoRepository, never()).deleteById(any());
     }
 
     // ── dismissReport / bulkDismiss ──────────────────────────────────────

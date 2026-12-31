@@ -131,6 +131,18 @@ class PostReportServiceTest {
         assertThat(report2.getStatus()).isEqualTo(ReportStatus.POST_DELETED);
     }
 
+    // 같은 글의 다른 신고를 처리하며 이미 함께 처리됐다 — 다시 지우면 작성자 알림·포인트 차감이 겹친다
+    @Test
+    void 이미_처리된_신고면_글을_다시_지우지_않는다() {
+        PostReport report = pendingReport(2L, freePost(10L, user(2L)), user(3L));
+        report.resolve(ReportStatus.POST_DELETED);
+        given(reportRepository.findById(2L)).willReturn(Optional.of(report));
+
+        postReportService.deleteContentAndResolve(2L);
+
+        verify(postAdminService, never()).deletePost(any());
+    }
+
     // ── dismissReport ────────────────────────────────────────────────
 
     @Test
