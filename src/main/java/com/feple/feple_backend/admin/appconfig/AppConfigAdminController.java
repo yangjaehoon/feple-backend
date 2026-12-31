@@ -50,6 +50,7 @@ public class AppConfigAdminController {
                                Model model,
                                RedirectAttributes ra) {
         rejectInvalidFeatureFlags(form, bindingResult);
+        rejectMinSupportedAboveLatest(form, bindingResult);
         if (bindingResult.hasErrors()) {
             model.addAttribute("errors", BindingResultUtils.extractErrorMessages(bindingResult));
             return VIEW;
@@ -67,6 +68,13 @@ public class AppConfigAdminController {
                 "저장 중 오류가 발생했습니다.",
                 ra);
         return REDIRECT;
+    }
+
+    private void rejectMinSupportedAboveLatest(AppConfigFormDto form, BindingResult bindingResult) {
+        if (AppConfigFormDto.isMinSupportedAboveLatest(form.getMinSupportedVersion(), form.getLatestVersion())) {
+            bindingResult.rejectValue("minSupportedVersion", "aboveLatest",
+                    "최소 지원 버전은 최신 버전보다 높을 수 없습니다. 이대로 저장하면 모든 사용자가 강제 업데이트 화면에 갇힙니다.");
+        }
     }
 
     // featureFlags JSON 오류도 버전 형식 오류와 동일하게 폼을 다시 렌더해 입력값을 보존한다

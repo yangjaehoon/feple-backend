@@ -101,7 +101,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         } catch (ExpiredJwtException e) {
             return Optional.of(EXPIRED_TOKEN);
         } catch (JwtException e) {
-            log.warn("[JWT] 변조된 토큰 감지 - URI: {}, reason: {}", request.getRequestURI(), e.getMessage());
+            log.warn("[JWT] 유효하지 않은 토큰(변조·종류 불일치) - URI: {}, reason: {}", request.getRequestURI(), e.getMessage());
             return Optional.of(INVALID_TOKEN);
         } catch (Exception e) {
             log.error("[JWT] 예상하지 못한 토큰 파싱 오류", e);

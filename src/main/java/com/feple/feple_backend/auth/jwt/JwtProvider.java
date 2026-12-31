@@ -1,9 +1,8 @@
 package com.feple.feple_backend.auth.jwt;
 
-import com.feple.feple_backend.global.exception.InvalidRequestException;
-
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -56,13 +55,17 @@ public final class JwtProvider {
                 .compact();
     }
 
-    /** access 토큰인 경우에만 userId 반환, 아니면 예외 */
+    /**
+     * access 토큰인 경우에만 userId 반환, 아니면 예외.
+     * 종류가 다른 토큰(리프레시 토큰을 액세스 자리에 넣은 경우)도 서명·만료 실패와 같은 {@link io.jsonwebtoken.JwtException}
+     * 계열로 던진다 — 호출부가 "유효하지 않은 토큰"으로 한 번에 처리하고, 예상 못 한 서버 오류로 기록하지 않게 하기 위함.
+     */
     public Long parseUserId(String token) {
         Claims payload = parseClaims(token);
 
         String type = payload.get(JwtConstants.CLAIM_TYPE, String.class);
         if (!JwtConstants.TOKEN_TYPE_ACCESS.equals(type)) {
-            throw new InvalidRequestException("액세스 토큰이 아닙니다.");
+            throw new UnsupportedJwtException("액세스 토큰이 아닙니다.");
         }
 
         return Long.valueOf(payload.getSubject());

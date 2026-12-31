@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -51,7 +52,7 @@ class JwtProviderTest {
         String refreshToken = jwtProvider.createRefreshToken(1L);
 
         assertThatThrownBy(() -> jwtProvider.parseUserId(refreshToken))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(JwtException.class)
                 .hasMessageContaining("액세스 토큰이 아닙니다.");
     }
 
