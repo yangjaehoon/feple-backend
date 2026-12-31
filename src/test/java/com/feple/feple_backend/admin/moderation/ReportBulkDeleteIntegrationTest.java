@@ -30,6 +30,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -104,7 +105,7 @@ class ReportBulkDeleteIntegrationTest {
 
     @Test
     void 같은_글의_신고_여러_건을_일괄_삭제하면_글은_한_번만_지우고_신고는_모두_처리된다() throws Exception {
-        List<Long> reportIds = transactionTemplate.execute(status -> {
+        List<Long> reportIds = Objects.requireNonNull(transactionTemplate.execute(status -> {
             User author = saveUser("bulk-post-author");
             Post post = postRepository.save(Post.builder().title("신고된 글").content("내용").user(author)
                     .boardType(BoardType.FREE).build());
@@ -114,7 +115,7 @@ class ReportBulkDeleteIntegrationTest {
                             .reason(ReportReason.ABUSE).build()).getId(),
                     postReportRepository.save(PostReport.builder().post(post).reporter(saveUser("bulk-post-r2"))
                             .reason(ReportReason.SPAM).build()).getId());
-        });
+        }));
 
         mockMvc.perform(bulkDelete("post", reportIds))
                 .andExpect(flash().attribute("successMessage", "2건의 콘텐츠를 삭제하고 신고를 처리했습니다."));
@@ -127,7 +128,7 @@ class ReportBulkDeleteIntegrationTest {
 
     @Test
     void 같은_사진의_신고_여러_건을_일괄_삭제하면_사진과_신고가_지워진다() throws Exception {
-        List<Long> reportIds = transactionTemplate.execute(status -> {
+        List<Long> reportIds = Objects.requireNonNull(transactionTemplate.execute(status -> {
             Artist artist = artistRepository.save(Artist.builder().name("일괄 삭제 아티스트").build());
             artistId = artist.getId();
             ArtistGalleryPhoto photo = photoRepository.save(new ArtistGalleryPhoto(artist, saveUser("bulk-photo-uploader"),
@@ -138,7 +139,7 @@ class ReportBulkDeleteIntegrationTest {
                             .reporter(saveUser("bulk-photo-r1")).reason(ReportReason.OBSCENE).build()).getId(),
                     photoReportRepository.save(ArtistGalleryPhotoReport.builder().photo(photo)
                             .reporter(saveUser("bulk-photo-r2")).reason(ReportReason.SPAM).build()).getId());
-        });
+        }));
 
         mockMvc.perform(bulkDelete("photo", reportIds))
                 .andExpect(flash().attribute("successMessage", "2건의 콘텐츠를 삭제하고 신고를 처리했습니다."));
