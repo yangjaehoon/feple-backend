@@ -105,8 +105,8 @@
                     </div>
                 </div>
 
-                <!-- 최근 가입 회원 -->
-                <div class="db-card">
+                <!-- 최근 가입 회원 (회원 관리 권한이 있을 때만) -->
+                <div class="db-card" th:if="${canViewUsers}">
                     <div th:replace="~{admin/fragments :: dashboardCardHeader('👥', '최근 가입 회원', null, null, @{/admin/users})}"></div>
                     <div class="member-list">
                         <div th:each="user : ${dashboard.content.recentUsers}" class="member-item">

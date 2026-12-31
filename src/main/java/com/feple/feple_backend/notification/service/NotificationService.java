@@ -58,8 +58,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class NotificationService {
 
     /** 심야 알림 차단 시간대(KST) — 사용자가 설정에서 켠 경우에만 적용, 관리자 수동 발송(AdminPushService)은 이 게이트를 거치지 않는다 */
-    private static final LocalTime QUIET_HOURS_START = LocalTime.MIDNIGHT;
-    private static final LocalTime QUIET_HOURS_END = LocalTime.of(7, 0);
 
     /** 댓글/좋아요를 제외한 자동 알림은 00:00~09:00(KST)에 발생하면 즉시 보내지 않고 대기열에 쌓았다가 오전 9시에 발송 */
     private static final LocalTime MORNING_DELIVERY_TIME = LocalTime.of(9, 0);
@@ -408,9 +406,7 @@ public class NotificationService {
     }
 
     private boolean isBlockedByQuietHours(NotificationPreference pref) {
-        if (!pref.isQuietHoursEnabled()) return false;
-        LocalTime now = koreaClock.now();
-        return !now.isBefore(QUIET_HOURS_START) && now.isBefore(QUIET_HOURS_END);
+        return pref.isQuietHoursEnabled() && NotificationPreference.isQuietTime(koreaClock.now());
     }
 
     /** 대상이 없으면 무시, 새벽 배송 대상이면 대기열에 적재, 아니면 즉시 발송 */

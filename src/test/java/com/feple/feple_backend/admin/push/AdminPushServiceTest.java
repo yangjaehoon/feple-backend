@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -12,6 +13,7 @@ import com.feple.feple_backend.artist.service.ArtistAdminService;
 import com.feple.feple_backend.artistfollow.service.ArtistFollowService;
 import com.feple.feple_backend.certification.service.FestivalCertificationAdminService;
 import com.feple.feple_backend.festival.service.FestivalService;
+import com.feple.feple_backend.global.KoreaClock;
 import com.feple.feple_backend.notification.entity.BroadcastNotification;
 import com.feple.feple_backend.notification.repository.BroadcastNotificationRepository;
 import com.feple.feple_backend.notification.service.NotificationService;
@@ -19,9 +21,11 @@ import com.feple.feple_backend.notification.service.PushNotificationClient;
 import com.feple.feple_backend.user.entity.UserDeviceToken;
 import com.feple.feple_backend.user.repository.UserDeviceTokenRepository;
 import com.feple.feple_backend.user.repository.UserRepository;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -41,8 +45,15 @@ class AdminPushServiceTest {
     @Mock FestivalCertificationAdminService festivalCertificationAdminService;
     @Mock ArtistAdminService artistService;
     @Mock FestivalService festivalService;
+    @Mock KoreaClock koreaClock;
 
     @InjectMocks AdminPushService service;
+
+    // 기본은 낮 시간 — 심야 테스트만 시각을 바꾼다
+    @BeforeEach
+    void daytime() {
+        lenient().when(koreaClock.now()).thenReturn(LocalTime.NOON);
+    }
 
     @AfterEach
     void clearTransactionSync() {
@@ -175,6 +186,47 @@ class AdminPushServiceTest {
                 .hasMessageContaining("등록된 디바이스 토큰이 없습니다");
         verify(notificationService, never()).saveAdminBroadcastNotifications(any(), any(), any());
         verify(broadcastNotificationRepository, never()).save(any());
+    }
+
+    // ── 심야 알림 끄기 ───────────────────────────────────────────────────
+
+    @Test
+    void 심야에는_심야_알림_끄기_사용자_기기를_빼고_보낸다() {
+        given(koreaClock.now()).willReturn(LocalTime.of(1, 0));
+        given(deviceTokenRepository.findAllTokens()).willReturn(List.of("t1", "t2"));
+        given(deviceTokenRepository.findAllTokensExceptQuietHoursUsers()).willReturn(List.of("t1"));
+        given(userRepository.findAllActiveIds()).willReturn(List.of(1L, 2L));
+
+        service.sendToAll("제목", "내용");
+
+        // 알림 목록 기록은 모두에게 남긴다
+        verify(notificationService).saveAdminBroadcastNotifications(List.of(1L, 2L), "제목", "내용");
+        verify(fcmPushService).sendBroadcast(List.of("t1"), "제목", "내용");
+    }
+
+    @Test
+    void 심야에_대상이_모두_심야_알림_끄기면_기록만_남기고_휴대폰_알림은_안_보낸다() {
+        given(koreaClock.now()).willReturn(LocalTime.of(6, 59));
+        given(artistFollowService.getFollowerUserIds(10L)).willReturn(List.of(1L));
+        given(deviceTokenRepository.findTokensByUserIds(List.of(1L))).willReturn(List.of("t1"));
+        given(deviceTokenRepository.findTokensByUserIdsExceptQuietHoursUsers(List.of(1L))).willReturn(List.of());
+
+        service.sendToArtistFollowers(10L, "제목", "내용");
+
+        verify(notificationService).saveAdminBroadcastNotifications(List.of(1L), "제목", "내용");
+        verify(fcmPushService, never()).sendBroadcast(any(), any(), any());
+    }
+
+    @Test
+    void 일곱시부터는_모두에게_보낸다() {
+        given(koreaClock.now()).willReturn(LocalTime.of(7, 0));
+        given(festivalCertificationAdminService.getApprovedUserIds(20L)).willReturn(Set.of(3L));
+        given(deviceTokenRepository.findTokensByUserIds(List.of(3L))).willReturn(List.of("t3"));
+
+        service.sendToFestivalCertified(20L, "제목", "내용");
+
+        verify(deviceTokenRepository, never()).findTokensByUserIdsExceptQuietHoursUsers(any());
+        verify(fcmPushService).sendBroadcast(List.of("t3"), "제목", "내용");
     }
 
     // ── 트랜잭션 커밋 이후 발송 ──────────────────────────────────────────
