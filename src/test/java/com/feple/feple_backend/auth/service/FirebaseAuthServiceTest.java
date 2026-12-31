@@ -10,6 +10,7 @@ import com.feple.feple_backend.auth.firebase.FirebaseTokenVerifier;
 import com.feple.feple_backend.user.entity.AuthProvider;
 import com.feple.feple_backend.user.entity.User;
 import com.google.firebase.ErrorCode;
+import com.google.firebase.auth.AuthErrorCode;
 import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.FirebaseToken;
 import java.util.Map;
@@ -105,6 +106,19 @@ class FirebaseAuthServiceTest {
 
         // block()은 checked 예외를 ReactiveException으로 감싼다. 컨트롤러는 block()이
         // 아니라 onError로 받으므로 실제로는 원본이 그대로 전역 핸들러까지 간다.
+        assertThatThrownBy(() -> firebaseAuthService.authenticate("id-token").block())
+                .hasCauseInstanceOf(FirebaseAuthException.class);
+    }
+
+    // SDK는 공개키 조회 실패에 ErrorCode.UNKNOWN을 붙인다 — 코드만 보면 잘못된 토큰과 같아 보이지만
+    // 구글 쪽 장애이므로 "다시 로그인해주세요"(400)로 뭉개면 안 된다
+    @Test
+    void 공개키_조회_실패는_인증실패로_뭉개지_않고_그대로_전파() throws FirebaseAuthException {
+        given(firebaseTokenVerifier.verify("id-token"))
+                .willThrow(new FirebaseAuthException(
+                        ErrorCode.UNKNOWN, "Error while fetching public key certificates", null, null,
+                        AuthErrorCode.CERTIFICATE_FETCH_FAILED));
+
         assertThatThrownBy(() -> firebaseAuthService.authenticate("id-token").block())
                 .hasCauseInstanceOf(FirebaseAuthException.class);
     }
