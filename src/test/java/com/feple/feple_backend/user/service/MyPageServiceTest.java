@@ -10,6 +10,7 @@ import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.photo.service.ArtistPhotoReportService;
 import com.feple.feple_backend.artist.service.ArtistService;
 import com.feple.feple_backend.certification.service.FestivalCertificationService;
+import com.feple.feple_backend.certification.service.FestivalReviewReportService;
 import com.feple.feple_backend.comment.dto.MyCommentResponseDto;
 import com.feple.feple_backend.comment.service.CommentReportService;
 import com.feple.feple_backend.comment.service.CommentService;
@@ -39,6 +40,7 @@ class MyPageServiceTest {
     @Mock PostReportService postReportService;
     @Mock CommentReportService commentReportService;
     @Mock ArtistPhotoReportService photoReportService;
+    @Mock FestivalReviewReportService reviewReportService;
     @Mock PostScrapService postScrapService;
     @Mock FestivalCertificationService certificationService;
 
@@ -106,14 +108,15 @@ class MyPageServiceTest {
     }
 
     @Test
-    void getReportCounts_세_도메인_신고건수_합산() {
+    void getReportCounts_네_도메인_신고건수_합산() {
         given(postReportService.getAuthorReportCounts(List.of(1L))).willReturn(Map.of(1L, 2L));
         given(commentReportService.getAuthorReportCounts(List.of(1L))).willReturn(Map.of(1L, 3L));
         given(photoReportService.getAuthorReportCounts(List.of(1L))).willReturn(Map.of(1L, 1L));
+        given(reviewReportService.getAuthorReportCounts(List.of(1L))).willReturn(Map.of(1L, 4L));
 
         Map<Long, Long> result = myPageService.getReportCounts(List.of(1L));
 
-        assertThat(result).containsEntry(1L, 6L);
+        assertThat(result).containsEntry(1L, 10L);
     }
 
     // ── getMyComments ─────────────────────────────────────────────────

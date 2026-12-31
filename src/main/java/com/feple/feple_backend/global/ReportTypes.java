@@ -16,4 +16,5 @@ public final class ReportTypes {
     public static final String COMMENT = "comment";
     public static final String PHOTO = "photo";
     public static final String USER = "user";
+    public static final String REVIEW = "review";
 }

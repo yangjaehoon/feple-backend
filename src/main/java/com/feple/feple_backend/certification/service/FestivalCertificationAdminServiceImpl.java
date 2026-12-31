@@ -11,6 +11,7 @@ import com.feple.feple_backend.global.JpqlLikeEscaper;
 import com.feple.feple_backend.global.PageSize;
 import com.feple.feple_backend.global.PageableFactory;
 import com.feple.feple_backend.global.cache.EvictAdminPendingCaches;
+import com.feple.feple_backend.global.cache.EvictAdminReportCaches;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.user.service.PointService;
 import java.util.List;
@@ -32,6 +33,7 @@ public class FestivalCertificationAdminServiceImpl implements FestivalCertificat
     private final S3PresignService s3PresignService;
     private final ApplicationEventPublisher eventPublisher;
     private final PointService pointService;
+    private final FestivalReviewRemover reviewRemover;
 
     @Override
     @Transactional(readOnly = true)
@@ -164,6 +166,14 @@ public class FestivalCertificationAdminServiceImpl implements FestivalCertificat
     @Override
     public String buildPhotoUrl(String photoKey) {
         return s3PresignService.presignGetUrl(photoKey);
+    }
+
+    // 신고 목록의 "삭제"와 같은 동작이라 FestivalReviewRemover 한 곳에 위임한다
+    @Override
+    @EvictAdminReportCaches
+    @Transactional
+    public void removeReview(Long certId) {
+        reviewRemover.removeReview(certId);
     }
 
     @Override

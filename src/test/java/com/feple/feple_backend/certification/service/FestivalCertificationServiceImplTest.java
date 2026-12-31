@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -15,6 +16,7 @@ import com.feple.feple_backend.certification.entity.CertificationStatus;
 import com.feple.feple_backend.certification.entity.FestivalCertification;
 import com.feple.feple_backend.certification.repository.CertificationReviewLikeRepository;
 import com.feple.feple_backend.certification.repository.FestivalCertificationRepository;
+import com.feple.feple_backend.certification.repository.FestivalReviewReportRepository;
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.festival.repository.FestivalRepository;
 import com.feple.feple_backend.file.dto.S3PresignedUrlResult;
@@ -32,6 +34,7 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -48,6 +51,7 @@ class FestivalCertificationServiceImplTest {
     @Mock S3ObjectVerificationService s3ObjectVerificationService;
     @Mock FileStorageService fileStorageService;
     @Mock CertificationReviewLikeRepository reviewLikeRepository;
+    @Mock FestivalReviewReportRepository reviewReportRepository;
     @Mock TransactionTemplate transactionTemplate;
 
     @InjectMocks FestivalCertificationServiceImpl certificationService;
@@ -92,7 +96,7 @@ class FestivalCertificationServiceImplTest {
         given(festival.getId()).willReturn(FESTIVAL_ID);
 
         given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
-        given(festivalRepository.findById(FESTIVAL_ID)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(FESTIVAL_ID)).willReturn(Optional.of(festival));
         given(certificationRepository.findByUserIdAndFestivalId(USER_ID, FESTIVAL_ID))
                 .willReturn(Optional.of(mock(FestivalCertification.class)));
 
@@ -115,7 +119,7 @@ class FestivalCertificationServiceImplTest {
         given(rejected.getPhotoKey()).willReturn("certifications/1/old.jpg");
 
         given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
-        given(festivalRepository.findById(FESTIVAL_ID)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(FESTIVAL_ID)).willReturn(Optional.of(festival));
         given(certificationRepository.findByUserIdAndFestivalId(USER_ID, FESTIVAL_ID))
                 .willReturn(Optional.of(rejected));
         given(s3PresignService.presignGetUrl(VALID_PHOTO_KEY)).willReturn("https://s3.example.com/photo.jpg");
@@ -138,7 +142,7 @@ class FestivalCertificationServiceImplTest {
         given(festival.getPosterKey()).willReturn(null);
 
         given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
-        given(festivalRepository.findById(FESTIVAL_ID)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(FESTIVAL_ID)).willReturn(Optional.of(festival));
         given(certificationRepository.findByUserIdAndFestivalId(USER_ID, FESTIVAL_ID))
                 .willReturn(Optional.empty());
         given(s3PresignService.presignGetUrl(VALID_PHOTO_KEY)).willReturn("https://s3.example.com/photo.jpg");
@@ -283,11 +287,15 @@ class FestivalCertificationServiceImplTest {
     void 사용자_탈퇴시_인증사진도_S3에서_정리() {
         FestivalCertification cert = mock(FestivalCertification.class);
         given(cert.getPhotoKey()).willReturn(VALID_PHOTO_KEY);
+        given(cert.getId()).willReturn(77L);
         given(certificationRepository.findByUserId(USER_ID)).willReturn(List.of(cert));
 
         certificationService.removeAllByUser(USER_ID);
 
         then(fileStorageService).should().deleteFileAfterCommit(VALID_PHOTO_KEY);
-        then(certificationRepository).should().deleteByUserId(USER_ID);
+        // 후기 신고가 인증 행을 FK로 가리키므로 인증보다 먼저 지워야 한다
+        InOrder order = inOrder(reviewReportRepository, certificationRepository);
+        order.verify(reviewReportRepository).deleteByCertificationIdIn(List.of(77L));
+        order.verify(certificationRepository).deleteByUserId(USER_ID);
     }
 }

@@ -9,6 +9,7 @@ import com.feple.feple_backend.artist.suggestion.service.ArtistSuggestionService
 import com.feple.feple_backend.artistfollow.service.ArtistFollowService;
 import com.feple.feple_backend.auth.service.RefreshTokenService;
 import com.feple.feple_backend.certification.service.FestivalCertificationService;
+import com.feple.feple_backend.certification.service.FestivalReviewReportService;
 import com.feple.feple_backend.certification.service.FestivalReviewService;
 import com.feple.feple_backend.comment.service.CommentReportService;
 import com.feple.feple_backend.comment.service.CommentService;
@@ -62,6 +63,7 @@ class UserCascadeDeleteServiceTest {
     @Mock UserPointLogRepository userPointLogRepository;
     @Mock UserReportCleanupService userReportCleanupService;
     @Mock CommentReportService commentReportService;
+    @Mock FestivalReviewReportService reviewReportService;
 
     @InjectMocks UserCascadeDeleteService userCascadeDeleteService;
 
@@ -169,6 +171,7 @@ class UserCascadeDeleteServiceTest {
         verify(postCascadeService).removeAuthoredArtifactsByUser(3L);
         verify(commentReportService).removeReportsByReporter(3L);
         verify(artistGalleryPhotoService).removeReportsByReporter(3L);
+        verify(reviewReportService).removeReportsByReporter(3L);
         // 물리 삭제 + S3 파일 정리
         verify(userRepository).deleteById(3L);
         verify(fileStorageService).deleteFileAfterCommit("profile/user-3.jpg");

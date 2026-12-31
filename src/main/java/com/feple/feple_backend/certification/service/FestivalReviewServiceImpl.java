@@ -1,5 +1,6 @@
 package com.feple.feple_backend.certification.service;
 
+import com.feple.feple_backend.badword.BadWordValidator;
 import com.feple.feple_backend.certification.dto.CertificationRatingRequestDto;
 import com.feple.feple_backend.certification.dto.FestivalReviewDto;
 import com.feple.feple_backend.certification.entity.CertificationReviewLike;
@@ -29,6 +30,7 @@ public class FestivalReviewServiceImpl implements FestivalReviewService {
     private final FestivalCertificationRepository certificationRepository;
     private final CertificationReviewLikeRepository reviewLikeRepository;
     private final BlockedContentFilter blockedContentFilter;
+    private final BadWordValidator badWordValidator;
 
     @Override
     @Transactional
@@ -38,6 +40,8 @@ public class FestivalReviewServiceImpl implements FestivalReviewService {
         if (!cert.isApproved()) {
             throw new InvalidRequestException("승인된 인증에만 평점을 남길 수 있습니다.");
         }
+        // 한줄 후기는 페스티벌 후기 목록에 공개되므로 게시글·댓글과 같은 금칙어 검사를 받는다
+        badWordValidator.validateField("review", req.review());
         cert.rate(req.rating(), req.review());
     }
 
@@ -84,7 +88,7 @@ public class FestivalReviewServiceImpl implements FestivalReviewService {
                 : Set.of();
 
         List<FestivalReviewDto> reviews = visibleCerts.stream()
-                .map(cert -> FestivalReviewDto.from(cert, likedCertIds.contains(cert.getId())))
+                .map(cert -> FestivalReviewDto.from(cert, likedCertIds.contains(cert.getId()), cert.getUserId().equals(userId)))
                 .toList();
 
         Map<String, Object> result = new LinkedHashMap<>();

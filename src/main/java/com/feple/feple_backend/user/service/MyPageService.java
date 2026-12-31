@@ -4,6 +4,7 @@ import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.artist.photo.service.ArtistPhotoReportService;
 import com.feple.feple_backend.artist.service.ArtistService;
 import com.feple.feple_backend.certification.service.FestivalCertificationService;
+import com.feple.feple_backend.certification.service.FestivalReviewReportService;
 import com.feple.feple_backend.comment.dto.MyCommentResponseDto;
 import com.feple.feple_backend.comment.service.CommentReportService;
 import com.feple.feple_backend.comment.service.CommentService;
@@ -37,6 +38,7 @@ public class MyPageService {
     private final PostReportService postReportService;
     private final CommentReportService commentReportService;
     private final ArtistPhotoReportService photoReportService;
+    private final FestivalReviewReportService reviewReportService;
     private final FestivalCertificationService certificationService;
 
     public List<PostResponseDto> getMyPosts(@NonNull Long userId) {
@@ -67,13 +69,14 @@ public class MyPageService {
         return artistService.getFollowedArtists(userId);
     }
 
-    // 신고 집계 소스(게시글/댓글/아티스트 사진) — getReportCounts/getUserStats가 함께 참조하는 단일 출처.
+    // 신고 집계 소스(게시글/댓글/아티스트 사진/페스티벌 후기) — getReportCounts/getUserStats가 함께 참조하는 단일 출처.
     // 새 신고 유형이 추가되면 여기 한 곳만 늘리면 된다.
     private List<Function<List<Long>, Map<Long, Long>>> reportCountSources() {
         return List.of(
                 postReportService::getAuthorReportCounts,
                 commentReportService::getAuthorReportCounts,
-                photoReportService::getAuthorReportCounts
+                photoReportService::getAuthorReportCounts,
+                reviewReportService::getAuthorReportCounts
         );
     }
 

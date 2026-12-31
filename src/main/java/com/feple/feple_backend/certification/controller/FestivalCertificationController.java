@@ -4,10 +4,12 @@ import com.feple.feple_backend.certification.dto.CertificationRatingRequestDto;
 import com.feple.feple_backend.certification.dto.CertificationRequestDto;
 import com.feple.feple_backend.certification.dto.CertificationResponseDto;
 import com.feple.feple_backend.certification.service.FestivalCertificationService;
+import com.feple.feple_backend.certification.service.FestivalReviewReportService;
 import com.feple.feple_backend.certification.service.FestivalReviewService;
 import com.feple.feple_backend.file.ImageUploadPolicy;
 import com.feple.feple_backend.file.dto.S3PresignedUrlResult;
 import com.feple.feple_backend.global.ValidationMessages;
+import com.feple.feple_backend.global.dto.ReportSubmitRequest;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -35,6 +37,7 @@ public class FestivalCertificationController {
 
     private final FestivalCertificationService certificationService;
     private final FestivalReviewService reviewService;
+    private final FestivalReviewReportService reviewReportService;
 
     @PostMapping("/presign")
     public S3PresignedUrlResult presign(
@@ -111,6 +114,17 @@ public class FestivalCertificationController {
     ) {
         boolean liked = reviewService.toggleReviewLike(userId, id);
         return Map.of("liked", liked);
+    }
+
+    // 후기에는 작성자 프로필로 가는 길이 없어 앱에서 차단할 수 없다 — 신고가 유일한 조치 경로
+    @ResponseStatus(HttpStatus.CREATED)
+    @PostMapping("/{id}/review-report")
+    public void reportReview(
+            @PathVariable Long id,
+            @Valid @RequestBody ReportSubmitRequest body,
+            @AuthenticationPrincipal Long userId
+    ) {
+        reviewReportService.submitReport(id, userId, body);
     }
 
     public record PresignRequest(
