@@ -24,6 +24,8 @@ import com.feple.feple_backend.comment.repository.CommentRepository;
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.file.service.FileStorageService;
 import com.feple.feple_backend.global.exception.BadWordException;
+import com.feple.feple_backend.global.exception.InvalidRequestException;
+import com.feple.feple_backend.global.exception.ResourceNotFoundException;
 import com.feple.feple_backend.post.entity.BoardType;
 import com.feple.feple_backend.post.entity.Post;
 import com.feple.feple_backend.post.repository.PostRepository;
@@ -246,13 +248,54 @@ class CommentServiceImplTest {
 
         given(postRepository.findVisibleById(10L)).willReturn(Optional.of(post));
         given(userRepository.findById(2L)).willReturn(Optional.of(commenter));
-        given(commentRepository.findById(50L)).willReturn(Optional.of(parent));
+        given(commentRepository.findVisibleById(50L)).willReturn(Optional.of(parent));
         given(commentRepository.save(any(Comment.class))).willReturn(saved);
 
         CommentResponseDto result = commentService.createComment(dto, 2L);
 
         assertThat(result.getId()).isEqualTo(100L);
-        verify(commentRepository).findById(50L);
+        verify(commentRepository).findVisibleById(50L);
+    }
+
+    // 앱은 보이는 원댓글 아래에만 답글을 그린다 — 가려진 댓글의 답글은 아무 화면에도 나오지 않는다
+    @Test
+    void 삭제되거나_블라인드된_댓글에는_답글을_달_수_없다() {
+        Post post = freePost(10L, user(1L));
+        CreateCommentDto dto = mock(CreateCommentDto.class);
+        given(dto.getPostId()).willReturn(10L);
+        given(dto.getContent()).willReturn("답글");
+        given(dto.getParentId()).willReturn(50L);
+        given(postRepository.findVisibleById(10L)).willReturn(Optional.of(post));
+        given(userRepository.findById(2L)).willReturn(Optional.of(user(2L)));
+        given(commentRepository.findVisibleById(50L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> commentService.createComment(dto, 2L))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(commentRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    void 원댓글이_블라인드된_답글에는_답글을_달_수_없다() {
+        User postAuthor = user(1L);
+        Post post = freePost(10L, postAuthor);
+        Comment blindedRoot = Comment.builder()
+                .id(50L).content("원댓글").post(post).user(postAuthor).blinded(true)
+                .createdAt(LocalDateTime.now()).updatedAt(LocalDateTime.now()).build();
+        Comment reply = Comment.builder()
+                .id(60L).content("답글").post(post).user(user(2L)).parent(blindedRoot)
+                .createdAt(LocalDateTime.now()).updatedAt(LocalDateTime.now()).build();
+        CreateCommentDto dto = mock(CreateCommentDto.class);
+        given(dto.getPostId()).willReturn(10L);
+        given(dto.getContent()).willReturn("답글의 답글");
+        given(dto.getParentId()).willReturn(60L);
+        given(postRepository.findVisibleById(10L)).willReturn(Optional.of(post));
+        given(userRepository.findById(3L)).willReturn(Optional.of(user(3L)));
+        given(commentRepository.findVisibleById(60L)).willReturn(Optional.of(reply));
+
+        assertThatThrownBy(() -> commentService.createComment(dto, 3L))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(commentRepository, never()).save(any());
     }
 
     @Test
@@ -275,7 +318,7 @@ class CommentServiceImplTest {
 
         given(postRepository.findVisibleById(10L)).willReturn(Optional.of(post));
         given(userRepository.findById(3L)).willReturn(Optional.of(grandReplier));
-        given(commentRepository.findById(60L)).willReturn(Optional.of(reply));
+        given(commentRepository.findVisibleById(60L)).willReturn(Optional.of(reply));
         given(commentRepository.save(any(Comment.class))).willReturn(saved);
 
         commentService.createComment(dto, 3L);
@@ -312,7 +355,7 @@ class CommentServiceImplTest {
 
         given(postRepository.findVisibleById(10L)).willReturn(Optional.of(post));
         given(userRepository.findById(3L)).willReturn(Optional.of(replier));
-        given(commentRepository.findById(60L)).willReturn(Optional.of(anonymousComment));
+        given(commentRepository.findVisibleById(60L)).willReturn(Optional.of(anonymousComment));
         given(commentRepository.save(any(Comment.class))).willAnswer(inv -> inv.getArgument(0));
 
         commentService.createComment(dto, 3L);
@@ -343,7 +386,7 @@ class CommentServiceImplTest {
 
         given(postRepository.findVisibleById(10L)).willReturn(Optional.of(post));
         given(userRepository.findById(3L)).willReturn(Optional.of(replier));
-        given(commentRepository.findById(60L)).willReturn(Optional.of(namedComment));
+        given(commentRepository.findVisibleById(60L)).willReturn(Optional.of(namedComment));
         given(commentRepository.save(any(Comment.class))).willAnswer(inv -> inv.getArgument(0));
 
         commentService.createComment(dto, 3L);
@@ -370,7 +413,7 @@ class CommentServiceImplTest {
 
         given(postRepository.findVisibleById(10L)).willReturn(Optional.of(post));
         given(userRepository.findById(2L)).willReturn(Optional.of(commenter));
-        given(commentRepository.findById(50L)).willReturn(Optional.of(parentOnOtherPost));
+        given(commentRepository.findVisibleById(50L)).willReturn(Optional.of(parentOnOtherPost));
 
         assertThatThrownBy(() -> commentService.createComment(dto, 2L))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -406,7 +449,7 @@ class CommentServiceImplTest {
 
         given(postRepository.findVisibleById(10L)).willReturn(Optional.of(post));
         given(userRepository.findById(2L)).willReturn(Optional.of(commenter));
-        given(commentRepository.findById(50L)).willReturn(Optional.of(parent));
+        given(commentRepository.findVisibleById(50L)).willReturn(Optional.of(parent));
         given(commentRepository.save(any(Comment.class))).willReturn(saved);
 
         commentService.createComment(dto, 2L);
@@ -541,7 +584,7 @@ class CommentServiceImplTest {
         Post post = freePost(10L, author);
         Comment before = comment(100L, post, author);
 
-        given(commentRepository.findById(100L)).willReturn(Optional.of(before));
+        given(commentRepository.findVisibleById(100L)).willReturn(Optional.of(before));
         given(userRepository.findById(2L)).willReturn(Optional.of(liker));
         given(commentLikeRepository.deleteByUserIdAndCommentId(2L, 100L)).willReturn(0);
         // 원자적 UPDATE 직후의 최신 카운트를 스칼라로 재조회
@@ -562,7 +605,7 @@ class CommentServiceImplTest {
         Post post = freePost(10L, author);
         Comment before = comment(100L, post, author);
 
-        given(commentRepository.findById(100L)).willReturn(Optional.of(before));
+        given(commentRepository.findVisibleById(100L)).willReturn(Optional.of(before));
         given(userRepository.findById(2L)).willReturn(Optional.of(liker));
         given(commentLikeRepository.deleteByUserIdAndCommentId(2L, 100L)).willReturn(1);
         given(commentRepository.findLikeCountById(100L)).willReturn(0);
@@ -825,6 +868,19 @@ class CommentServiceImplTest {
 
         assertThatThrownBy(() -> commentService.updateOwnComment(100L, 1L, "욕설포함"))
                 .isInstanceOf(BadWordException.class);
+    }
+
+    // 관리자는 신고를 검토할 때 현재 내용을 본다 — 블라인드 뒤 수정하면 신고된 원문이 사라진다
+    @Test
+    void 블라인드된_본인_댓글은_수정할_수_없다() {
+        User author = user(1L);
+        Comment c = comment(100L, freePost(10L, author), author);
+        c.blind();
+        given(commentRepository.findById(100L)).willReturn(Optional.of(c));
+
+        assertThatThrownBy(() -> commentService.updateOwnComment(100L, 1L, "바꾼 내용"))
+                .isInstanceOf(InvalidRequestException.class);
+        assertThat(c.getContent()).isNotEqualTo("바꾼 내용");
     }
 
     // ── deleteByPostIds ───────────────────────────────────────────────

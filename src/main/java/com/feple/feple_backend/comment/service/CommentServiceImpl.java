@@ -19,6 +19,7 @@ import com.feple.feple_backend.global.OwnershipValidator;
 import com.feple.feple_backend.global.PageSize;
 import com.feple.feple_backend.global.QueryResultMapper;
 import com.feple.feple_backend.global.exception.InvalidRequestException;
+import com.feple.feple_backend.global.exception.ResourceNotFoundException;
 import com.feple.feple_backend.post.entity.Post;
 import com.feple.feple_backend.post.repository.PostRepository;
 import com.feple.feple_backend.post.service.PostService;
@@ -89,11 +90,15 @@ public class CommentServiceImpl implements CommentService {
     // 항상 최상위 댓글로 평탄화한다(depth 1단계 고정) — 다른 커뮤니티 앱들의 일반적인 동작과 동일.
     private ParentResolution resolveParent(Long parentId, Post post) {
         if (parentId == null) return new ParentResolution(null, null);
-        Comment requestedParent = EntityLoader.getOrThrow(commentRepository::findById, parentId, "부모 댓글");
+        // 삭제·블라인드된 댓글에는 답글을 달 수 없다 — 앱은 보이는 원댓글 아래에만 답글을 그린다
+        Comment requestedParent = EntityLoader.getOrThrow(commentRepository::findVisibleById, parentId, "부모 댓글");
         if (!requestedParent.getPostId().equals(post.getId())) {
             throw new InvalidRequestException("부모 댓글이 해당 게시글에 속하지 않습니다.");
         }
         Comment storageParent = requestedParent.getParentId() != null ? requestedParent.getParent() : requestedParent;
+        if (!storageParent.isVisible()) {
+            throw ResourceNotFoundException.of("부모 댓글", storageParent.getId());
+        }
         return new ParentResolution(storageParent, requestedParent);
     }
 
@@ -219,6 +224,10 @@ public class CommentServiceImpl implements CommentService {
     public void updateOwnComment(Long commentId, Long requestUserId, String content) {
         Comment comment = EntityLoader.getOrThrow(commentRepository::findById, commentId, "댓글");
         OwnershipValidator.checkOwner(comment.getUserId(), requestUserId, "댓글", "수정");
+        // 블라인드 뒤 내용을 바꾸면 관리자가 신고된 원문을 확인할 수 없다
+        if (comment.isBlinded()) {
+            throw new InvalidRequestException("신고로 가려진 댓글은 수정할 수 없습니다.");
+        }
         badWordValidator.validateField("content", content);
         comment.update(content);
     }
@@ -261,7 +270,7 @@ public class CommentServiceImpl implements CommentService {
     @Override
     @Transactional
     public CommentLikeResult toggleLike(Long commentId, Long userId) {
-        Comment comment = EntityLoader.getOrThrow(commentRepository::findById, commentId, "댓글");
+        Comment comment = EntityLoader.getOrThrow(commentRepository::findVisibleById, commentId, "댓글");
         User user = EntityLoader.getOrThrow(userRepository::findById, userId, "사용자");
 
         boolean liked = LikeToggler.toggle(

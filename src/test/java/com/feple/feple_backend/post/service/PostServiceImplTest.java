@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -21,6 +22,8 @@ import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.festival.repository.FestivalRepository;
 import com.feple.feple_backend.file.service.FileStorageService;
 import com.feple.feple_backend.file.service.S3ObjectVerificationService;
+import com.feple.feple_backend.global.exception.BadWordException;
+import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.global.exception.TooManyRequestsException;
 import com.feple.feple_backend.post.dto.CursorPage;
 import com.feple.feple_backend.post.dto.CursorPageRequest;
@@ -113,6 +116,23 @@ class PostServiceImplTest {
 
         assertThatThrownBy(() -> postService.createPost(dto, 1L, BoardType.FREE))
                 .isInstanceOf(IllegalArgumentException.class);
+        verify(postWriter, never()).save(any(), any(), any());
+    }
+
+    // 태그도 게시글 상세·태그 검색에 그대로 보인다
+    @Test
+    void 금칙어_포함_태그로_게시글_생성시_예외() {
+        User author = user(1L);
+        PostRequestDto dto = PostRequestDto.builder().title("제목").content("내용")
+                .tags(List.of("정상", "욕설태그")).build();
+        given(userRepository.findById(1L)).willReturn(Optional.of(author));
+        willAnswer(invocation -> {
+            if ("욕설태그".equals(invocation.getArgument(1))) throw new BadWordException("tags");
+            return null;
+        }).given(badWordFilter).validateField(any(), any());
+
+        assertThatThrownBy(() -> postService.createPost(dto, 1L, BoardType.FREE))
+                .isInstanceOf(BadWordException.class);
         verify(postWriter, never()).save(any(), any(), any());
     }
 
@@ -266,6 +286,19 @@ class PostServiceImplTest {
         postService.updateOwnPost(10L, dto, 1L);
 
         verify(postWriter).update(10L, dto);
+    }
+
+    // 관리자는 신고를 검토할 때 현재 내용을 본다 — 블라인드 뒤 수정하면 신고된 원문이 사라진다
+    @Test
+    void 블라인드된_본인_게시글은_수정할_수_없다() {
+        Post post = freePost(10L, user(1L));
+        post.blind();
+        PostRequestDto dto = PostRequestDto.builder().title("바꾼 제목").content("바꾼 내용").build();
+        given(postRepository.findById(10L)).willReturn(Optional.of(post));
+
+        assertThatThrownBy(() -> postService.updateOwnPost(10L, dto, 1L))
+                .isInstanceOf(InvalidRequestException.class);
+        verify(postWriter, never()).update(any(), any());
     }
 
     @Test
@@ -623,7 +656,7 @@ class PostServiceImplTest {
         Artist artist = Artist.builder().id(3L).name("아이유").build();
         PostRequestDto dto = PostRequestDto.builder().title("제목").content("내용").build();
 
-        given(artistRepository.findById(3L)).willReturn(Optional.of(artist));
+        given(artistRepository.findByIdAndDeletedAtIsNull(3L)).willReturn(Optional.of(artist));
         given(userRepository.findById(1L)).willReturn(Optional.of(author));
         given(postWriter.save(any(), eq(author), any())).willReturn(20L);
 
@@ -636,7 +669,7 @@ class PostServiceImplTest {
     @Test
     void 존재하지_않는_아티스트로_게시글_생성시_예외() {
         PostRequestDto dto = PostRequestDto.builder().title("제목").content("내용").build();
-        given(artistRepository.findById(99L)).willReturn(Optional.empty());
+        given(artistRepository.findByIdAndDeletedAtIsNull(99L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> postService.createArtistPost(99L, dto, 1L))
                 .isInstanceOf(NoSuchElementException.class);
@@ -651,7 +684,7 @@ class PostServiceImplTest {
         Festival festival = Festival.builder().id(5L).title("락 페스티벌").build();
         PostRequestDto dto = PostRequestDto.builder().title("제목").content("내용").build();
 
-        given(festivalRepository.findById(5L)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(5L)).willReturn(Optional.of(festival));
         given(userRepository.findById(1L)).willReturn(Optional.of(author));
         given(postWriter.save(any(), eq(author), any())).willReturn(30L);
 
@@ -664,7 +697,7 @@ class PostServiceImplTest {
     @Test
     void 존재하지_않는_페스티벌로_게시글_생성시_예외() {
         PostRequestDto dto = PostRequestDto.builder().title("제목").content("내용").build();
-        given(festivalRepository.findById(99L)).willReturn(Optional.empty());
+        given(festivalRepository.findByIdAndDeletedAtIsNull(99L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> postService.createFestivalPost(99L, dto, 1L))
                 .isInstanceOf(NoSuchElementException.class);
@@ -723,7 +756,7 @@ class PostServiceImplTest {
         Festival festival = Festival.builder().id(5L).title("락 페스티벌").build();
         PostRequestDto dto = PostRequestDto.builder().title("제목").content("내용").build();
 
-        given(festivalRepository.findById(5L)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(5L)).willReturn(Optional.of(festival));
         given(userRepository.findById(1L)).willReturn(Optional.of(author));
         given(postWriter.save(any(), eq(author), any())).willReturn(40L);
 

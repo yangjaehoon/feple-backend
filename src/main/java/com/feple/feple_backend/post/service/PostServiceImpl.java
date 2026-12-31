@@ -14,6 +14,7 @@ import com.feple.feple_backend.global.EntityLoader;
 import com.feple.feple_backend.global.OwnershipValidator;
 import com.feple.feple_backend.global.PageSize;
 import com.feple.feple_backend.global.cache.EvictPopularPostsCache;
+import com.feple.feple_backend.global.exception.InvalidRequestException;
 import com.feple.feple_backend.global.exception.ResourceNotFoundException;
 import com.feple.feple_backend.post.dto.CursorPage;
 import com.feple.feple_backend.post.dto.CursorPageRequest;
@@ -107,6 +108,10 @@ public class PostServiceImpl implements PostService {
     public void updateOwnPost(Long postId, PostRequestDto dto, Long requestUserId) {
         Post post = EntityLoader.getOrThrow(postRepository::findById, postId, "게시글");
         OwnershipValidator.checkOwner(post.getUserId(), requestUserId, "게시글", "수정");
+        // 관리자는 신고를 검토할 때 현재 내용을 보므로, 블라인드 뒤 내용을 바꾸면 신고된 원문이 사라진다
+        if (post.isBlinded()) {
+            throw new InvalidRequestException("신고로 가려진 글은 수정할 수 없습니다.");
+        }
         validatePostContent(dto);
         validateImageUrls(dto.getImageUrls(), requestUserId);
         postWriter.update(postId, dto);
@@ -151,7 +156,8 @@ public class PostServiceImpl implements PostService {
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Long createArtistPost(Long artistId, PostRequestDto dto, Long userId) {
-        Artist artist = EntityLoader.getOrThrow(artistRepository::findById, artistId, "아티스트");
+        // 휴지통에 있는 아티스트·페스티벌 게시판에는 글을 쓸 수 없다(상세 화면이 404인 대상)
+        Artist artist = EntityLoader.getOrThrow(artistRepository::findByIdAndDeletedAtIsNull, artistId, "아티스트");
         User user = EntityLoader.getOrThrow(userRepository::findById, userId, "사용자");
         return savePost(dto, user, new PostContext(null, artist, null));
     }
@@ -170,7 +176,7 @@ public class PostServiceImpl implements PostService {
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Long createFestivalPost(Long festivalId, PostRequestDto dto, Long userId) {
-        Festival festival = EntityLoader.getOrThrow(festivalRepository::findById, festivalId, "페스티벌");
+        Festival festival = EntityLoader.getOrThrow(festivalRepository::findByIdAndDeletedAtIsNull, festivalId, "페스티벌");
         User user = EntityLoader.getOrThrow(userRepository::findById, userId, "사용자");
         return savePost(dto, user, new PostContext(null, null, festival));
     }
@@ -189,7 +195,7 @@ public class PostServiceImpl implements PostService {
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Long createFestivalTypedPost(Long festivalId, PostRequestDto dto, Long userId, BoardType boardType) {
-        Festival festival = EntityLoader.getOrThrow(festivalRepository::findById, festivalId, "페스티벌");
+        Festival festival = EntityLoader.getOrThrow(festivalRepository::findByIdAndDeletedAtIsNull, festivalId, "페스티벌");
         User user = EntityLoader.getOrThrow(userRepository::findById, userId, "사용자");
         return savePost(dto, user, new PostContext(boardType, null, festival));
     }
@@ -275,6 +281,10 @@ public class PostServiceImpl implements PostService {
     private void validatePostContent(PostRequestDto dto) {
         badWordFilter.validateField("title", dto.getTitle());
         badWordFilter.validateField("content", dto.getContent());
+        // 태그도 게시글 상세·태그 검색 화면에 그대로 보이므로 같은 금칙어 검사를 받는다
+        if (dto.getTags() != null) {
+            dto.getTags().forEach(tag -> badWordFilter.validateField("tags", tag));
+        }
     }
 
     // 클라이언트가 presign 없이 임의 문자열(타인의 S3 키·외부 URL)을 이미지로 제출하는 것을 막는다.

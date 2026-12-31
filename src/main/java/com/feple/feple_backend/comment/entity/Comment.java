@@ -121,6 +121,11 @@ public class Comment {
         this.edited = true;
     }
 
+    /** 공개 목록에 보이는 댓글인지(삭제·블라인드가 아님). */
+    public boolean isVisible() {
+        return deletedAt == null && !blinded;
+    }
+
     public void blind() {
         this.blinded = true;
     }
