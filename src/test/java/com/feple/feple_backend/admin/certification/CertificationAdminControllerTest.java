@@ -148,6 +148,18 @@ class CertificationAdminControllerTest {
     // ── POST /admin/certifications/{id}/approve ───────────────────────────────
 
     @Test
+    void 한줄_후기_내리기는_상세로_돌아오고_감사_로그를_남긴다() throws Exception {
+        mockMvc.perform(post("/admin/certifications/1/remove-review")
+                        .param("page", "0"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("/admin/certifications/1*"))
+                .andExpect(flash().attribute("successMessage", "한줄 후기를 내렸습니다."));
+
+        then(certificationService).should().removeReview(1L);
+        then(adminLogService).should().log(AdminAction.CERTIFICATION_REVIEW_REMOVE, "CERTIFICATION", 1L, null);
+    }
+
+    @Test
     void 승인_성공_successMessage_설정() throws Exception {
         mockMvc.perform(post("/admin/certifications/1/approve")
                         .param("page", "0")

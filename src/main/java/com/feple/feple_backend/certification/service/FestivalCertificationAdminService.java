@@ -24,4 +24,7 @@ public interface FestivalCertificationAdminService {
     long getTotalCount();
     Optional<Long> findNextPendingId(Long currentId);
     String buildPhotoUrl(String photoKey);
+
+    /** 한줄 후기 글을 내린다(별점·인증은 유지). 그 후기에 쌓인 대기 신고도 처리 완료로 바꾼다. */
+    void removeReview(Long certId);
 }

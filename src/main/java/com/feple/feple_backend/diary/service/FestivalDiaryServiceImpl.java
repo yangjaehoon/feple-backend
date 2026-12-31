@@ -66,7 +66,8 @@ public class FestivalDiaryServiceImpl implements FestivalDiaryService {
         // 게시글·댓글과 동일하게 금칙어를 거른다.
         badWordValidator.validateField("content", req.content());
         User user = EntityLoader.getOrThrow(userRepository::findById, userId, "사용자");
-        Festival festival = EntityLoader.getOrThrow(festivalRepository::findById, festivalId, "페스티벌");
+        // 휴지통에 있는 페스티벌에는 일기를 쓸 수 없다(상세 화면이 404인 대상)
+        Festival festival = EntityLoader.getOrThrow(festivalRepository::findByIdAndDeletedAtIsNull, festivalId, "페스티벌");
 
         List<String> photoKeys = req.photoKeys() != null ? req.photoKeys() : List.of();
         for (String photoKey : photoKeys) {

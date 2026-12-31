@@ -1,14 +1,19 @@
 package com.feple.feple_backend.certification.controller;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.feple.feple_backend.certification.dto.CertificationResponseDto;
 import com.feple.feple_backend.certification.service.FestivalCertificationService;
+import com.feple.feple_backend.certification.service.FestivalReviewReportService;
 import com.feple.feple_backend.certification.service.FestivalReviewService;
 import com.feple.feple_backend.file.dto.S3PresignedUrlResult;
+import com.feple.feple_backend.global.dto.ReportSubmitRequest;
 import com.feple.feple_backend.global.exception.GlobalExceptionHandler;
 import com.feple.feple_backend.support.AuthTestHelper;
 import java.util.List;
@@ -29,6 +34,7 @@ class FestivalCertificationControllerTest {
 
     @Mock FestivalCertificationService certificationService;
     @Mock FestivalReviewService reviewService;
+    @Mock FestivalReviewReportService reviewReportService;
 
     @InjectMocks FestivalCertificationController controller;
 
@@ -73,6 +79,26 @@ class FestivalCertificationControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"festivalId\":2,\"photoKey\":\"certifications/1/photo.jpg\"}"))
                 .andExpect(status().isCreated());
+    }
+
+    @Test
+    void 후기_신고_201() throws Exception {
+        mockMvc.perform(post("/certifications/10/review-report")
+                        .with(AuthTestHelper.userAuth(1L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"ABUSE\",\"detail\":\"욕설\"}"))
+                .andExpect(status().isCreated());
+
+        then(reviewReportService).should().submitReport(eq(10L), eq(1L), any(ReportSubmitRequest.class));
+    }
+
+    @Test
+    void 후기_신고_사유가_없으면_400() throws Exception {
+        mockMvc.perform(post("/certifications/10/review-report")
+                        .with(AuthTestHelper.userAuth(1L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

@@ -5,6 +5,7 @@ import com.feple.feple_backend.certification.entity.CertificationStatus;
 import com.feple.feple_backend.certification.entity.FestivalCertification;
 import com.feple.feple_backend.certification.repository.CertificationReviewLikeRepository;
 import com.feple.feple_backend.certification.repository.FestivalCertificationRepository;
+import com.feple.feple_backend.certification.repository.FestivalReviewReportRepository;
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.festival.repository.FestivalRepository;
 import com.feple.feple_backend.file.S3PathConstants;
@@ -39,6 +40,7 @@ public class FestivalCertificationServiceImpl implements FestivalCertificationSe
     private final S3ObjectVerificationService s3ObjectVerificationService;
     private final FileStorageService fileStorageService;
     private final CertificationReviewLikeRepository reviewLikeRepository;
+    private final FestivalReviewReportRepository reviewReportRepository;
     private final TransactionTemplate transactionTemplate;
 
     // S3 검증(headObject)은 커넥션 점유 없이 수행; 이후 각 리포지토리 호출이
@@ -49,7 +51,8 @@ public class FestivalCertificationServiceImpl implements FestivalCertificationSe
         validateUpload(userId, photoKey);
 
         User user = EntityLoader.getOrThrow(userRepository::findById, userId, "사용자");
-        Festival festival = EntityLoader.getOrThrow(festivalRepository::findById, festivalId, "페스티벌");
+        // 휴지통에 있는 페스티벌에는 인증을 신청할 수 없다(상세 화면이 404인 대상)
+        Festival festival = EntityLoader.getOrThrow(festivalRepository::findByIdAndDeletedAtIsNull, festivalId, "페스티벌");
         FestivalCertification cert = saveCertification(user, festival, userId, photoKey);
         return toDto(cert);
     }
@@ -77,6 +80,8 @@ public class FestivalCertificationServiceImpl implements FestivalCertificationSe
         try {
             transactionTemplate.executeWithoutResult(status -> {
                 if (existing != null) {
+                    // 후기 신고가 이 인증 행을 FK로 가리키면 삭제가 막힌다
+                    reviewReportRepository.deleteByCertificationIdIn(List.of(existing.getId()));
                     certificationRepository.delete(existing);
                     fileStorageService.deleteFileAfterCommit(existing.getPhotoKey());
                 }
@@ -174,8 +179,12 @@ public class FestivalCertificationServiceImpl implements FestivalCertificationSe
     @Transactional
     public void removeAllByUser(Long userId) {
         // 벌크 DELETE 쿼리라 삭제될 row의 photoKey를 미리 읽어둬야 S3 정리가 가능하다
-        certificationRepository.findByUserId(userId)
-                .forEach(cert -> fileStorageService.deleteFileAfterCommit(cert.getPhotoKey()));
+        List<FestivalCertification> certs = certificationRepository.findByUserId(userId);
+        certs.forEach(cert -> fileStorageService.deleteFileAfterCommit(cert.getPhotoKey()));
+        // 이 사용자의 후기에 쌓인 신고가 인증 행을 FK로 가리키므로 먼저 비운다
+        if (!certs.isEmpty()) {
+            reviewReportRepository.deleteByCertificationIdIn(certs.stream().map(FestivalCertification::getId).toList());
+        }
         certificationRepository.deleteByUserId(userId);
     }
 }

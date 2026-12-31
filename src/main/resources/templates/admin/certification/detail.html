@@ -63,11 +63,23 @@
                                 <span class="cell-secondary" th:text="'(' + ${cert.rating} + '/5)'"></span>
                             </td>
                         </tr>
-                        <tr th:if="${cert.approved and cert.userReview != null and !#strings.isEmpty(cert.userReview)}">
+                        <tr th:if="${cert.hasReviewText()}">
                             <td class="cert-label">한줄 후기</td>
                             <td class="cert-value" th:text="${cert.userReview}"></td>
                         </tr>
                     </table>
+
+                    <!-- 한줄 후기 내리기: 글만 지우고 인증·별점은 유지 (같은 후기의 대기 신고도 함께 처리) -->
+                    <form th:if="${cert.hasReviewText()}" class="cert-actions"
+                          th:action="@{/admin/certifications/{id}/remove-review(id=${cert.id})}" method="post">
+                        <input type="hidden" name="status"  th:value="${returnStatus}"/>
+                        <input type="hidden" name="page"    th:value="${returnPage}"/>
+                        <input type="hidden" name="keyword" th:value="${returnKeyword}"/>
+                        <button type="submit" class="btn btn-danger"
+                                data-confirm="이 한줄 후기를 내릴까요? 별점과 인증은 그대로 남습니다.">
+                            한줄 후기 내리기
+                        </button>
+                    </form>
 
                     <!-- 액션 버튼 -->
                     <div th:if="${cert.pending}" class="cert-actions">

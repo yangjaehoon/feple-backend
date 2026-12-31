@@ -5,13 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 
+import com.feple.feple_backend.badword.BadWordValidator;
 import com.feple.feple_backend.certification.dto.CertificationRatingRequestDto;
+import com.feple.feple_backend.certification.dto.FestivalReviewDto;
 import com.feple.feple_backend.certification.entity.FestivalCertification;
 import com.feple.feple_backend.certification.repository.CertificationReviewLikeRepository;
 import com.feple.feple_backend.certification.repository.FestivalCertificationRepository;
+import com.feple.feple_backend.global.exception.BadWordException;
 import com.feple.feple_backend.userblock.service.BlockedContentFilter;
 import com.feple.feple_backend.userblock.service.UserBlockService;
 import java.util.List;
@@ -32,6 +36,7 @@ class FestivalReviewServiceImplTest {
 
     @Mock FestivalCertificationRepository certificationRepository;
     @Mock CertificationReviewLikeRepository reviewLikeRepository;
+    @Mock BadWordValidator badWordValidator;
     @Spy BlockedContentFilter blockedContentFilter = new BlockedContentFilter(mock(UserBlockService.class));
 
     @InjectMocks FestivalReviewServiceImpl reviewService;
@@ -52,6 +57,20 @@ class FestivalReviewServiceImplTest {
         reviewService.submitRating(USER_ID, CERT_ID, new CertificationRatingRequestDto(5, "좋았어요"));
 
         then(cert).should().rate(5, "좋았어요");
+    }
+
+    // 한줄 후기는 공개 목록에 보이므로 금칙어가 있으면 저장하지 않는다
+    @Test
+    void 금칙어가_든_한줄_후기는_저장하지_않는다() {
+        FestivalCertification cert = mock(FestivalCertification.class);
+        given(cert.getUserId()).willReturn(USER_ID);
+        given(cert.isApproved()).willReturn(true);
+        given(certificationRepository.findById(CERT_ID)).willReturn(Optional.of(cert));
+        willThrow(new BadWordException("review")).given(badWordValidator).validateField("review", "욕설");
+
+        assertThatThrownBy(() -> reviewService.submitRating(USER_ID, CERT_ID, new CertificationRatingRequestDto(1, "욕설")))
+                .isInstanceOf(BadWordException.class);
+        then(cert).should(never()).rate(any(Integer.class), any());
     }
 
     @Test
@@ -135,6 +154,26 @@ class FestivalReviewServiceImplTest {
         Map<String, Object> result = reviewService.getFestivalReviewsPage(FESTIVAL_ID, 0, USER_ID);
 
         assertThat(result).containsKeys("averageRating", "ratingCount", "distribution", "reviews", "totalPages", "hasNext");
+    }
+
+    // 내 후기면 앱이 신고 버튼을 숨긴다
+    @Test
+    void 리뷰_목록은_내_후기인지_알려준다() {
+        FestivalCertification mine = mock(FestivalCertification.class);
+        given(mine.getId()).willReturn(1L);
+        given(mine.getUserId()).willReturn(USER_ID);
+        FestivalCertification others = mock(FestivalCertification.class);
+        given(others.getId()).willReturn(2L);
+        given(others.getUserId()).willReturn(99L);
+        given(certificationRepository.getRatingDistributionByFestivalId(FESTIVAL_ID)).willReturn(List.of());
+        given(certificationRepository.findReviewsByFestivalId(any(), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(mine, others)));
+
+        Map<String, Object> result = reviewService.getFestivalReviewsPage(FESTIVAL_ID, 0, USER_ID);
+
+        @SuppressWarnings("unchecked")
+        List<FestivalReviewDto> reviews = (List<FestivalReviewDto>) result.get("reviews");
+        assertThat(reviews).extracting(FestivalReviewDto::mine).containsExactly(true, false);
     }
 
     // ── toggleReviewLike ─────────────────────────────────────────────

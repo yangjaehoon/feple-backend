@@ -120,4 +120,14 @@ public class FestivalCertification extends BaseTimeEntity {
         this.ratedAt = LocalDateTime.now();
     }
 
+    /** 공개 후기 목록에 글이 보이는 후기인지(승인된 인증 + 비어 있지 않은 한줄 후기). */
+    public boolean hasReviewText() {
+        return isApproved() && userReview != null && !userReview.isBlank();
+    }
+
+    /** 관리자가 후기 글을 내린다. 별점은 글과 달리 내용이 없어 그대로 둔다. */
+    public void clearReview() {
+        this.userReview = null;
+    }
+
 }

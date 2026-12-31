@@ -89,6 +89,7 @@ class FlywayMigrationValidationTest {
             "artist_photo_likes",             // artistGalleryPhotoService.removeByUser
             "artist_photo_report",            // artistGalleryPhotoService.removeReportsByReporter
             "festival_certification",         // certificationService.removeAllByUser
+            "festival_review_report",         // reviewReportService.removeReportsByReporter (+ 인증 삭제 전 정리)
             "festival_diary",                 // festivalDiaryService.removeAllByUser
             "festival_suggestion",            // festivalSuggestionService.removeAllByUser
             "artist_suggestion",              // artistSuggestionService.removeAllByUser

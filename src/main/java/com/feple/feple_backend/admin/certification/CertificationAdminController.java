@@ -98,8 +98,24 @@ public class CertificationAdminController {
                 e -> log.error("인증 승인 실패 id={}", id, e),
                 "승인 처리 중 오류가 발생했습니다.",
                 ra);
-        if (nextCertId != null) return triageRedirect(nextCertId, filter);
+        if (nextCertId != null) return detailRedirect(nextCertId, filter);
         return listRedirect(filter);
+    }
+
+    @PostMapping("/{id}/remove-review")
+    public String removeReview(@PathVariable Long id,
+                               @ModelAttribute CertificationFilter filter,
+                               RedirectAttributes ra) {
+        AdminActionUtils.tryAction(
+                () -> {
+                    certificationService.removeReview(id);
+                    adminLogService.log(AdminAction.CERTIFICATION_REVIEW_REMOVE, "CERTIFICATION", id, null);
+                },
+                "한줄 후기를 내렸습니다.",
+                e -> log.error("한줄 후기 내리기 실패 id={}", id, e),
+                "후기를 내리는 중 오류가 발생했습니다.",
+                ra);
+        return detailRedirect(id, filter);
     }
 
     @PostMapping("/{id}/reject")
@@ -119,7 +135,7 @@ public class CertificationAdminController {
                 e -> log.error("인증 거절 실패 id={}", id, e),
                 "거절 처리 중 오류가 발생했습니다.",
                 ra);
-        if (nextCertId != null) return triageRedirect(nextCertId, filter);
+        if (nextCertId != null) return detailRedirect(nextCertId, filter);
         return listRedirect(filter);
     }
 
@@ -169,8 +185,8 @@ public class CertificationAdminController {
         return AdminActionUtils.listRedirect("/admin/certifications", filter.status(), filter.page(), filter.keyword());
     }
 
-    private String triageRedirect(Long nextCertId, CertificationFilter filter) {
-        return AdminActionUtils.listRedirect("/admin/certifications/" + nextCertId,
+    private String detailRedirect(Long certId, CertificationFilter filter) {
+        return AdminActionUtils.listRedirect("/admin/certifications/" + certId,
                 filter.status(), filter.page(), filter.keyword());
     }
 }

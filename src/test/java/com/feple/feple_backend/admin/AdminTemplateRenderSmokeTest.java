@@ -9,10 +9,15 @@ import com.feple.feple_backend.artist.dto.ArtistRequestDto;
 import com.feple.feple_backend.artist.song.dto.SongRequestResponseDto;
 import com.feple.feple_backend.artistfestival.dto.ArtistFestivalResponseDto;
 import com.feple.feple_backend.artistfestival.dto.PerformanceDayDto;
+import com.feple.feple_backend.certification.entity.FestivalCertification;
+import com.feple.feple_backend.certification.entity.FestivalReviewReport;
 import com.feple.feple_backend.festival.dto.FestivalRequestDto;
+import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.global.bulk.BulkResult;
+import com.feple.feple_backend.global.entity.ReportReason;
 import com.feple.feple_backend.notice.dto.NoticeRequestDto;
 import com.feple.feple_backend.user.dto.UserResponseDto;
+import com.feple.feple_backend.user.entity.User;
 import com.feple.feple_backend.user.entity.UserRole;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -341,6 +346,28 @@ class AdminTemplateRenderSmokeTest {
         assertThat(html)
                 .contains("href=\"https://youtu.be/abcdefghijk\"")
                 .doesNotContain("href=\"javascript:alert(1)\"");
+    }
+
+    @Test
+    void 후기_신고_탭은_후기_글과_작성자를_보여_준다() {
+        MockHttpServletRequest req = new MockHttpServletRequest(servletContext);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        Map<String, Object> model = model("admin/moderation/reports", req, res);
+        FestivalCertification cert = FestivalCertification.create(
+                User.builder().id(7L).nickname("후기작성자").build(),
+                Festival.builder().id(3L).title("펜타포트").build(), "certifications/7/a.jpg");
+        cert.approve("admin");
+        cert.rate(1, "별로였어요");
+        FestivalReviewReport report = FestivalReviewReport.builder()
+                .id(11L).certification(cert).reporter(User.builder().id(8L).nickname("신고자").build())
+                .reason(ReportReason.ABUSE).build();
+        model.put("type", "review");
+        model.put("reports", new PageImpl<>(List.of(report), PageRequest.of(0, 20), 1));
+
+        String html = engine.process("admin/moderation/reports",
+                new WebContext(webApp.buildExchange(req, res), Locale.KOREAN, model));
+
+        assertThat(html).contains("별로였어요", "후기작성자", "신고자", "펜타포트", "후기 내리기");
     }
 
     // 처음 여는 등록 폼에는 중복 확인 값이 모델에 없다. null을 boolean으로 바꾸는 SpEL은 예외를 던진다.

@@ -6,6 +6,7 @@ import com.feple.feple_backend.artist.suggestion.service.ArtistSuggestionService
 import com.feple.feple_backend.artistfollow.service.ArtistFollowService;
 import com.feple.feple_backend.auth.service.RefreshTokenService;
 import com.feple.feple_backend.certification.service.FestivalCertificationService;
+import com.feple.feple_backend.certification.service.FestivalReviewReportService;
 import com.feple.feple_backend.certification.service.FestivalReviewService;
 import com.feple.feple_backend.comment.service.CommentReportService;
 import com.feple.feple_backend.comment.service.CommentService;
@@ -62,6 +63,7 @@ public class UserCascadeDeleteService {
     private final UserPointLogRepository userPointLogRepository;
     private final UserReportCleanupService userReportCleanupService;
     private final CommentReportService commentReportService;
+    private final FestivalReviewReportService reviewReportService;
 
     public void delete(User user, WithdrawalReason reason, String detail) {
         String profileImageKey = user.getProfileImageUrl();
@@ -112,6 +114,7 @@ public class UserCascadeDeleteService {
         postCascadeService.removeAuthoredArtifactsByUser(id);   // post_draft + post_report(reporter)
         commentReportService.removeReportsByReporter(id);       // comment_report(reporter)
         artistGalleryPhotoService.removeReportsByReporter(id);  // artist_photo_report(reporter)
+        reviewReportService.removeReportsByReporter(id);        // festival_review_report(reporter)
     }
 
     // 소셜 활동·인증 세션 데이터 삭제 — 각 도메인 서비스에 위임해 카운터 정합성을 보장한다.

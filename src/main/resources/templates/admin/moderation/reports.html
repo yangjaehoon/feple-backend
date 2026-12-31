@@ -45,6 +45,12 @@
                     사용자 신고
                     <span th:if="${userPendingCount > 0}" class="card-count" th:text="${userPendingCount}"></span>
                 </a>
+                <a th:href="@{/admin/reports(type='review', status=${status}, page=0)}"
+                   th:classappend="${type == 'review'} ? ' active' : ''"
+                   class="type-tab">
+                    후기 신고
+                    <span th:if="${reviewPendingCount > 0}" class="card-count" th:text="${reviewPendingCount}"></span>
+                </a>
             </div>
 
             <!-- 상태 탭 + CSV 내보내기 -->
@@ -270,6 +276,57 @@
                         <td th:replace="~{admin/fragments :: reportActionsCell(${type}, ${report.id}, ${report.pending}, ${reports.number}, ${status}, ${keyword}, '회원 탈퇴 처리', '이 사용자를 탈퇴 처리하고 신고를 처리할까요?')}"></td>
                     </tr>
                     <tr th:replace="${reports.totalElements == 0} ? ~{admin/fragments :: emptyRow(8, '사용자 신고 내역이 없습니다.')} : ~{}"></tr>
+                    </tbody>
+                </table>
+                </div>
+            </div>
+
+            <!-- 후기 신고 테이블 — "삭제"는 후기 글만 내린다(인증·별점 유지) -->
+            <div th:if="${type == 'review'}">
+                <form th:replace="~{admin/fragments :: reportBulkForm(${type}, ${reports.number}, ${status}, ${keyword})}"></form>
+                <div th:replace="~{admin/fragments :: reportBulkToolbar('일괄 후기 내리기', '후기')}"></div>
+                <div class="table-wrap">
+                <table>
+                    <thead>
+                    <tr>
+                        <th class="col-w48 cell-tight"><input type="checkbox" id="select-all" title="전체 선택" class="cb-input"/></th>
+                        <th class="col-w48 cell-tight">ID</th>
+                        <th>한줄 후기</th>
+                        <th class="col-w120">페스티벌</th>
+                        <th class="col-w100">작성자</th>
+                        <th class="col-w90">신고 사유</th>
+                        <th class="col-w100">신고자</th>
+                        <th class="col-w90">일시</th>
+                        <th class="col-w80">상태</th>
+                        <th class="col-w200">처리</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="report : ${reports.content}">
+                        <td class="cell-tight"><input th:if="${report.pending}" type="checkbox" class="row-check cb-input" th:value="${report.id}"
+                                                       th:aria-label="|신고 ${report.id} 선택|"/></td>
+                        <td class="td-id" th:text="${report.id}"></td>
+                        <td>
+                            <a th:href="@{/admin/certifications/{id}(id=${report.certificationId})}" class="td-link"
+                               th:text="${report.reviewText != null ? report.reviewText : '(내려진 후기)'}"></a>
+                            <div th:if="${report.detail != null and !#strings.isEmpty(report.detail)}"
+                                 class="report-detail"
+                                 th:text="${report.detail}"></div>
+                        </td>
+                        <td class="cell-secondary" th:text="${report.festivalTitle}"></td>
+                        <td>
+                            <a th:href="@{/admin/users/{id}(id=${report.authorId})}"
+                               th:text="${report.authorNickname}" class="td-link"></a>
+                            <span th:replace="~{admin/fragments :: reportCountBadge(${authorReportCounts}, ${report.authorId})}"></span>
+                        </td>
+                        <td><span th:replace="~{admin/fragments :: reportReasonBadge(${report.reason})}"></span></td>
+                        <td class="cell-secondary" th:text="${report.reporterNickname}"></td>
+                        <td class="cell-secondary"
+                            th:text="${#temporals.format(report.createdAt, 'MM-dd HH:mm')}"></td>
+                        <td><span th:replace="~{admin/fragments :: reportStatusBadge(${report.status})}"></span></td>
+                        <td th:replace="~{admin/fragments :: reportActionsCell(${type}, ${report.id}, ${report.pending}, ${reports.number}, ${status}, ${keyword}, '후기 내리기', '이 한줄 후기를 내리고 신고를 처리할까요?')}"></td>
+                    </tr>
+                    <tr th:replace="${reports.totalElements == 0} ? ~{admin/fragments :: emptyRow(10, '후기 신고 내역이 없습니다.')} : ~{}"></tr>
                     </tbody>
                 </table>
                 </div>

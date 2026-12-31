@@ -73,7 +73,7 @@ class FestivalDiaryServiceImplTest {
         given(festival.getTitle()).willReturn("페스티벌명");
 
         given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
-        given(festivalRepository.findById(FESTIVAL_ID)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(FESTIVAL_ID)).willReturn(Optional.of(festival));
 
         CreateDiaryRequestDto req = new CreateDiaryRequestDto(FESTIVAL_ID, "즐거운 하루였다", DiaryVisibility.PRIVATE, List.of());
 
@@ -95,7 +95,7 @@ class FestivalDiaryServiceImplTest {
         given(festival.getTitle()).willReturn("페스티벌명");
 
         given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
-        given(festivalRepository.findById(FESTIVAL_ID)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(FESTIVAL_ID)).willReturn(Optional.of(festival));
         given(s3PresignService.presignGetUrl(anyString())).willReturn("https://s3.example.com/photo.jpg");
 
         CreateDiaryRequestDto req = new CreateDiaryRequestDto(
@@ -113,7 +113,7 @@ class FestivalDiaryServiceImplTest {
         User user = mock(User.class);
         Festival festival = mock(Festival.class);
         given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
-        given(festivalRepository.findById(FESTIVAL_ID)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(FESTIVAL_ID)).willReturn(Optional.of(festival));
 
         CreateDiaryRequestDto req = new CreateDiaryRequestDto(
                 FESTIVAL_ID, "내용", DiaryVisibility.PRIVATE, List.of("wrong/key.jpg"));
