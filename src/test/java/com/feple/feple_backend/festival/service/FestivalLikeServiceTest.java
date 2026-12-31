@@ -83,7 +83,7 @@ class FestivalLikeServiceTest {
     void 찜_추가시_save_호출되고_좋아요수_증가되며_true_반환() {
         User user = user(1L);
         Festival festival = festival(5L);
-        given(festivalRepository.findById(5L)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(5L)).willReturn(Optional.of(festival));
         given(userRepository.findById(1L)).willReturn(Optional.of(user));
         given(festivalLikeRepository.existsByUserIdAndFestivalId(1L, 5L)).willReturn(false);
 
@@ -99,7 +99,7 @@ class FestivalLikeServiceTest {
     void 찜_추가_중_동시_저장으로_unique_위반나면_예외없이_true_반환하고_증가_안함() {
         User user = user(1L);
         Festival festival = festival(5L);
-        given(festivalRepository.findById(5L)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(5L)).willReturn(Optional.of(festival));
         given(userRepository.findById(1L)).willReturn(Optional.of(user));
         given(festivalLikeRepository.existsByUserIdAndFestivalId(1L, 5L)).willReturn(false);
         given(festivalLikeRepository.saveAndFlush(any(FestivalLike.class)))
@@ -113,16 +113,27 @@ class FestivalLikeServiceTest {
 
     @Test
     void 존재하지_않는_페스티벌에_찜시_예외() {
-        given(festivalRepository.findById(99L)).willReturn(Optional.empty());
+        given(festivalRepository.findByIdAndDeletedAtIsNull(99L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> festivalLikeService.toggleLike(99L, 1L))
                 .isInstanceOf(NoSuchElementException.class);
     }
 
+    // 앱에 캐시된 상세 화면에서 누르면 휴지통의 페스티벌이 찜되던 문제
+    @Test
+    void 휴지통에_있는_페스티벌은_찜할_수_없다() {
+        given(festivalLikeRepository.existsByUserIdAndFestivalId(1L, 5L)).willReturn(false);
+        given(festivalRepository.findByIdAndDeletedAtIsNull(5L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> festivalLikeService.toggleLike(5L, 1L))
+                .isInstanceOf(NoSuchElementException.class);
+        verify(festivalRepository, never()).incrementLikeCount(5L);
+    }
+
     @Test
     void 존재하지_않는_사용자가_찜시_예외() {
         Festival festival = festival(5L);
-        given(festivalRepository.findById(5L)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(5L)).willReturn(Optional.of(festival));
         given(userRepository.findById(99L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> festivalLikeService.toggleLike(5L, 99L))

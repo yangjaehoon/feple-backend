@@ -39,7 +39,9 @@ public class SetlistChangeRequestService {
             throw new ConflictException("이미 처리 대기 중인 변경 요청이 있습니다.");
         }
         User user = EntityLoader.getOrThrow(userRepository::findById, command.userId(), "사용자");
-        Festival festival = EntityLoader.getOrThrow(festivalRepository::findById, command.festivalId(), "페스티벌");
+        // 휴지통에 있는 페스티벌의 요청은 받지 않는다 — 관리자 요청 목록에 이미 지운 페스티벌 건이 쌓인다
+        Festival festival = EntityLoader.getOrThrow(
+                festivalRepository::findByIdAndDeletedAtIsNull, command.festivalId(), "페스티벌");
         ArtistFestival artistFestival = EntityLoader.getOrThrow(
                 artistFestivalRepository::findById, command.artistFestivalId(), "아티스트 참여 정보");
         if (!command.festivalId().equals(artistFestival.getFestivalId())) {

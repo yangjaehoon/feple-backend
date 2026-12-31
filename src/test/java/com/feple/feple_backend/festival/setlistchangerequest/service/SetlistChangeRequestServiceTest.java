@@ -46,7 +46,7 @@ class SetlistChangeRequestServiceTest {
         Festival festival = mock(Festival.class);
         ArtistFestival artistFestival = mock(ArtistFestival.class);
         given(userRepository.findById(1L)).willReturn(Optional.of(user));
-        given(festivalRepository.findById(10L)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(10L)).willReturn(Optional.of(festival));
         given(festival.getTitle()).willReturn("펜타포트");
         given(artistFestivalRepository.findById(100L)).willReturn(Optional.of(artistFestival));
         given(artistFestival.getFestivalId()).willReturn(10L);
@@ -84,12 +84,24 @@ class SetlistChangeRequestServiceTest {
         then(repository).should(never()).save(any());
     }
 
+    // 휴지통에 있는 페스티벌의 요청이 관리자 목록에 쌓이지 않게 한다
+    @Test
+    void submit_휴지통에_있는_페스티벌이면_예외() {
+        given(userRepository.findById(1L)).willReturn(Optional.of(mock(User.class)));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(10L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.submit(new SetlistChangeRequestCommand(1L, 10L, 5L, "메시지")))
+                .isInstanceOf(java.util.NoSuchElementException.class);
+
+        then(repository).should(never()).save(any());
+    }
+
     @Test
     void submit_존재하지_않는_참여정보면_예외() {
         User user = mock(User.class);
         Festival festival = mock(Festival.class);
         given(userRepository.findById(1L)).willReturn(Optional.of(user));
-        given(festivalRepository.findById(10L)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(10L)).willReturn(Optional.of(festival));
         given(artistFestivalRepository.findById(999L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.submit(new SetlistChangeRequestCommand(1L, 10L, 999L, "메시지")))
@@ -104,7 +116,7 @@ class SetlistChangeRequestServiceTest {
         Festival festival = mock(Festival.class);
         ArtistFestival artistFestival = mock(ArtistFestival.class);
         given(userRepository.findById(1L)).willReturn(Optional.of(user));
-        given(festivalRepository.findById(10L)).willReturn(Optional.of(festival));
+        given(festivalRepository.findByIdAndDeletedAtIsNull(10L)).willReturn(Optional.of(festival));
         given(artistFestivalRepository.findById(100L)).willReturn(Optional.of(artistFestival));
         given(artistFestival.getFestivalId()).willReturn(999L);
 

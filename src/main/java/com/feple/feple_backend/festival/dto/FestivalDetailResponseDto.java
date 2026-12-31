@@ -1,6 +1,5 @@
 package com.feple.feple_backend.festival.dto;
 
-import com.feple.feple_backend.artist.dto.ArtistResponseDto;
 import com.feple.feple_backend.festival.entity.AgeRestriction;
 import com.feple.feple_backend.festival.entity.Festival;
 import com.feple.feple_backend.global.MusicGenre;
@@ -29,7 +28,6 @@ public class FestivalDetailResponseDto {
     private Double longitude;
     private List<MusicGenre> genres;
     private AgeRestriction ageRestriction;
-    private List<ArtistResponseDto> artists;
     private int attendingCount;
 
     public static FestivalDetailResponseDto from(Festival festival, String posterUrl) {

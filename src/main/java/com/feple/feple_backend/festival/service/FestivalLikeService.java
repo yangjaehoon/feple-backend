@@ -37,7 +37,9 @@ public class FestivalLikeService {
                 () -> festivalLikeRepository.deleteByUserIdAndFestivalId(userId, festivalId),
                 () -> festivalRepository.decrementLikeCount(festivalId),
                 () -> {
-                    Festival festival = EntityLoader.getOrThrow(festivalRepository::findById, festivalId, "페스티벌");
+                    // 휴지통에 있는 페스티벌은 새로 찜할 수 없다(취소 경로는 ID만 써서 그대로 허용)
+                    Festival festival = EntityLoader.getOrThrow(
+                            festivalRepository::findByIdAndDeletedAtIsNull, festivalId, "페스티벌");
                     User user = EntityLoader.getOrThrow(userRepository::findById, userId, "사용자");
                     festivalLikeRepository.saveAndFlush(FestivalLike.of(user, festival));
                     festivalRepository.incrementLikeCount(festivalId);
