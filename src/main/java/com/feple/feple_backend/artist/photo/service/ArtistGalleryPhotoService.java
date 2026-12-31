@@ -54,7 +54,8 @@ public class ArtistGalleryPhotoService {
     private final BadWordValidator badWordValidator;
 
     public S3PresignedUrlResult generateUploadUrl(Long artistId, String extension, String contentType) {
-        EntityLoader.getOrThrow(artistRepository::findById, artistId, "아티스트");
+        // 휴지통에 있는 아티스트에는 사진을 올릴 수 없다(상세 화면이 404인 아티스트)
+        EntityLoader.getOrThrow(artistRepository::findByIdAndDeletedAtIsNull, artistId, "아티스트");
         String objectKey = S3PathConstants.artistPhotoPrefix(artistId) + UUID.randomUUID() + "." + extension;
         return s3PresignService.presignPut(objectKey, contentType);
     }
@@ -75,7 +76,7 @@ public class ArtistGalleryPhotoService {
         // S3에 저장된 content-type이 허용된 이미지 타입인지 추가로 검증한다.
         s3ObjectVerificationService.verifyImageObject(objectKey);
 
-        Artist artist = EntityLoader.getOrThrow(artistRepository::findById, artistId, "아티스트");
+        Artist artist = EntityLoader.getOrThrow(artistRepository::findByIdAndDeletedAtIsNull, artistId, "아티스트");
         User uploader = EntityLoader.getOrThrow(userRepository::findById, userId, "사용자");
 
         boolean anonymous = Boolean.TRUE.equals(req.isAnonymous());

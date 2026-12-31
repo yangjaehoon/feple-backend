@@ -16,13 +16,17 @@ public interface ArtistFestivalSongRepository extends JpaRepository<ArtistFestiv
     @Query("SELECT COUNT(afs) > 0 FROM ArtistFestivalSong afs WHERE afs.artistFestival.id = :artistFestivalId")
     boolean existsByArtistFestivalId(@Param("artistFestivalId") Long artistFestivalId);
 
-    @Query("SELECT afs.song.id, COUNT(afs) FROM ArtistFestivalSong afs WHERE afs.song.artist.id = :artistId GROUP BY afs.song.id")
+    // 휴지통 페스티벌은 센다·보여 주지 않는다 — 곡 옆 횟수와 "이 곡을 부른 페스티벌" 목록이 같은 기준이어야 한다
+    @Query("SELECT afs.song.id, COUNT(afs) FROM ArtistFestivalSong afs WHERE afs.song.artist.id = :artistId"
+            + " AND afs.artistFestival.festival.deletedAt IS NULL GROUP BY afs.song.id")
     List<Object[]> countGroupedBySongForArtist(@Param("artistId") Long artistId);
 
-    @Query("SELECT afs.song.id, COUNT(afs) FROM ArtistFestivalSong afs WHERE afs.song.artist.id IN :artistIds GROUP BY afs.song.id")
+    @Query("SELECT afs.song.id, COUNT(afs) FROM ArtistFestivalSong afs WHERE afs.song.artist.id IN :artistIds"
+            + " AND afs.artistFestival.festival.deletedAt IS NULL GROUP BY afs.song.id")
     List<Object[]> countGroupedBySongForArtists(@Param("artistIds") List<Long> artistIds);
 
-    @Query("SELECT afs FROM ArtistFestivalSong afs JOIN FETCH afs.artistFestival af JOIN FETCH af.festival WHERE afs.song.id = :songId")
+    @Query("SELECT afs FROM ArtistFestivalSong afs JOIN FETCH afs.artistFestival af JOIN FETCH af.festival f"
+            + " WHERE afs.song.id = :songId AND f.deletedAt IS NULL")
     List<ArtistFestivalSong> findBySongIdWithFestival(@Param("songId") Long songId);
 
     @Query("SELECT afs FROM ArtistFestivalSong afs JOIN FETCH afs.song JOIN FETCH afs.artistFestival af JOIN FETCH af.artist WHERE af.festival.id = :festivalId ORDER BY af.lineupOrder ASC")

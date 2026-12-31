@@ -79,7 +79,7 @@ class ArtistGalleryPhotoServiceTest {
 
     @Test
     void 업로드_URL_생성시_아티스트_prefix_포함된_키_생성() {
-        given(artistRepository.findById(1L)).willReturn(Optional.of(artist(1L)));
+        given(artistRepository.findByIdAndDeletedAtIsNull(1L)).willReturn(Optional.of(artist(1L)));
         ArgumentCaptor<String> keyCaptor = ArgumentCaptor.forClass(String.class);
         S3PresignedUrlResult expected = new S3PresignedUrlResult("https://upload-url", "key");
         given(s3PresignService.presignPut(keyCaptor.capture(), eq("image/jpeg"))).willReturn(expected);
@@ -92,7 +92,7 @@ class ArtistGalleryPhotoServiceTest {
 
     @Test
     void 업로드_URL_생성시_존재하지_않는_아티스트면_예외() {
-        given(artistRepository.findById(1L)).willReturn(Optional.empty());
+        given(artistRepository.findByIdAndDeletedAtIsNull(1L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.generateUploadUrl(1L, "jpg", "image/jpeg"))
                 .isInstanceOf(NoSuchElementException.class);
@@ -106,7 +106,7 @@ class ArtistGalleryPhotoServiceTest {
         User uploader = user(10L);
         String objectKey = "artist-photos/1/key.jpg";
         RegisterPhotoRequestDto req = new RegisterPhotoRequestDto(objectKey, "image/jpeg", "title", "desc", false);
-        given(artistRepository.findById(1L)).willReturn(Optional.of(artist));
+        given(artistRepository.findByIdAndDeletedAtIsNull(1L)).willReturn(Optional.of(artist));
         given(userRepository.findById(10L)).willReturn(Optional.of(uploader));
         ArtistGalleryPhoto saved = photo(100L, artist, uploader);
         given(artistGalleryPhotoRepository.save(any(ArtistGalleryPhoto.class))).willReturn(saved);
