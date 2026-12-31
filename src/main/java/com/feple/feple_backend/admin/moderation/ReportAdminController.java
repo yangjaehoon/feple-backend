@@ -143,7 +143,7 @@ public class ReportAdminController {
         if (invalidSelection != null) return invalidSelection;
         AdminActionUtils.tryActionWithResult(
                 () -> {
-                    int done = resolveHandler(filter.type()).bulkDeleteContent(ids);
+                    int done = deleteEach(resolveHandler(filter.type()), ids);
                     adminLogService.log(AdminAction.REPORT_BULK_DELETE, "REPORT", null,
                             filter.type() + " 삭제 " + done + "/" + AdminActionUtils.describeIds(ids));
                     return done;
@@ -155,6 +155,23 @@ public class ReportAdminController {
                 AdminConstants.MSG_BULK_DELETE_ERROR,
                 ra);
         return redirectReports(filter);
+    }
+
+    // 건마다 서비스 프록시를 거쳐 불러 각자 트랜잭션으로 커밋한다. 서비스 안의 기본 메서드가 자기 메서드를 부르던
+    // 때는 @Transactional이 적용되지 않아 신고 상태 변경이 저장되지 않았고(게시글·회원), 같은 글의 신고 여러 건이
+    // 글을 여러 번 지워 작성자 알림·포인트 차감이 겹쳤으며, 트랜잭션이 필요한 삭제 쿼리는 실패했다(사진).
+    // 한 건이 실패해도 앞서 처리한 건은 유지된다.
+    private static int deleteEach(ReportAdminService<?> handler, List<Long> ids) {
+        int done = 0;
+        for (Long id : ids) {
+            try {
+                handler.deleteContentAndResolve(id);
+                done++;
+            } catch (Exception e) {
+                log.warn("신고 일괄 삭제 중 한 건 실패 id={} type={}", id, handler.getReportType(), e);
+            }
+        }
+        return done;
     }
 
     // 등록되지 않은 type을 post 핸들러로 조용히 폴백하면 삭제/기각 등 쓰기 작업이 엉뚱한

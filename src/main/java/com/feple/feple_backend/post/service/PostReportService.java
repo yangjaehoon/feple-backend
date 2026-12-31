@@ -24,12 +24,14 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -111,6 +113,11 @@ public class PostReportService implements ReportAdminService<PostReport> {
     @Transactional
     public void deleteContentAndResolve(Long reportId) {
         PostReport report = EntityLoader.getOrThrow(reportRepository::findById, reportId, "신고");
+        // 같은 글의 다른 신고를 처리하며 이미 함께 처리됐다 — 다시 지우면 작성자 알림·포인트 차감이 겹친다
+        if (!report.isPending()) {
+            log.info("[PostReport] 이미 처리된 신고라 건너뜀 reportId={}", reportId);
+            return;
+        }
         Long postId = report.getPostId();
         postAdminService.deletePost(postId);
         reportRepository.findByPostId(postId)

@@ -1,12 +1,8 @@
 package com.feple.feple_backend.admin.service;
 
 import java.util.List;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public interface ReportCommandService {
-
-    Logger LOG = LoggerFactory.getLogger(ReportCommandService.class);
 
     void dismissReport(Long reportId);
     void bulkDismiss(List<Long> ids);
@@ -23,18 +19,9 @@ public interface ReportCommandService {
      *       엔티티에 소프트 삭제가 없어 하드 삭제하며, FK 제약상 신고 레코드도
      *       함께 하드 삭제된다(레코드 자체가 사라짐).</li>
      * </ul>
+     *
+     * <p>일괄 삭제는 이 메서드를 건마다 스프링 프록시로 부른다(ReportAdminController) — 같은 대상의 신고가 앞 건에서
+     * 함께 처리됐을 수 있으므로, 이미 처리됐거나 함께 지워진 신고면 아무것도 하지 않고 돌아와야 한다.
      */
     void deleteContentAndResolve(Long reportId);
-    default int bulkDeleteContent(List<Long> ids) {
-        int success = 0;
-        for (Long id : ids) {
-            try {
-                deleteContentAndResolve(id);
-                success++;
-            } catch (Exception e) {
-                LOG.warn("bulk delete failed id={}", id, e);
-            }
-        }
-        return success;
-    }
 }

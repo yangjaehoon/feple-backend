@@ -136,6 +136,17 @@ class CommentReportServiceTest {
         verify(postService).decrementCommentCount(5L);
     }
 
+    // 같은 댓글의 다른 신고를 처리하며 신고 행이 댓글과 함께 지워졌다 — 일괄 삭제에서 실패로 세지 않는다
+    @Test
+    void 이미_함께_지워진_신고면_아무것도_하지_않는다() {
+        given(reportRepository.findById(1L)).willReturn(Optional.empty());
+
+        commentReportService.deleteContentAndResolve(1L);
+
+        verify(commentDeleter, never()).deleteSingle(any());
+        verify(postService, never()).decrementCommentCount(any());
+    }
+
     // ── dismissReport ────────────────────────────────────────────────
 
     @Test

@@ -134,11 +134,25 @@ class ReportAdminControllerTest {
 
     @Test
     void 일괄_삭제_성공_successMessage_설정() throws Exception {
-        given(postHandler.bulkDeleteContent(anyList())).willReturn(2);
-
         mockMvc.perform(post("/admin/reports/bulk-delete")
                         .param("type", "post").param("status", "PENDING")
                         .param("ids", "1", "2"))
                 .andExpect(flash().attribute("successMessage", "2건의 콘텐츠를 삭제하고 신고를 처리했습니다."));
+
+        // 건마다 서비스(프록시)를 따로 불러 각자 트랜잭션으로 처리한다
+        then(postHandler).should().deleteContentAndResolve(1L);
+        then(postHandler).should().deleteContentAndResolve(2L);
+    }
+
+    @Test
+    void 일괄_삭제는_한_건이_실패해도_나머지를_처리하고_처리한_수를_알린다() throws Exception {
+        willThrow(new RuntimeException("실패")).given(postHandler).deleteContentAndResolve(2L);
+
+        mockMvc.perform(post("/admin/reports/bulk-delete")
+                        .param("type", "post").param("status", "PENDING")
+                        .param("ids", "1", "2", "3"))
+                .andExpect(flash().attribute("successMessage", "2/3건 처리 완료 (일부 실패)"));
+
+        then(postHandler).should().deleteContentAndResolve(3L);
     }
 }
