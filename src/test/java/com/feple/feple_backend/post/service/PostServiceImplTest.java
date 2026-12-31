@@ -288,7 +288,9 @@ class PostServiceImplTest {
 
         postService.updateOwnPost(10L, dto, 1L);
 
-        verify(postWriter).update(10L, dto);
+        ArgumentCaptor<PostRequestDto> captor = ArgumentCaptor.forClass(PostRequestDto.class);
+        verify(postWriter).update(eq(10L), captor.capture());
+        assertThat(captor.getValue()).usingRecursiveComparison().isEqualTo(dto);
     }
 
     // 관리자는 신고를 검토할 때 현재 내용을 본다 — 블라인드 뒤 수정하면 신고된 원문이 사라진다
