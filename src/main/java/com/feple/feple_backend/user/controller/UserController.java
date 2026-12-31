@@ -120,9 +120,10 @@ public class UserController {
     }
 
     @GetMapping("/{id}/stats")
-    public ResponseEntity<UserStatsDto> getUserStats(
-            @PathVariable Long id,
-            @AuthenticationPrincipal Long viewerId) {
+    public ResponseEntity<UserStatsDto> getUserStats(@PathVariable Long id, Authentication authentication) {
+        Long viewerId = (authentication != null && authentication.getPrincipal() instanceof Long principal)
+                ? principal
+                : null;
         // 게시글 목록(/{id}/posts)과 같은 규칙 — 본인이 볼 때만 익명 글까지 센다. 그러지 않으면
         // 마이페이지의 게시글 수가 바로 아래 목록(익명 포함)보다 적게 보인다.
         UserStatsDto stats = id.equals(viewerId)
