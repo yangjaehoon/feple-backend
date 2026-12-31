@@ -112,16 +112,23 @@ public class ArtistCandidateService {
                 .toList();
     }
 
-    // 이름(대소문자·띄어쓰기 무시)은 후보마다 달라야 한다 — 같은 팀이면 합치기를 쓴다
+    /**
+     * 이름(대소문자·띄어쓰기 무시)은 후보마다 달라야 한다 — 같은 팀이면 합치기를 쓴다. 직접 추가({@link #create})와
+     * 같은 이유로 다른 후보·등록된 아티스트와 이름·영문명·별명이 겹쳐도 거부한다. 등록·병합과 같은 순간 고쳐도
+     * 옛 값으로 덮어쓰지 않게 잠근 뒤 고친다.
+     */
     @Transactional
     public void updateNames(Long id, CandidateNames names) {
-        ArtistCandidate candidate = EntityLoader.getOrThrow(repository::findById, id, CANDIDATE);
+        ArtistCandidate candidate = lockOne(id);
+        candidate.requireNotRegistered();
         String key = ArtistCandidate.keyOf(ArtistCandidate.requireName(names.name()));
         if (repository.existsByNameKeyAndIdNot(key, id)) {
             throw new InvalidRequestException("같은 이름의 후보가 이미 있습니다. 같은 팀이면 \"다른 후보 합치기\"를 이용해주세요: "
                     + names.name());
         }
         candidate.updateNames(names);
+        requireNoNameOverlapWithOtherCandidates(candidate);
+        requireNoSameNameArtist(candidate);
     }
 
     /**
@@ -132,7 +139,10 @@ public class ArtistCandidateService {
     public Long create(CandidateNames names) {
         ArtistCandidate candidate = ArtistCandidate.create(names.name());
         candidate.updateNames(names);
-        requireNoOverlappingCandidate(candidate);
+        if (repository.existsByNameKey(candidate.getNameKey())) {
+            throw sameNameCandidateException(candidate.getName());
+        }
+        requireNoNameOverlapWithOtherCandidates(candidate);
         requireNoSameNameArtist(candidate);
         try {
             return repository.saveAndFlush(candidate).getId();
@@ -145,13 +155,12 @@ public class ArtistCandidateService {
     /**
      * 일괄 입력은 이름을 등록되지 않은 후보들의 이름·영문명·별명과 비교해(hasName) 둘 이상 맞으면 그 줄을 거부한다.
      * 새 후보의 이름·영문명·별명이 다른 후보와 하나라도 겹치면 그 이름이 든 일괄 입력이 전부 실패하므로 막는다.
-     * 대표 이름 키(name_key)는 등록 완료된 후보까지 포함해 유니크하므로 따로 본다.
+     * 대표 이름 키(name_key)는 등록 완료된 후보까지 포함해 유니크하므로 부르는 쪽에서 따로 본다.
+     * 이름을 고치는 후보 자신은 비교에서 뺀다.
      */
-    private void requireNoOverlappingCandidate(ArtistCandidate candidate) {
-        if (repository.existsByNameKey(candidate.getNameKey())) {
-            throw sameNameCandidateException(candidate.getName());
-        }
+    private void requireNoNameOverlapWithOtherCandidates(ArtistCandidate candidate) {
         repository.findUnregisteredWithAppearances().stream()
+                .filter(existing -> candidate.getId() == null || !candidate.getId().equals(existing.getId()))
                 .filter(existing -> candidate.allNames().stream().anyMatch(existing::hasName))
                 .findFirst()
                 .ifPresent(existing -> {
@@ -233,12 +242,17 @@ public class ArtistCandidateService {
 
     @Transactional
     public void ignore(Long id) {
-        EntityLoader.getOrThrow(repository::findById, id, CANDIDATE).ignore();
+        lockOne(id).ignore();
     }
 
     @Transactional
     public void restorePending(Long id) {
-        EntityLoader.getOrThrow(repository::findById, id, CANDIDATE).restorePending();
+        lockOne(id).restorePending();
+    }
+
+    // 잠그지 않고 읽어 고치면, 같은 순간 끝난 등록·병합 위에 읽어 둔 옛 값 전체를 다시 쓴다(상태가 PENDING으로 돌아감)
+    private ArtistCandidate lockOne(Long id) {
+        return candidateLocks.lock(List.of(id)).get(id);
     }
 
     /**

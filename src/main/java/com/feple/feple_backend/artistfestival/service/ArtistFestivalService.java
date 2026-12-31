@@ -62,23 +62,48 @@ public class ArtistFestivalService {
     // 앱의 참여 아티스트 목록과 관리자 라인업 그리드가 함께 쓴다. 그리드 저장(updateArtistFestivalsBatch)이
     // 같은 effectiveDays를 "수정 전 상태"로 비교하므로, 화면에 보인 값과 비교 기준이 어긋나지 않는다.
     public List<ArtistFestivalResponseDto> getArtistFestivals(Long festivalId) {
-        Map<String, Map<LocalDate, String>> timetableDays = loadTimetableDays(festivalId);
+        TimetableDays timetableDays = loadTimetableDays(festivalId);
         return artistFestivalRepository.findByFestivalIdOrderByLineupOrderAsc(festivalId).stream()
-                .map(af -> toResponse(af, timetableDays.getOrDefault(af.getArtistName(), Map.of())))
+                .map(af -> toResponse(af, timetableDays.of(af.getArtistName())))
                 .toList();
     }
 
-    // 타임테이블을 한 번만 조회해 artistName → (날짜 → 그날 첫 스테이지명) 맵을 만든다 (N+1 방지).
-    // 스테이지가 없는 날짜는 값이 null이다.
-    private Map<String, Map<LocalDate, String>> loadTimetableDays(Long festivalId) {
-        Map<String, Map<LocalDate, String>> daysByArtistName = new HashMap<>();
+    // 타임테이블을 한 번만 조회해 출연자별 공연 날짜를 만든다 (N+1 방지). 출연자는 대표 아티스트와
+    // 크루 멤버 모두다 — 타임테이블 완료 판정(computeTimetableCompleteMap)과 같은 기준이어야
+    // 멤버의 출연일을 그리드에서 바꿨을 때 타임테이블과 어긋나는 것을 막을 수 있다.
+    private TimetableDays loadTimetableDays(Long festivalId) {
+        Map<String, Map<LocalDate, String>> daysByPerformer = new HashMap<>();
+        Map<String, Set<LocalDate>> leadDates = new HashMap<>();
         for (TimetableEntry entry : timetableRepository.findByFestivalIdWithStage(festivalId)) {
-            if (TimetableEntry.ANNOUNCEMENT_SENTINEL.equals(entry.getStageName())) continue;
-            // putIfAbsent는 값이 null인 키를 채워 주므로, 스테이지가 있는 첫 항목의 이름이 남는다
-            daysByArtistName.computeIfAbsent(entry.getArtistName(), name -> new TreeMap<>())
-                    .putIfAbsent(entry.getFestivalDate(), normalizeStage(entry.getStageName()));
+            String stage = normalizeStage(entry.getStageName());
+            // getPerformerNames는 공지 항목이면 비어 있다. putIfAbsent는 값이 null인 키를 채워 주므로,
+            // 스테이지가 있는 첫 항목의 이름이 남는다
+            entry.getPerformerNames().forEach(performer -> daysByPerformer
+                    .computeIfAbsent(performer, name -> new TreeMap<>())
+                    .putIfAbsent(entry.getFestivalDate(), stage));
+            if (!entry.getPerformerNames().isEmpty()) {
+                leadDates.computeIfAbsent(entry.getArtistName(), name -> new HashSet<>()).add(entry.getFestivalDate());
+            }
         }
-        return daysByArtistName;
+        return new TimetableDays(daysByPerformer, leadDates);
+    }
+
+    /**
+     * 출연자 → (날짜 → 그날 첫 스테이지명, 스테이지가 없으면 null)과, 대표 아티스트로 나오는 날짜.
+     * 크루 멤버로만 나오는 날짜는 라인업에서 옮길 수 없다 — 타임테이블 동기화(syncDays)는 대표 아티스트의
+     * 공연만 옮기고, 멤버 한 명 때문에 크루 공연 전체를 옮겨서도 안 된다.
+     */
+    private record TimetableDays(Map<String, Map<LocalDate, String>> byPerformer, Map<String, Set<LocalDate>> leadDates) {
+
+        Map<LocalDate, String> of(String performer) {
+            return byPerformer.getOrDefault(performer, Map.of());
+        }
+
+        Set<LocalDate> crewOnlyDates(String performer) {
+            Set<LocalDate> dates = new HashSet<>(of(performer).keySet());
+            dates.removeAll(leadDates.getOrDefault(performer, Set.of()));
+            return dates;
+        }
     }
 
     // 등록된 출연일과 타임테이블 날짜를 합친, 화면에 보이는 출연일(날짜 → 스테이지).
@@ -238,7 +263,7 @@ public class ArtistFestivalService {
 
         Map<Long, ArtistFestival> byId = artistFestivalRepository.findAllById(updates.keySet()).stream()
                 .collect(Collectors.toMap(ArtistFestival::getId, af -> af));
-        Map<String, Map<LocalDate, String>> timetableDays = loadTimetableDays(festivalId);
+        TimetableDays timetableDays = loadTimetableDays(festivalId);
 
         int success = 0, errors = 0;
         for (Map.Entry<Long, List<LineupUpdate>> entry : updates.entrySet()) {
@@ -248,14 +273,15 @@ public class ArtistFestivalService {
                 continue;
             }
             LineupEdit edit = new LineupEdit(af, entry.getValue(),
-                    timetableDays.getOrDefault(af.getArtistName(), Map.of()));
+                    timetableDays.of(af.getArtistName()), timetableDays.crewOnlyDates(af.getArtistName()));
             // 건너뛸 아티스트는 아무것도 건드리기 전에 걸러낸다. 적용 단계까지 들어가면
             // syncDays(별도 빈의 @Transactional)가 미등록 스테이지명에 예외를 던지고, 그 시점에
             // 트랜잭션이 rollback-only로 마킹돼 catch로 삼켜도 성공한 행까지 전부 롤백된다.
             // (OCR 타임테이블은 Stage 행 없이 자유문자열 무대명을 남기므로 실제로 도달하는 경로다)
-            if (edit.hasDuplicateDates() || edit.dropsTimetabledDate() || !hasOnlySyncableStages(festivalId, edit)) {
-                log.warn("라인업 수정 건너뜀 — 날짜 중복, 타임테이블이 있는 날짜 삭제 또는 미등록 스테이지: festivalId={}, afId={}",
-                        festivalId, entry.getKey());
+            if (edit.hasDuplicateDates() || edit.dropsTimetabledDate() || edit.movesCrewOnlyDate()
+                    || !hasOnlySyncableStages(festivalId, edit)) {
+                log.warn("라인업 수정 건너뜀 — 날짜 중복, 타임테이블이 있는 날짜 삭제, 크루 공연 날짜 변경 또는 미등록 스테이지: "
+                        + "festivalId={}, afId={}", festivalId, entry.getKey());
                 errors++;
                 continue;
             }
@@ -267,7 +293,7 @@ public class ArtistFestivalService {
 
     // 한 아티스트의 라인업 수정 요청과 비교 기준(수정 전 출연일)
     private record LineupEdit(ArtistFestival artistFestival, List<LineupUpdate> lineups,
-                               Map<LocalDate, String> timetableDays) {
+                               Map<LocalDate, String> timetableDays, Set<LocalDate> crewOnlyDates) {
 
         List<LineupUpdate> dated() {
             return lineups.stream().filter(lineup -> lineup.date() != null).toList();
@@ -282,6 +308,11 @@ public class ArtistFestivalService {
             Set<LocalDate> keptDates = dated().stream().map(LineupUpdate::previousDate)
                     .filter(Objects::nonNull).collect(Collectors.toSet());
             return !keptDates.containsAll(timetableDays.keySet());
+        }
+
+        // 크루 멤버로만 나오는 날짜의 날짜·스테이지를 바꾸면 타임테이블은 그대로라 서로 어긋난다
+        boolean movesCrewOnlyDate() {
+            return timetableChanges().stream().anyMatch(change -> crewOnlyDates.contains(change.previousDate()));
         }
 
         String previousStage(LineupUpdate lineup) {
