@@ -45,7 +45,7 @@ class PostSearchServiceImplTest {
     @Test
     void 게시판타입_지정하여_검색() {
         User author = user(1L);
-        given(postRepository.searchPostsByBoardTypeAndTitleFullText(
+        given(postRepository.findByBoardTypeAndTitleContainingIgnoreCaseOrderByCreatedAtDesc(
                 eq(BoardType.FREE), anyString(), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(freePost(1L, author))));
 
@@ -57,7 +57,7 @@ class PostSearchServiceImplTest {
     @Test
     void 검색결과_작성자_프로필_이미지는_fileStorageService로_해소된_URL() {
         User author = user(1L);
-        given(postRepository.searchPostsByTitleFullText(anyString(), any(Pageable.class)))
+        given(postRepository.findByTitleContainingIgnoreCaseOrderByCreatedAtDesc(anyString(), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(freePost(1L, author))));
         given(fileStorageService.resolveProfileImageUrl(any())).willReturn("https://cdn.example.com/resolved.jpg");
 
@@ -69,7 +69,7 @@ class PostSearchServiceImplTest {
     @Test
     void 게시판타입_없이_전체_검색() {
         User author = user(1L);
-        given(postRepository.searchPostsByTitleFullText(anyString(), any(Pageable.class)))
+        given(postRepository.findByTitleContainingIgnoreCaseOrderByCreatedAtDesc(anyString(), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(freePost(1L, author))));
 
         List<PostResponseDto> result = postSearchService.searchPosts("제목검색", null, null);
@@ -78,33 +78,9 @@ class PostSearchServiceImplTest {
     }
 
     @Test
-    void 두글자_이하_키워드는_LIKE_폴백_검색() {
-        // "제목"은 2자 — innodb_ft_min_token_size(3) 미만이라 FULLTEXT 대신 LIKE 폴백을 탄다.
-        User author = user(1L);
-        given(postRepository.findByTitleContainingIgnoreCaseOrderByCreatedAtDesc(anyString(), any(Pageable.class)))
-                .willReturn(new PageImpl<>(List.of(freePost(1L, author))));
-
-        List<PostResponseDto> result = postSearchService.searchPosts("제목", null, null);
-
-        assertThat(result).hasSize(1);
-    }
-
-    @Test
-    void 두글자_이하_키워드_게시판타입_지정시_LIKE_폴백() {
-        User author = user(1L);
-        given(postRepository.findByBoardTypeAndTitleContainingIgnoreCaseOrderByCreatedAtDesc(
-                        eq(BoardType.FREE), anyString(), any(Pageable.class)))
-                .willReturn(new PageImpl<>(List.of(freePost(1L, author))));
-
-        List<PostResponseDto> result = postSearchService.searchPosts("제목", "FREE", null);
-
-        assertThat(result).hasSize(1);
-    }
-
-    @Test
     void MATE_타입_검색() {
         User author = user(1L);
-        given(postRepository.searchPostsByBoardTypeAndTitleFullText(
+        given(postRepository.findByBoardTypeAndTitleContainingIgnoreCaseOrderByCreatedAtDesc(
                         eq(BoardType.MATE), anyString(), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(freePost(1L, author))));
 
@@ -114,9 +90,17 @@ class PostSearchServiceImplTest {
     }
 
     @Test
+    void 검색어는_공백을_떼고_LIKE_특수문자를_이스케이프() {
+        given(postRepository.findByTitleContainingIgnoreCaseOrderByCreatedAtDesc(eq("100!%"), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(freePost(1L, user(1L)))));
+
+        assertThat(postSearchService.searchPosts(" 100% ", null, null)).hasSize(1);
+    }
+
+    @Test
     void 알수없는_boardType이면_전체_검색() {
         User author = user(1L);
-        given(postRepository.searchPostsByTitleFullText(anyString(), any(Pageable.class)))
+        given(postRepository.findByTitleContainingIgnoreCaseOrderByCreatedAtDesc(anyString(), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(freePost(1L, author))));
 
         List<PostResponseDto> result = postSearchService.searchPosts("제목검색", "UNKNOWN", null);
@@ -128,12 +112,12 @@ class PostSearchServiceImplTest {
     void 검색시_노출개수보다_넉넉한_풀을_조회() {
         // 검색은 다음 페이지 개념이 없는 단발성 목록이라, 차단 필터링 이후 결과가 줄어들어도
         // 재요청으로 보충할 수 없다 — 항상 SEARCH_POOL만큼 넉넉히 조회해야 한다
-        given(postRepository.searchPostsByTitleFullText(anyString(), any(Pageable.class)))
+        given(postRepository.findByTitleContainingIgnoreCaseOrderByCreatedAtDesc(anyString(), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of()));
 
         postSearchService.searchPosts("제목검색", null, null);
 
-        then(postRepository).should().searchPostsByTitleFullText(anyString(),
+        then(postRepository).should().findByTitleContainingIgnoreCaseOrderByCreatedAtDesc(anyString(),
                 argThat((Pageable p) -> p.getPageSize() == PageSize.SEARCH_POOL));
     }
 
@@ -146,7 +130,7 @@ class PostSearchServiceImplTest {
                 .likeCount(0).scrapCount(0)
                 .createdAt(LocalDateTime.now()).updatedAt(LocalDateTime.now())
                 .build();
-        given(postRepository.searchPostsByTitleFullText(anyString(), any(Pageable.class)))
+        given(postRepository.findByTitleContainingIgnoreCaseOrderByCreatedAtDesc(anyString(), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(anon)));
 
         List<PostResponseDto> result = postSearchService.searchPosts("제목검색", null, 2L);
@@ -164,7 +148,7 @@ class PostSearchServiceImplTest {
                 .likeCount(0).scrapCount(0)
                 .createdAt(LocalDateTime.now()).updatedAt(LocalDateTime.now())
                 .build();
-        given(postRepository.searchPostsByTitleFullText(anyString(), any(Pageable.class)))
+        given(postRepository.findByTitleContainingIgnoreCaseOrderByCreatedAtDesc(anyString(), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(anon)));
 
         List<PostResponseDto> result = postSearchService.searchPosts("제목검색", null, 1L);
@@ -181,7 +165,7 @@ class PostSearchServiceImplTest {
                 .likeCount(0).scrapCount(0)
                 .createdAt(LocalDateTime.now()).updatedAt(LocalDateTime.now())
                 .build();
-        given(postRepository.searchPostsByTitleFullText(anyString(), any(Pageable.class)))
+        given(postRepository.findByTitleContainingIgnoreCaseOrderByCreatedAtDesc(anyString(), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(anon)));
         given(userBlockService.getBlockedIds(2L)).willReturn(List.of(9L));
 
@@ -195,7 +179,7 @@ class PostSearchServiceImplTest {
         User author = user(1L);
         List<Post> many = new ArrayList<>();
         for (long i = 1; i <= PageSize.SEARCH_POOL; i++) many.add(freePost(i, author));
-        given(postRepository.searchPostsByTitleFullText(anyString(), any(Pageable.class)))
+        given(postRepository.findByTitleContainingIgnoreCaseOrderByCreatedAtDesc(anyString(), any(Pageable.class)))
                 .willReturn(new PageImpl<>(many));
 
         List<PostResponseDto> result = postSearchService.searchPosts("제목검색", null, null);

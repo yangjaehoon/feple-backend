@@ -1,7 +1,6 @@
 package com.feple.feple_backend.post.service;
 
 import com.feple.feple_backend.file.service.FileStorageService;
-import com.feple.feple_backend.global.FullTextSearchValidator;
 import com.feple.feple_backend.global.JpqlLikeEscaper;
 import com.feple.feple_backend.global.PageSize;
 import com.feple.feple_backend.post.dto.PostResponseDto;
@@ -27,15 +26,11 @@ public class PostSearchServiceImpl implements PostSearchService {
 
     @Override
     public List<PostResponseDto> searchPosts(String keyword, String boardType, Long viewerId) {
-        String kw = keyword.trim();
-        Optional<BoardType> type = parseBoardType(boardType);
         // 최종 노출 개수(SEARCH)가 아니라 넉넉한 풀(SEARCH_POOL)을 조회한다 — 다음 페이지
         // 개념이 없는 단발성 목록이라, 차단 필터링으로 결과가 줄어들어도 재요청으로 보충할
         // 방법이 없다.
         PageRequest pageable = PageRequest.of(0, PageSize.SEARCH_POOL);
-        List<Post> results = FullTextSearchValidator.isTooShortForFullText(kw)
-                ? searchByTitleLike(type, kw, pageable)
-                : searchByTitleFullText(type, kw, pageable);
+        List<Post> results = searchByTitle(parseBoardType(boardType), JpqlLikeEscaper.escape(keyword.trim()), pageable);
         List<Post> visible = blockedContentFilter.excludeBlocked(results, viewerId, Post::getUserId);
         return visible.stream()
                 .map(post -> PostResponseDto.from(post, false, viewerId, fileStorageService))
@@ -43,17 +38,10 @@ public class PostSearchServiceImpl implements PostSearchService {
                 .toList();
     }
 
-    private List<Post> searchByTitleFullText(Optional<BoardType> type, String kw, PageRequest pageable) {
+    private List<Post> searchByTitle(Optional<BoardType> type, String escapedKeyword, PageRequest pageable) {
         return type.isPresent()
-                ? postRepository.searchPostsByBoardTypeAndTitleFullText(type.get(), kw, pageable).getContent()
-                : postRepository.searchPostsByTitleFullText(kw, pageable).getContent();
-    }
-
-    private List<Post> searchByTitleLike(Optional<BoardType> type, String kw, PageRequest pageable) {
-        String escaped = JpqlLikeEscaper.escape(kw);
-        return type.isPresent()
-                ? postRepository.findByBoardTypeAndTitleContainingIgnoreCaseOrderByCreatedAtDesc(type.get(), escaped, pageable).getContent()
-                : postRepository.findByTitleContainingIgnoreCaseOrderByCreatedAtDesc(escaped, pageable).getContent();
+                ? postRepository.findByBoardTypeAndTitleContainingIgnoreCaseOrderByCreatedAtDesc(type.get(), escapedKeyword, pageable).getContent()
+                : postRepository.findByTitleContainingIgnoreCaseOrderByCreatedAtDesc(escapedKeyword, pageable).getContent();
     }
 
     private Optional<BoardType> parseBoardType(String filter) {

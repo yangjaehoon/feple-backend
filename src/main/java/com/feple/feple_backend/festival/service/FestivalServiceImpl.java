@@ -15,7 +15,6 @@ import com.feple.feple_backend.festival.repository.FestivalLikeRepository;
 import com.feple.feple_backend.festival.repository.FestivalRepository;
 import com.feple.feple_backend.file.service.FileStorageService;
 import com.feple.feple_backend.global.EntityLoader;
-import com.feple.feple_backend.global.FullTextSearchValidator;
 import com.feple.feple_backend.global.JpqlLikeEscaper;
 import com.feple.feple_backend.global.KoreaClock;
 import com.feple.feple_backend.global.MusicGenre;
@@ -260,11 +259,9 @@ public class FestivalServiceImpl implements FestivalService, FestivalAdminServic
     @Override
     @Transactional(readOnly = true)
     public List<FestivalResponseDto> searchFestivals(String keyword) {
-        String trimmed = keyword.trim();
-        List<Festival> festivals = FullTextSearchValidator.isTooShortForFullText(trimmed)
-                ? festivalRepository.findByTitleKeywordPaged(JpqlLikeEscaper.escape(trimmed), PageRequest.of(0, PageSize.SEARCH)).getContent()
-                : festivalRepository.findByTitleKeyword(trimmed, PageSize.SEARCH);
-        return festivals.stream()
+        return festivalRepository
+                .findByTitleKeywordPaged(JpqlLikeEscaper.escape(keyword.trim()), PageRequest.of(0, PageSize.SEARCH))
+                .stream()
                 .map(this::toDto)
                 .toList();
     }
