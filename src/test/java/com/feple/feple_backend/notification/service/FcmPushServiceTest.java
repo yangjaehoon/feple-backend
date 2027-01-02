@@ -3,6 +3,7 @@ package com.feple.feple_backend.notification.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -15,17 +16,20 @@ import com.google.firebase.FirebaseApp;
 import com.google.firebase.messaging.BatchResponse;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
+import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.MessagingErrorCode;
-import com.google.firebase.messaging.MulticastMessage;
 import com.google.firebase.messaging.SendResponse;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class FcmPushServiceTest {
@@ -59,7 +63,7 @@ class FcmPushServiceTest {
     void sendMulticast_정상발송() throws Exception {
         BatchResponse response = mock(BatchResponse.class);
         given(response.getResponses()).willReturn(List.of());
-        given(messaging.sendEachForMulticast(any(MulticastMessage.class))).willReturn(response);
+        given(messaging.sendEach(anyList())).willReturn(response);
 
         try (MockedStatic<FirebaseApp> appMock = mockStatic(FirebaseApp.class);
                 MockedStatic<FirebaseMessaging> messagingMock = mockStatic(FirebaseMessaging.class)) {
@@ -81,7 +85,7 @@ class FcmPushServiceTest {
         given(failed.getException()).willReturn(ex);
         BatchResponse response = mock(BatchResponse.class);
         given(response.getResponses()).willReturn(List.of(failed));
-        given(messaging.sendEachForMulticast(any(MulticastMessage.class))).willReturn(response);
+        given(messaging.sendEach(anyList())).willReturn(response);
 
         try (MockedStatic<FirebaseApp> appMock = mockStatic(FirebaseApp.class);
                 MockedStatic<FirebaseMessaging> messagingMock = mockStatic(FirebaseMessaging.class)) {
@@ -103,7 +107,7 @@ class FcmPushServiceTest {
         given(failed.getException()).willReturn(ex);
         BatchResponse response = mock(BatchResponse.class);
         given(response.getResponses()).willReturn(List.of(failed));
-        given(messaging.sendEachForMulticast(any(MulticastMessage.class))).willReturn(response);
+        given(messaging.sendEach(anyList())).willReturn(response);
 
         try (MockedStatic<FirebaseApp> appMock = mockStatic(FirebaseApp.class);
                 MockedStatic<FirebaseMessaging> messagingMock = mockStatic(FirebaseMessaging.class)) {
@@ -125,7 +129,7 @@ class FcmPushServiceTest {
         given(failed.getException()).willReturn(ex);
         BatchResponse response = mock(BatchResponse.class);
         given(response.getResponses()).willReturn(List.of(failed));
-        given(messaging.sendEachForMulticast(any(MulticastMessage.class))).willReturn(response);
+        given(messaging.sendEach(anyList())).willReturn(response);
 
         try (MockedStatic<FirebaseApp> appMock = mockStatic(FirebaseApp.class);
                 MockedStatic<FirebaseMessaging> messagingMock = mockStatic(FirebaseMessaging.class)) {
@@ -140,7 +144,7 @@ class FcmPushServiceTest {
 
     @Test
     void sendMulticast_발송중_예외발생시_전파되지않음() throws Exception {
-        given(messaging.sendEachForMulticast(any(MulticastMessage.class)))
+        given(messaging.sendEach(anyList()))
                 .willThrow(mock(FirebaseMessagingException.class));
 
         try (MockedStatic<FirebaseApp> appMock = mockStatic(FirebaseApp.class);
@@ -157,7 +161,7 @@ class FcmPushServiceTest {
     void sendMulticast_PushMessage_기반_발송() throws Exception {
         BatchResponse response = mock(BatchResponse.class);
         given(response.getResponses()).willReturn(List.of());
-        given(messaging.sendEachForMulticast(any(MulticastMessage.class))).willReturn(response);
+        given(messaging.sendEach(anyList())).willReturn(response);
         PushMessage message = new PushMessage("제목", "내용", "10", NotificationType.NEW_COMMENT, null, "push-key");
 
         try (MockedStatic<FirebaseApp> appMock = mockStatic(FirebaseApp.class);
@@ -167,7 +171,7 @@ class FcmPushServiceTest {
 
             service.sendMulticast(List.of("token1"), message);
 
-            verify(messaging).sendEachForMulticast(any(MulticastMessage.class));
+            verify(messaging).sendEach(anyList());
         }
     }
 
@@ -175,7 +179,7 @@ class FcmPushServiceTest {
     void sendMulticast_imageUrl_있어도_정상_발송된다() throws Exception {
         BatchResponse response = mock(BatchResponse.class);
         given(response.getResponses()).willReturn(List.of());
-        given(messaging.sendEachForMulticast(any(MulticastMessage.class))).willReturn(response);
+        given(messaging.sendEach(anyList())).willReturn(response);
         PushMessage message = new PushMessage(
                 "제목", "내용", "10", NotificationType.NEW_FESTIVAL, "https://cdn.feple.com/poster.jpg", "push-key");
 
@@ -187,7 +191,7 @@ class FcmPushServiceTest {
             assertThatCode(() -> service.sendMulticast(List.of("token1"), message))
                     .doesNotThrowAnyException();
 
-            verify(messaging).sendEachForMulticast(any(MulticastMessage.class));
+            verify(messaging).sendEach(anyList());
         }
     }
 
@@ -204,5 +208,52 @@ class FcmPushServiceTest {
         PushMessage message = new PushMessage("제목", "내용", null, NotificationType.NEW_FESTIVAL, null, null);
 
         assertThat(FcmPushService.buildData(message)).containsEntry("pushKey", "").containsEntry("linkId", "");
+    }
+
+    // ── iOS 앱 아이콘 배지 ────────────────────────────────────────────────
+
+    @Test
+    void iOS_기기에는_받는_사람의_안_읽은_알림_수를_배지로_보낸다() throws Exception {
+        given(deviceTokenService.getIosUnreadCounts(List.of("ios-a", "android", "ios-b")))
+                .willReturn(Map.of("ios-a", 3, "ios-b", 7));
+
+        List<Message> sent = sendAndCapture(List.of("ios-a", "android", "ios-b"));
+
+        assertThat(sent).extracting(m -> ReflectionTestUtils.getField(m, "token"))
+                .containsExactly("ios-a", "android", "ios-b");
+        assertThat(sent).extracting(FcmPushServiceTest::badgeOf).containsExactly(3, null, 7);
+    }
+
+    @Test
+    void 안_읽은_알림_수를_못_읽어도_배지_없이_보낸다() throws Exception {
+        given(deviceTokenService.getIosUnreadCounts(anyList())).willThrow(new IllegalStateException("조회 실패"));
+
+        List<Message> sent = sendAndCapture(List.of("ios-a"));
+
+        assertThat(sent).extracting(FcmPushServiceTest::badgeOf).containsExactly((Object) null);
+    }
+
+    private List<Message> sendAndCapture(List<String> tokens) throws Exception {
+        BatchResponse response = mock(BatchResponse.class);
+        given(response.getResponses()).willReturn(List.of());
+        given(messaging.sendEach(anyList())).willReturn(response);
+        try (MockedStatic<FirebaseApp> appMock = mockStatic(FirebaseApp.class);
+                MockedStatic<FirebaseMessaging> messagingMock = mockStatic(FirebaseMessaging.class)) {
+            appMock.when(FirebaseApp::getApps).thenReturn(List.of(mock(FirebaseApp.class)));
+            messagingMock.when(FirebaseMessaging::getInstance).thenReturn(messaging);
+
+            service.sendMulticast(tokens, PushMessage.adminBroadcast("제목", "내용"));
+        }
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Message>> captor = ArgumentCaptor.forClass(List.class);
+        verify(messaging).sendEach(captor.capture());
+        return captor.getValue();
+    }
+
+    // Message는 값을 읽는 공개 메서드가 없다
+    private static Object badgeOf(Message message) {
+        Object apnsConfig = Objects.requireNonNull(ReflectionTestUtils.getField(message, "apnsConfig"));
+        Map<?, ?> payload = (Map<?, ?>) Objects.requireNonNull(ReflectionTestUtils.getField(apnsConfig, "payload"));
+        return ((Map<?, ?>) payload.get("aps")).get("badge");
     }
 }

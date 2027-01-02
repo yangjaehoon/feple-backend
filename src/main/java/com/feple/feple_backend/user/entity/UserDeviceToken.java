@@ -47,6 +47,13 @@ public class UserDeviceToken {
     @Column(length = 10, nullable = false)
     private String language = DEFAULT_LANGUAGE;
 
+    /**
+     * 앱 아이콘 숫자를 푸시로 보내도 되는지. 숫자를 스스로 지우지 못하는 옛 앱은 이 값을 보내지 않아 false로 남는다 —
+     * 그런 앱에 보내면 알림을 모두 읽어도 숫자가 지워지지 않는다.
+     */
+    @Column(nullable = false)
+    private boolean supportsBadge;
+
     @UpdateTimestamp
     private LocalDateTime updatedAt;
 
@@ -55,14 +62,16 @@ public class UserDeviceToken {
         deviceToken.user = user;
         deviceToken.token = registration.token();
         deviceToken.platform = platform;
-        String language = registration.language();
-        deviceToken.language = (language != null && !language.isBlank()) ? language : DEFAULT_LANGUAGE;
+        deviceToken.updateFrom(registration);
         return deviceToken;
     }
 
-    public void updateLanguage(String language) {
-        if (language != null && !language.isBlank()) {
-            this.language = language;
+    /** 같은 기기가 다시 등록할 때 바뀔 수 있는 값을 반영한다. 언어를 안 보내면 기존 값을 유지한다. */
+    public void updateFrom(DeviceTokenRegistration registration) {
+        String newLanguage = registration.language();
+        if (newLanguage != null && !newLanguage.isBlank()) {
+            this.language = newLanguage;
         }
+        this.supportsBadge = registration.supportsBadge();
     }
 }

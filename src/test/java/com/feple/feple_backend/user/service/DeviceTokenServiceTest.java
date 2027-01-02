@@ -32,15 +32,16 @@ class DeviceTokenServiceTest {
     @InjectMocks DeviceTokenService service;
 
     @Test
-    void register_기존토큰있으면_언어만_갱신() {
+    void register_기존토큰있으면_바뀐_값만_갱신() {
         UserDeviceToken existing = mock(UserDeviceToken.class);
         given(tokenRepository.findByUserIdAndToken(1L, "token-a")).willReturn(Optional.of(existing));
 
-        service.register(1L, new DeviceTokenRegistration("token-a", "android", "ko"));
+        DeviceTokenRegistration registration = new DeviceTokenRegistration("token-a", "ios", "ko", true);
+        service.register(1L, registration);
 
-        verify(existing).updateLanguage("ko");
+        verify(existing).updateFrom(registration);
         verify(tokenRepository).deleteByTokenAndOtherUsers("token-a", 1L);
-        verify(tokenRepository).deleteByUserIdAndPlatformExceptToken(1L, DevicePlatform.ANDROID, "token-a");
+        verify(tokenRepository).deleteByUserIdAndPlatformExceptToken(1L, DevicePlatform.IOS, "token-a");
         verify(tokenRepository, never()).save(any());
     }
 
@@ -50,7 +51,7 @@ class DeviceTokenServiceTest {
         given(tokenRepository.findByUserIdAndToken(1L, "token-a")).willReturn(Optional.empty());
         given(userRepository.findById(1L)).willReturn(Optional.of(author));
 
-        service.register(1L, new DeviceTokenRegistration("token-a", "android", "ko"));
+        service.register(1L, new DeviceTokenRegistration("token-a", "android", "ko", false));
 
         verify(tokenRepository).save(any(UserDeviceToken.class));
     }
@@ -61,14 +62,14 @@ class DeviceTokenServiceTest {
         given(tokenRepository.findByUserIdAndToken(1L, "new-token")).willReturn(Optional.empty());
         given(userRepository.findById(1L)).willReturn(Optional.of(author));
 
-        service.register(1L, new DeviceTokenRegistration("new-token", "ios", "ko"));
+        service.register(1L, new DeviceTokenRegistration("new-token", "ios", "ko", false));
 
         verify(tokenRepository).deleteByUserIdAndPlatformExceptToken(1L, DevicePlatform.IOS, "new-token");
     }
 
     @Test
     void register_알수없는_플랫폼이면_예외() {
-        assertThatThrownBy(() -> service.register(1L, new DeviceTokenRegistration("token-a", "windows", "ko")))
+        assertThatThrownBy(() -> service.register(1L, new DeviceTokenRegistration("token-a", "windows", "ko", false)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -77,7 +78,7 @@ class DeviceTokenServiceTest {
         given(tokenRepository.findByUserIdAndToken(1L, "token-a")).willReturn(Optional.empty());
         given(userRepository.findById(1L)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.register(1L, new DeviceTokenRegistration("token-a", "android", "ko")))
+        assertThatThrownBy(() -> service.register(1L, new DeviceTokenRegistration("token-a", "android", "ko", false)))
                 .isInstanceOf(NoSuchElementException.class);
     }
 

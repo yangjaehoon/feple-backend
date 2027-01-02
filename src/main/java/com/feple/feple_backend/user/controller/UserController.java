@@ -227,7 +227,8 @@ public class UserController {
     record RegisterDeviceTokenRequest(
         @NotBlank(message = ValidationMessages.TOKEN_REQUIRED) String token,
         String platform,
-        String language
+        String language,
+        boolean supportsBadge
     ) {}
 
     @PostMapping("/device-token")
@@ -236,7 +237,8 @@ public class UserController {
             @AuthenticationPrincipal Long userId) {
         String platform = req.platform() != null ? req.platform() : DevicePlatform.DEFAULT;
         // 언어 기본값("ko")은 UserDeviceToken이 유일한 출처 — 여기서는 원본 값을 그대로 넘긴다.
-        deviceTokenService.register(userId, new DeviceTokenRegistration(req.token(), platform, req.language()));
+        deviceTokenService.register(userId, new DeviceTokenRegistration(
+                req.token(), platform, req.language(), req.supportsBadge()));
         return ResponseEntity.noContent().build();
     }
 

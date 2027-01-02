@@ -31,6 +31,18 @@ public interface UserDeviceTokenRepository extends JpaRepository<UserDeviceToken
         String getLanguage();
     }
 
+    /** 배지를 지원하는 기기의 주인이 아직 읽지 않은 알림 수. 안 읽은 알림이 없으면 0으로 나온다. */
+    @Query("SELECT t.token as token, COUNT(n.id) as unreadCount FROM UserDeviceToken t "
+            + "LEFT JOIN Notification n ON n.user.id = t.user.id AND n.isRead = false "
+            + "WHERE t.token IN :tokens AND t.platform = :platform AND t.supportsBadge = true GROUP BY t.token")
+    List<TokenUnreadCountProjection> countUnreadForBadge(
+            @Param("tokens") List<String> tokens, @Param("platform") DevicePlatform platform);
+
+    interface TokenUnreadCountProjection {
+        String getToken();
+        long getUnreadCount();
+    }
+
     @Modifying
     @Transactional
     @Query("DELETE FROM UserDeviceToken t WHERE t.user.id = :userId")
