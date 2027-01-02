@@ -82,6 +82,13 @@ public class NotificationService {
     private record NotificationMessage(NotificationType type, String title, String body,
                                         String titleEn, String bodyEn, String resourceId, String imageUrl,
                                         String pushKey) {
+        NotificationMessage {
+            title = NotificationMessages.truncate(title, Notification.MAX_TITLE_LENGTH);
+            body = NotificationMessages.truncate(body, Notification.MAX_BODY_LENGTH);
+            titleEn = NotificationMessages.truncate(titleEn, Notification.MAX_TITLE_LENGTH);
+            bodyEn = NotificationMessages.truncate(bodyEn, Notification.MAX_BODY_LENGTH);
+        }
+
         // 기존 호출부(이미지 없음)와의 호환용 — imageUrl은 notifySingle/saveAndPush/sendFestivalReminders에서
         // 엔티티의 포스터/프로필 이미지 키를 resolveImageUrl()로 채워 넣는다.
         // pushKey는 여기서 한 번 만들어 저장되는 알림과 나가는 푸시가 같은 값을 갖게 한다.

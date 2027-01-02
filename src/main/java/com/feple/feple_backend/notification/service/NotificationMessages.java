@@ -21,6 +21,12 @@ public final class NotificationMessages {
         return (nameEn != null && !nameEn.isBlank()) ? nameEn : name;
     }
 
+    /** 저장할 수 있는 길이를 넘으면 말줄임표로 자른다 — 이름이나 사유가 길다고 알림 저장이 실패하면 안 된다. */
+    static String truncate(String text, int maxLength) {
+        if (text == null || text.length() <= maxLength) return text;
+        return text.substring(0, maxLength - 1) + "…";
+    }
+
     public static String newFestivalTitle(String artistName) {
         return artistName + "의 새 페스티벌";
     }

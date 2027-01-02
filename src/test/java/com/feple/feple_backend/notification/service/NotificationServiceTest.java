@@ -648,6 +648,19 @@ class NotificationServiceTest {
                 n.getBodyEn().equals("'밤편지' has been added to 아이유's page.")));
     }
 
+    // 길이를 넘기면 저장이 실패해 알림이 통째로 사라진다
+    @Test
+    void 페스티벌_이름이_길어도_저장_길이에_맞춘다() {
+        given(userRepository.findById(1L)).willReturn(Optional.of(user(1L)));
+        given(preferenceService.getOrCreate(1L)).willReturn(enabledPreference());
+
+        service.onCertificationRejected(new CertificationRejectedEvent(1L, "가".repeat(300), null, 10L, "사유"));
+
+        then(notificationRepository).should().save(argThat((Notification n) ->
+                n.getBody().length() == Notification.MAX_BODY_LENGTH
+                        && n.getBodyEn().length() == Notification.MAX_BODY_LENGTH));
+    }
+
     // ── saveAdminBroadcastNotification / saveAdminBroadcastNotifications ───
 
     @Test

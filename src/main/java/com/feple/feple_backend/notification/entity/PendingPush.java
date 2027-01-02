@@ -38,16 +38,16 @@ public class PendingPush {
     @Column(nullable = false, length = 30)
     private NotificationType type;
 
-    @Column(nullable = false, length = 100)
+    @Column(nullable = false, length = Notification.MAX_TITLE_LENGTH)
     private String title;
 
-    @Column(nullable = false, length = 255)
+    @Column(nullable = false, length = Notification.MAX_BODY_LENGTH)
     private String body;
 
-    @Column(length = 100)
+    @Column(length = Notification.MAX_TITLE_LENGTH)
     private String titleEn;
 
-    @Column(length = 255)
+    @Column(length = Notification.MAX_BODY_LENGTH)
     private String bodyEn;
 
     @Column(length = 255)

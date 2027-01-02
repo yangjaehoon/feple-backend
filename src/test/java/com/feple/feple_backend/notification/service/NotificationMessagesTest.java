@@ -116,4 +116,12 @@ class NotificationMessagesTest {
         assertThat(NotificationMessages.englishNameOr(null, "펜타포트")).isEqualTo("펜타포트");
         assertThat(NotificationMessages.englishNameOr(" ", "펜타포트")).isEqualTo("펜타포트");
     }
+
+    // ── 길이 제한 ─────────────────────────────────────────────────
+    @Test
+    void 저장_길이를_넘는_문구만_말줄임표로_자른다() {
+        assertThat(NotificationMessages.truncate("12345", 5)).isEqualTo("12345");
+        assertThat(NotificationMessages.truncate("123456", 5)).isEqualTo("1234…");
+        assertThat(NotificationMessages.truncate(null, 5)).isNull();
+    }
 }
