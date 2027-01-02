@@ -102,6 +102,12 @@ public class NotificationQueryService {
         notification.markRead();
     }
 
+    /** 탭한 푸시에 해당하는 내 알림을 읽음 처리한다. 이미 읽었거나 지운 알림이면 아무 일도 하지 않는다. */
+    @Transactional
+    public void markReadByPushKey(String pushKey, Long userId) {
+        notificationRepository.markReadByUserIdAndPushKey(userId, pushKey);
+    }
+
     @Transactional
     public void markAllRead(Long userId) {
         notificationRepository.markAllReadByUserId(userId);

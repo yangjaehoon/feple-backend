@@ -1,6 +1,5 @@
 package com.feple.feple_backend.notification.service;
 
-import com.feple.feple_backend.notification.entity.NotificationType;
 import com.feple.feple_backend.user.service.DeviceTokenService;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.messaging.AndroidConfig;
@@ -15,6 +14,8 @@ import com.google.firebase.messaging.Notification;
 import com.google.firebase.messaging.SendResponse;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
@@ -35,19 +36,7 @@ public class FcmPushService implements PushNotificationClient {
     // 남아있는 트랜잭션 동기화 상태를 오인해 "Executing an update/delete query" 오류를 낸다.
     @Override
     @Async
-    public void sendBroadcast(List<String> tokens, String title, String body) {
-        sendMulticastInternal(tokens, title, body, null, NotificationType.ADMIN_BROADCAST.name(), null);
-    }
-
-    @Override
-    @Async
     public void sendMulticast(List<String> tokens, PushMessage message) {
-        sendMulticastInternal(tokens, message.title(), message.body(), message.resourceId(),
-                message.type().name(), message.imageUrl());
-    }
-
-    private void sendMulticastInternal(List<String> tokens, String title, String body,
-                               String resourceId, String type, String imageUrl) {
         if (tokens.isEmpty()) return;
         if (FirebaseApp.getApps().isEmpty()) {
             // @Async라 호출부로 예외가 전파되지 않아 이 로그가 유일한 신호 — warn이 아닌
@@ -62,8 +51,7 @@ public class FcmPushService implements PushNotificationClient {
         for (int batchStart = 0; batchStart < tokens.size(); batchStart += BATCH_SIZE) {
             List<String> batch = tokens.subList(batchStart, Math.min(batchStart + BATCH_SIZE, tokens.size()));
             try {
-                MulticastMessage message = buildMulticastMessage(batch, title, body, resourceId, type, imageUrl);
-                BatchResponse response = messaging.sendEachForMulticast(message);
+                BatchResponse response = messaging.sendEachForMulticast(buildMulticastMessage(batch, message));
                 log.info("[FCM] 발송 완료 — 성공: {}, 실패: {}",
                         response.getSuccessCount(), response.getFailureCount());
 
@@ -78,24 +66,15 @@ public class FcmPushService implements PushNotificationClient {
         }
     }
 
-    private MulticastMessage buildMulticastMessage(List<String> batch, String title, String body,
-                                                     String resourceId, String type, String imageUrl) {
+    private MulticastMessage buildMulticastMessage(List<String> batch, PushMessage message) {
         Notification.Builder notificationBuilder = Notification.builder()
-                .setTitle(title)
-                .setBody(body);
-        if (imageUrl != null) notificationBuilder.setImage(imageUrl);
-        String linkId = resourceId != null ? resourceId : "";
+                .setTitle(message.title())
+                .setBody(message.body());
+        if (message.imageUrl() != null) notificationBuilder.setImage(message.imageUrl());
         return MulticastMessage.builder()
                 .addAllTokens(batch)
                 .setNotification(notificationBuilder.build())
-                .putData("type", type)
-                // linkId: 알림 타입에 따라 festivalId/postId/artistId 등 어떤 리소스든 담기는
-                // 범용 참조 ID. festivalId 키는 이미 배포된 구버전 클라이언트 호환을 위해 당분간
-                // 함께 보낸다 — 신버전은 linkId를 우선 사용한다.
-                // TODO: linkId를 읽는 구버전 미만 클라이언트 비율이 무시할 수준으로 낮아지면
-                // (앱스토어/플레이스토어 버전 통계 확인 후) festivalId 중복 발행 제거할 것.
-                .putData("linkId", linkId)
-                .putData("festivalId", linkId)
+                .putAllData(buildData(message))
                 .setAndroidConfig(AndroidConfig.builder()
                         .setPriority(AndroidConfig.Priority.HIGH)
                         .build())
@@ -103,6 +82,22 @@ public class FcmPushService implements PushNotificationClient {
                         .setAps(Aps.builder().setSound("default").build())
                         .build())
                 .build();
+    }
+
+    /** 앱이 푸시를 탭했을 때 읽는 값들. FCM 데이터에는 null을 넣을 수 없어 빈 문자열로 보낸다. */
+    static Map<String, String> buildData(PushMessage message) {
+        String linkId = Objects.requireNonNullElse(message.resourceId(), "");
+        return Map.of(
+                "type", message.type().name(),
+                // linkId: 알림 타입에 따라 festivalId/postId/artistId 등 어떤 리소스든 담기는
+                // 범용 참조 ID. festivalId 키는 이미 배포된 구버전 클라이언트 호환을 위해 당분간
+                // 함께 보낸다 — 신버전은 linkId를 우선 사용한다.
+                // TODO: linkId를 읽는 구버전 미만 클라이언트 비율이 무시할 수준으로 낮아지면
+                // (앱스토어/플레이스토어 버전 통계 확인 후) festivalId 중복 발행 제거할 것.
+                "linkId", linkId,
+                "festivalId", linkId,
+                // 이 키가 생기기 전에 대기열에 들어간 푸시는 null이다
+                "pushKey", Objects.requireNonNullElse(message.pushKey(), ""));
     }
 
     private List<String> extractStaleTokens(BatchResponse response, List<String> batch) {

@@ -48,6 +48,11 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Query("UPDATE Notification n SET n.isRead = true WHERE n.user.id = :userId AND n.isRead = false")
     int markAllReadByUserId(@Param("userId") Long userId);
 
+    @Modifying(clearAutomatically = true)
+    @Transactional
+    @Query("UPDATE Notification n SET n.isRead = true WHERE n.user.id = :userId AND n.pushKey = :pushKey AND n.isRead = false")
+    int markReadByUserIdAndPushKey(@Param("userId") Long userId, @Param("pushKey") String pushKey);
+
     @Modifying
     @Transactional
     @Query("DELETE FROM Notification n WHERE n.user.id = :userId")

@@ -3,6 +3,7 @@ package com.feple.feple_backend.notification.controller;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -81,6 +82,15 @@ class NotificationControllerTest {
         mockMvc.perform(patch("/notifications/5/read")
                         .with(AuthTestHelper.userAuth(1L)))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void 탭한_푸시의_알림_읽음_처리() throws Exception {
+        mockMvc.perform(patch("/notifications/pushes/push-key/read")
+                        .with(AuthTestHelper.userAuth(1L)))
+                .andExpect(status().isNoContent());
+
+        then(notificationQueryService).should().markReadByPushKey("push-key", 1L);
     }
 
     @Test

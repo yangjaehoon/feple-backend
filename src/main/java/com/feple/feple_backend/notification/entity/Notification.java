@@ -68,6 +68,10 @@ public class Notification {
     @Column(nullable = false)
     private boolean isRead = false;
 
+    /** 같은 발송으로 나간 푸시와 공유하는 키. 이 키가 생기기 전에 저장된 알림은 null */
+    @Column(length = 36)
+    private String pushKey;
+
     @CreationTimestamp
     private LocalDateTime createdAt;
 
@@ -101,6 +105,7 @@ public class Notification {
         notification.body = content.body();
         notification.titleEn = content.titleEn();
         notification.bodyEn = content.bodyEn();
+        notification.pushKey = content.pushKey();
         return notification;
     }
 
