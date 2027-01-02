@@ -3,6 +3,8 @@ package com.feple.feple_backend.admin.push;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -15,8 +17,10 @@ import com.feple.feple_backend.certification.service.FestivalCertificationAdminS
 import com.feple.feple_backend.festival.service.FestivalService;
 import com.feple.feple_backend.global.KoreaClock;
 import com.feple.feple_backend.notification.entity.BroadcastNotification;
+import com.feple.feple_backend.notification.entity.NotificationType;
 import com.feple.feple_backend.notification.repository.BroadcastNotificationRepository;
 import com.feple.feple_backend.notification.service.NotificationService;
+import com.feple.feple_backend.notification.service.PushMessage;
 import com.feple.feple_backend.notification.service.PushNotificationClient;
 import com.feple.feple_backend.user.entity.UserDeviceToken;
 import com.feple.feple_backend.user.repository.UserDeviceTokenRepository;
@@ -28,6 +32,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -68,6 +73,11 @@ class AdminPushServiceTest {
         return t;
     }
 
+    private static PushMessage broadcast() {
+        return argThat(m -> m.type() == NotificationType.ADMIN_BROADCAST
+                && "제목".equals(m.title()) && "내용".equals(m.body()));
+    }
+
     // ── getFormData ──────────────────────────────────────────────────────
 
     @Test
@@ -95,8 +105,8 @@ class AdminPushServiceTest {
 
         service.sendTest(1L, "제목", "내용");
 
-        verify(notificationService).saveAdminBroadcastNotification(1L, "제목", "내용");
-        verify(fcmPushService).sendBroadcast(List.of("token-a"), "제목", "내용");
+        verify(notificationService).saveAdminBroadcastNotification(eq(1L), broadcast());
+        verify(fcmPushService).sendMulticast(eq(List.of("token-a")), broadcast());
     }
 
     @Test
@@ -106,7 +116,22 @@ class AdminPushServiceTest {
         assertThatThrownBy(() -> service.sendTest(1L, "제목", "내용"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("등록된 디바이스 토큰이 없습니다");
-        verify(notificationService, never()).saveAdminBroadcastNotification(any(), any(), any());
+        verify(notificationService, never()).saveAdminBroadcastNotification(any(), any());
+    }
+
+    // 키가 다르면 푸시를 탭해도 저장된 알림이 읽음 처리되지 않는다
+    @Test
+    void 저장한_알림과_푸시가_같은_키를_쓴다() {
+        given(deviceTokenRepository.findAllTokens()).willReturn(List.of("t1"));
+        given(userRepository.findAllActiveIds()).willReturn(List.of(1L));
+
+        service.sendToAll("제목", "내용");
+
+        ArgumentCaptor<PushMessage> saved = ArgumentCaptor.forClass(PushMessage.class);
+        ArgumentCaptor<PushMessage> sent = ArgumentCaptor.forClass(PushMessage.class);
+        verify(notificationService).saveAdminBroadcastNotifications(any(), saved.capture());
+        verify(fcmPushService).sendMulticast(any(), sent.capture());
+        assertThat(sent.getValue().pushKey()).isNotBlank().isEqualTo(saved.getValue().pushKey());
     }
 
     // ── sendToArtistFollowers ────────────────────────────────────────────
@@ -118,8 +143,8 @@ class AdminPushServiceTest {
 
         service.sendToArtistFollowers(10L, "제목", "내용");
 
-        verify(notificationService).saveAdminBroadcastNotifications(List.of(1L, 2L), "제목", "내용");
-        verify(fcmPushService).sendBroadcast(List.of("t1", "t2"), "제목", "내용");
+        verify(notificationService).saveAdminBroadcastNotifications(eq(List.of(1L, 2L)), broadcast());
+        verify(fcmPushService).sendMulticast(eq(List.of("t1", "t2")), broadcast());
     }
 
     @Test
@@ -150,8 +175,8 @@ class AdminPushServiceTest {
 
         service.sendToFestivalCertified(20L, "제목", "내용");
 
-        verify(notificationService).saveAdminBroadcastNotifications(List.of(3L), "제목", "내용");
-        verify(fcmPushService).sendBroadcast(List.of("t3"), "제목", "내용");
+        verify(notificationService).saveAdminBroadcastNotifications(eq(List.of(3L)), broadcast());
+        verify(fcmPushService).sendMulticast(eq(List.of("t3")), broadcast());
     }
 
     @Test
@@ -172,9 +197,9 @@ class AdminPushServiceTest {
 
         service.sendToAll("제목", "내용");
 
-        verify(notificationService).saveAdminBroadcastNotifications(List.of(1L, 2L), "제목", "내용");
+        verify(notificationService).saveAdminBroadcastNotifications(eq(List.of(1L, 2L)), broadcast());
         verify(broadcastNotificationRepository).save(any(BroadcastNotification.class));
-        verify(fcmPushService).sendBroadcast(List.of("t1", "t2"), "제목", "내용");
+        verify(fcmPushService).sendMulticast(eq(List.of("t1", "t2")), broadcast());
     }
 
     @Test
@@ -184,7 +209,7 @@ class AdminPushServiceTest {
         assertThatThrownBy(() -> service.sendToAll("제목", "내용"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("등록된 디바이스 토큰이 없습니다");
-        verify(notificationService, never()).saveAdminBroadcastNotifications(any(), any(), any());
+        verify(notificationService, never()).saveAdminBroadcastNotifications(any(), any());
         verify(broadcastNotificationRepository, never()).save(any());
     }
 
@@ -200,8 +225,8 @@ class AdminPushServiceTest {
         service.sendToAll("제목", "내용");
 
         // 알림 목록 기록은 모두에게 남긴다
-        verify(notificationService).saveAdminBroadcastNotifications(List.of(1L, 2L), "제목", "내용");
-        verify(fcmPushService).sendBroadcast(List.of("t1"), "제목", "내용");
+        verify(notificationService).saveAdminBroadcastNotifications(eq(List.of(1L, 2L)), broadcast());
+        verify(fcmPushService).sendMulticast(eq(List.of("t1")), broadcast());
     }
 
     @Test
@@ -213,8 +238,8 @@ class AdminPushServiceTest {
 
         service.sendToArtistFollowers(10L, "제목", "내용");
 
-        verify(notificationService).saveAdminBroadcastNotifications(List.of(1L), "제목", "내용");
-        verify(fcmPushService, never()).sendBroadcast(any(), any(), any());
+        verify(notificationService).saveAdminBroadcastNotifications(eq(List.of(1L)), broadcast());
+        verify(fcmPushService, never()).sendMulticast(any(), any());
     }
 
     @Test
@@ -226,7 +251,7 @@ class AdminPushServiceTest {
         service.sendToFestivalCertified(20L, "제목", "내용");
 
         verify(deviceTokenRepository, never()).findTokensByUserIdsExceptQuietHoursUsers(any());
-        verify(fcmPushService).sendBroadcast(List.of("t3"), "제목", "내용");
+        verify(fcmPushService).sendMulticast(eq(List.of("t3")), broadcast());
     }
 
     // ── 트랜잭션 커밋 이후 발송 ──────────────────────────────────────────
@@ -238,10 +263,10 @@ class AdminPushServiceTest {
 
         service.sendToAll("제목", "내용");
 
-        verify(fcmPushService, never()).sendBroadcast(any(), any(), any());
+        verify(fcmPushService, never()).sendMulticast(any(), any());
 
         TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
 
-        verify(fcmPushService).sendBroadcast(List.of("t1"), "제목", "내용");
+        verify(fcmPushService).sendMulticast(eq(List.of("t1")), broadcast());
     }
 }

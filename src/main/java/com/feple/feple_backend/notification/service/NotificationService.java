@@ -80,20 +80,22 @@ public class NotificationService {
     private final FileStorageService fileStorageService;
 
     private record NotificationMessage(NotificationType type, String title, String body,
-                                        String titleEn, String bodyEn, String resourceId, String imageUrl) {
+                                        String titleEn, String bodyEn, String resourceId, String imageUrl,
+                                        String pushKey) {
         // 기존 호출부(이미지 없음)와의 호환용 — imageUrl은 notifySingle/saveAndPush/sendFestivalReminders에서
         // 엔티티의 포스터/프로필 이미지 키를 resolveImageUrl()로 채워 넣는다.
+        // pushKey는 여기서 한 번 만들어 저장되는 알림과 나가는 푸시가 같은 값을 갖게 한다.
         NotificationMessage(NotificationType type, String title, String body,
                              String titleEn, String bodyEn, String resourceId) {
-            this(type, title, body, titleEn, bodyEn, resourceId, null);
+            this(type, title, body, titleEn, bodyEn, resourceId, null, PushMessage.newPushKey());
         }
 
         NotificationContent toContent() {
-            return new NotificationContent(type, title, body, titleEn, bodyEn);
+            return new NotificationContent(type, title, body, titleEn, bodyEn, pushKey);
         }
 
         NotificationMessage withImageUrl(String imageUrl) {
-            return new NotificationMessage(type, title, body, titleEn, bodyEn, resourceId, imageUrl);
+            return new NotificationMessage(type, title, body, titleEn, bodyEn, resourceId, imageUrl, pushKey);
         }
     }
 
@@ -329,18 +331,21 @@ public class NotificationService {
     }
 
     /** 관리자 테스트 발송용 개별 알림 저장 (AdminPushService에서 호출) */
-    public void saveAdminBroadcastNotification(Long userId, String title, String body) {
+    public void saveAdminBroadcastNotification(Long userId, PushMessage message) {
         User user = EntityLoader.getOrThrow(userRepository::findById, userId, "사용자");
-        notificationRepository.save(Notification.of(
-                user, new NotificationContent(NotificationType.ADMIN_BROADCAST, title, body, null, null)));
+        notificationRepository.save(Notification.of(user, adminBroadcastContent(message)));
     }
 
     /** 관리자 타겟 발송(아티스트 팔로워/페스티벌 인증자)용 개별 알림 일괄 저장 (AdminPushService에서 호출) */
-    public void saveAdminBroadcastNotifications(List<Long> userIds, String title, String body) {
+    public void saveAdminBroadcastNotifications(List<Long> userIds, PushMessage message) {
         List<User> users = userRepository.findAllById(userIds);
         notificationRepository.saveAll(users.stream()
-                .map(u -> Notification.of(u, new NotificationContent(NotificationType.ADMIN_BROADCAST, title, body, null, null)))
+                .map(u -> Notification.of(u, adminBroadcastContent(message)))
                 .toList());
+    }
+
+    private static NotificationContent adminBroadcastContent(PushMessage message) {
+        return new NotificationContent(message.type(), message.title(), message.body(), null, null, message.pushKey());
     }
 
     /** 리마인더 대상 페스티벌의 식별자와 표시명 — sendFestivalReminders의 업무 파라미터를 3개 이하로 유지한다. */
@@ -434,6 +439,7 @@ public class NotificationService {
                 .bodyEn(message.bodyEn())
                 .resourceId(message.resourceId())
                 .imageUrl(message.imageUrl())
+                .pushKey(message.pushKey())
                 .userIds(userIds)
                 .build());
     }
@@ -460,7 +466,8 @@ public class NotificationService {
         List<TokenLanguageProjection> tokens =
                 deviceTokenRepository.findTokensWithLanguageByUserIds(p.getUserIds());
         NotificationMessage message = new NotificationMessage(
-                p.getType(), p.getTitle(), p.getBody(), p.getTitleEn(), p.getBodyEn(), p.getResourceId(), p.getImageUrl());
+                p.getType(), p.getTitle(), p.getBody(), p.getTitleEn(), p.getBodyEn(), p.getResourceId(), p.getImageUrl(),
+                p.getPushKey());
         sendByLanguage(tokens, message);
     }
 
@@ -491,11 +498,13 @@ public class NotificationService {
         List<String> enTokens = byLang.getOrDefault("en", List.of());
         if (!koTokens.isEmpty()) {
             fcmPushService.sendMulticast(koTokens, new PushMessage(
-                    message.title(), message.body(), message.resourceId(), message.type(), message.imageUrl()));
+                    message.title(), message.body(), message.resourceId(), message.type(), message.imageUrl(),
+                    message.pushKey()));
         }
         if (!enTokens.isEmpty()) {
             fcmPushService.sendMulticast(enTokens, new PushMessage(
-                    message.titleEn(), message.bodyEn(), message.resourceId(), message.type(), message.imageUrl()));
+                    message.titleEn(), message.bodyEn(), message.resourceId(), message.type(), message.imageUrl(),
+                    message.pushKey()));
         }
     }
 

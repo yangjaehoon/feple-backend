@@ -56,6 +56,10 @@ public class PendingPush {
     @Column(length = 500)
     private String imageUrl;
 
+    /** 저장된 알림과 공유하는 키 — {@link Notification#getPushKey()} 참고 */
+    @Column(length = 36)
+    private String pushKey;
+
     @ElementCollection
     @CollectionTable(name = "pending_push_recipients", joinColumns = @JoinColumn(name = "pending_push_id"))
     @Column(name = "user_id", nullable = false)

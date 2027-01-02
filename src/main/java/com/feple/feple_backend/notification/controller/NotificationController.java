@@ -55,6 +55,15 @@ public class NotificationController {
         return ResponseEntity.noContent().build();
     }
 
+    /** 탭한 푸시에 해당하는 내 알림 읽음 처리. pushKey는 푸시 데이터로 받은 값 */
+    @PatchMapping("/pushes/{pushKey}/read")
+    public ResponseEntity<Void> markReadByPushKey(
+            @PathVariable String pushKey,
+            @AuthenticationPrincipal Long userId) {
+        notificationQueryService.markReadByPushKey(pushKey, userId);
+        return ResponseEntity.noContent().build();
+    }
+
     /** 전체 읽음 처리 */
     @PatchMapping("/read-all")
     public ResponseEntity<Void> markAllRead(

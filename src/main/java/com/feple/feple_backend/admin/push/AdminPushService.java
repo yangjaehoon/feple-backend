@@ -12,6 +12,7 @@ import com.feple.feple_backend.notification.entity.BroadcastNotification;
 import com.feple.feple_backend.notification.entity.NotificationPreference;
 import com.feple.feple_backend.notification.repository.BroadcastNotificationRepository;
 import com.feple.feple_backend.notification.service.NotificationService;
+import com.feple.feple_backend.notification.service.PushMessage;
 import com.feple.feple_backend.notification.service.PushNotificationClient;
 import com.feple.feple_backend.user.entity.UserDeviceToken;
 import com.feple.feple_backend.user.repository.UserDeviceTokenRepository;
@@ -70,8 +71,9 @@ public class AdminPushService {
         if (tokens.isEmpty()) {
             throw new InvalidRequestException("해당 사용자에게 등록된 디바이스 토큰이 없습니다. (userId=" + targetUserId + ")");
         }
-        notificationService.saveAdminBroadcastNotification(targetUserId, title, body);
-        logAndSend(tokens, title, body, "[AdminPush] 테스트 발송 — userId={}, 토큰 {}개, 제목: {}", targetUserId, tokens.size(), title);
+        PushMessage message = PushMessage.adminBroadcast(title, body);
+        notificationService.saveAdminBroadcastNotification(targetUserId, message);
+        logAndSend(tokens, message, "[AdminPush] 테스트 발송 — userId={}, 토큰 {}개, 제목: {}", targetUserId, tokens.size(), title);
     }
 
     @Transactional
@@ -80,8 +82,9 @@ public class AdminPushService {
         List<String> tokens = excludeQuietHoursUsers(
                 resolveTargetTokens(userIds, "해당 아티스트의 팔로워가 없습니다.", "팔로워"),
                 () -> deviceTokenRepository.findTokensByUserIdsExceptQuietHoursUsers(userIds));
-        notificationService.saveAdminBroadcastNotifications(userIds, title, body);
-        logAndSend(tokens, title, body, "[AdminPush] 아티스트 팔로워 발송 — artistId={}, 팔로워 {}명, 토큰 {}개, 제목: {}",
+        PushMessage message = PushMessage.adminBroadcast(title, body);
+        notificationService.saveAdminBroadcastNotifications(userIds, message);
+        logAndSend(tokens, message, "[AdminPush] 아티스트 팔로워 발송 — artistId={}, 팔로워 {}명, 토큰 {}개, 제목: {}",
                 artistId, userIds.size(), tokens.size(), title);
     }
 
@@ -91,8 +94,9 @@ public class AdminPushService {
         List<String> tokens = excludeQuietHoursUsers(
                 resolveTargetTokens(userIds, "해당 페스티벌의 인증된 참여자가 없습니다.", "인증자"),
                 () -> deviceTokenRepository.findTokensByUserIdsExceptQuietHoursUsers(userIds));
-        notificationService.saveAdminBroadcastNotifications(userIds, title, body);
-        logAndSend(tokens, title, body, "[AdminPush] 페스티벌 인증자 발송 — festivalId={}, 인증자 {}명, 토큰 {}개, 제목: {}",
+        PushMessage message = PushMessage.adminBroadcast(title, body);
+        notificationService.saveAdminBroadcastNotifications(userIds, message);
+        logAndSend(tokens, message, "[AdminPush] 페스티벌 인증자 발송 — festivalId={}, 인증자 {}명, 토큰 {}개, 제목: {}",
                 festivalId, userIds.size(), tokens.size(), title);
     }
 
@@ -125,9 +129,10 @@ public class AdminPushService {
         // BroadcastNotification은 관리자 발송 이력 조회(getBroadcastHistory) 전용으로만 남기고,
         // 개인 알림 목록에는 더 이상 노출하지 않는다.
         List<Long> userIds = userRepository.findAllActiveIds();
-        notificationService.saveAdminBroadcastNotifications(userIds, title, body);
+        PushMessage message = PushMessage.adminBroadcast(title, body);
+        notificationService.saveAdminBroadcastNotifications(userIds, message);
         broadcastNotificationRepository.save(BroadcastNotification.of(title, body));
-        logAndSend(tokens, title, body, "[AdminPush] 전체 푸시 발송 시작 — 대상 {}명, 토큰 {}개, 제목: {}",
+        logAndSend(tokens, message, "[AdminPush] 전체 푸시 발송 시작 — 대상 {}명, 토큰 {}개, 제목: {}",
                 userIds.size(), tokens.size(), title);
     }
 
@@ -148,18 +153,18 @@ public class AdminPushService {
      * FCM 발송(네트워크 I/O)을 DB 트랜잭션 커밋 후로 미룬다 — FileStorageService.deleteFileAfterCommit과 동일한 이유:
      * FCM 응답이 지연되면 트랜잭션 안에서 DB 커넥션을 계속 점유하게 되어 커넥션 풀 고갈로 이어질 수 있다.
      */
-    private void logAndSend(List<String> tokens, String title, String body, String logMessage, Object... logArgs) {
+    private void logAndSend(List<String> tokens, PushMessage message, String logMessage, Object... logArgs) {
         log.info(logMessage, logArgs);
         if (tokens.isEmpty()) return;
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    fcmPushService.sendBroadcast(tokens, title, body);
+                    fcmPushService.sendMulticast(tokens, message);
                 }
             });
         } else {
-            fcmPushService.sendBroadcast(tokens, title, body);
+            fcmPushService.sendMulticast(tokens, message);
         }
     }
 }

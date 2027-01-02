@@ -1,5 +1,6 @@
 package com.feple.feple_backend.notification.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -18,6 +19,7 @@ import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.MulticastMessage;
 import com.google.firebase.messaging.SendResponse;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -34,27 +36,27 @@ class FcmPushServiceTest {
     @InjectMocks FcmPushService service;
 
     @Test
-    void sendBroadcast_토큰_비어있으면_아무것도_안함() {
+    void sendMulticast_토큰_비어있으면_아무것도_안함() {
         try (MockedStatic<FirebaseApp> appMock = mockStatic(FirebaseApp.class)) {
-            service.sendBroadcast(List.of(), "제목", "내용");
+            service.sendMulticast(List.of(), PushMessage.adminBroadcast("제목", "내용"));
 
             appMock.verifyNoInteractions();
         }
     }
 
     @Test
-    void sendBroadcast_Firebase_미초기화면_생략() {
+    void sendMulticast_Firebase_미초기화면_생략() {
         try (MockedStatic<FirebaseApp> appMock = mockStatic(FirebaseApp.class)) {
             appMock.when(FirebaseApp::getApps).thenReturn(List.of());
 
-            service.sendBroadcast(List.of("token1"), "제목", "내용");
+            service.sendMulticast(List.of("token1"), PushMessage.adminBroadcast("제목", "내용"));
 
             verify(deviceTokenService, never()).deleteStaleTokens(any());
         }
     }
 
     @Test
-    void sendBroadcast_정상발송() throws Exception {
+    void sendMulticast_정상발송() throws Exception {
         BatchResponse response = mock(BatchResponse.class);
         given(response.getResponses()).willReturn(List.of());
         given(messaging.sendEachForMulticast(any(MulticastMessage.class))).willReturn(response);
@@ -64,14 +66,14 @@ class FcmPushServiceTest {
             appMock.when(FirebaseApp::getApps).thenReturn(List.of(mock(FirebaseApp.class)));
             messagingMock.when(FirebaseMessaging::getInstance).thenReturn(messaging);
 
-            service.sendBroadcast(List.of("token1"), "제목", "내용");
+            service.sendMulticast(List.of("token1"), PushMessage.adminBroadcast("제목", "내용"));
 
             verify(deviceTokenService, never()).deleteStaleTokens(any());
         }
     }
 
     @Test
-    void sendBroadcast_실패토큰_UNREGISTERED면_삭제() throws Exception {
+    void sendMulticast_실패토큰_UNREGISTERED면_삭제() throws Exception {
         FirebaseMessagingException ex = mock(FirebaseMessagingException.class);
         given(ex.getMessagingErrorCode()).willReturn(MessagingErrorCode.UNREGISTERED);
         SendResponse failed = mock(SendResponse.class);
@@ -86,14 +88,14 @@ class FcmPushServiceTest {
             appMock.when(FirebaseApp::getApps).thenReturn(List.of(mock(FirebaseApp.class)));
             messagingMock.when(FirebaseMessaging::getInstance).thenReturn(messaging);
 
-            service.sendBroadcast(List.of("stale-token"), "제목", "내용");
+            service.sendMulticast(List.of("stale-token"), PushMessage.adminBroadcast("제목", "내용"));
 
             verify(deviceTokenService).deleteStaleTokens(List.of("stale-token"));
         }
     }
 
     @Test
-    void sendBroadcast_실패토큰_원인이_다르면_삭제안함() throws Exception {
+    void sendMulticast_실패토큰_원인이_다르면_삭제안함() throws Exception {
         FirebaseMessagingException ex = mock(FirebaseMessagingException.class);
         given(ex.getMessagingErrorCode()).willReturn(MessagingErrorCode.INTERNAL);
         SendResponse failed = mock(SendResponse.class);
@@ -108,14 +110,14 @@ class FcmPushServiceTest {
             appMock.when(FirebaseApp::getApps).thenReturn(List.of(mock(FirebaseApp.class)));
             messagingMock.when(FirebaseMessaging::getInstance).thenReturn(messaging);
 
-            service.sendBroadcast(List.of("other-fail-token"), "제목", "내용");
+            service.sendMulticast(List.of("other-fail-token"), PushMessage.adminBroadcast("제목", "내용"));
 
             verify(deviceTokenService, never()).deleteStaleTokens(any());
         }
     }
 
     @Test
-    void sendBroadcast_실패토큰_에러코드_미분류면_삭제안함() throws Exception {
+    void sendMulticast_실패토큰_에러코드_미분류면_삭제안함() throws Exception {
         FirebaseMessagingException ex = mock(FirebaseMessagingException.class);
         given(ex.getMessagingErrorCode()).willReturn(null);
         SendResponse failed = mock(SendResponse.class);
@@ -130,14 +132,14 @@ class FcmPushServiceTest {
             appMock.when(FirebaseApp::getApps).thenReturn(List.of(mock(FirebaseApp.class)));
             messagingMock.when(FirebaseMessaging::getInstance).thenReturn(messaging);
 
-            service.sendBroadcast(List.of("unclassified-fail-token"), "제목", "내용");
+            service.sendMulticast(List.of("unclassified-fail-token"), PushMessage.adminBroadcast("제목", "내용"));
 
             verify(deviceTokenService, never()).deleteStaleTokens(any());
         }
     }
 
     @Test
-    void sendBroadcast_발송중_예외발생시_전파되지않음() throws Exception {
+    void sendMulticast_발송중_예외발생시_전파되지않음() throws Exception {
         given(messaging.sendEachForMulticast(any(MulticastMessage.class)))
                 .willThrow(mock(FirebaseMessagingException.class));
 
@@ -146,7 +148,7 @@ class FcmPushServiceTest {
             appMock.when(FirebaseApp::getApps).thenReturn(List.of(mock(FirebaseApp.class)));
             messagingMock.when(FirebaseMessaging::getInstance).thenReturn(messaging);
 
-            assertThatCode(() -> service.sendBroadcast(List.of("token1"), "제목", "내용"))
+            assertThatCode(() -> service.sendMulticast(List.of("token1"), PushMessage.adminBroadcast("제목", "내용")))
                     .doesNotThrowAnyException();
         }
     }
@@ -156,7 +158,7 @@ class FcmPushServiceTest {
         BatchResponse response = mock(BatchResponse.class);
         given(response.getResponses()).willReturn(List.of());
         given(messaging.sendEachForMulticast(any(MulticastMessage.class))).willReturn(response);
-        PushMessage message = new PushMessage("제목", "내용", "10", NotificationType.NEW_COMMENT, null);
+        PushMessage message = new PushMessage("제목", "내용", "10", NotificationType.NEW_COMMENT, null, "push-key");
 
         try (MockedStatic<FirebaseApp> appMock = mockStatic(FirebaseApp.class);
                 MockedStatic<FirebaseMessaging> messagingMock = mockStatic(FirebaseMessaging.class)) {
@@ -175,7 +177,7 @@ class FcmPushServiceTest {
         given(response.getResponses()).willReturn(List.of());
         given(messaging.sendEachForMulticast(any(MulticastMessage.class))).willReturn(response);
         PushMessage message = new PushMessage(
-                "제목", "내용", "10", NotificationType.NEW_FESTIVAL, "https://cdn.feple.com/poster.jpg");
+                "제목", "내용", "10", NotificationType.NEW_FESTIVAL, "https://cdn.feple.com/poster.jpg", "push-key");
 
         try (MockedStatic<FirebaseApp> appMock = mockStatic(FirebaseApp.class);
                 MockedStatic<FirebaseMessaging> messagingMock = mockStatic(FirebaseMessaging.class)) {
@@ -187,5 +189,20 @@ class FcmPushServiceTest {
 
             verify(messaging).sendEachForMulticast(any(MulticastMessage.class));
         }
+    }
+
+    @Test
+    void 푸시_데이터에_이동_대상과_읽음_처리용_키를_담는다() {
+        PushMessage message = new PushMessage("제목", "내용", "10", NotificationType.NEW_COMMENT, null, "push-key");
+
+        assertThat(FcmPushService.buildData(message)).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "type", "NEW_COMMENT", "linkId", "10", "festivalId", "10", "pushKey", "push-key"));
+    }
+
+    @Test
+    void 키가_없는_옛_대기_푸시도_빈_값으로_보낸다() {
+        PushMessage message = new PushMessage("제목", "내용", null, NotificationType.NEW_FESTIVAL, null, null);
+
+        assertThat(FcmPushService.buildData(message)).containsEntry("pushKey", "").containsEntry("linkId", "");
     }
 }

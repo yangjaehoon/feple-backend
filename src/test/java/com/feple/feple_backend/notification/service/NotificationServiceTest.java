@@ -1,5 +1,6 @@
 package com.feple.feple_backend.notification.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -27,6 +28,7 @@ import com.feple.feple_backend.festival.suggestion.event.FestivalSuggestionProce
 import com.feple.feple_backend.file.service.FileStorageService;
 import com.feple.feple_backend.global.KoreaClock;
 import com.feple.feple_backend.global.exception.ResourceNotFoundException;
+import com.feple.feple_backend.notification.entity.Notification;
 import com.feple.feple_backend.notification.entity.NotificationPreference;
 import com.feple.feple_backend.notification.entity.NotificationType;
 import com.feple.feple_backend.notification.entity.PendingPush;
@@ -48,6 +50,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -578,13 +581,55 @@ class NotificationServiceTest {
         then(fcmPushService).should().sendMulticast(eq(List.of("en-tok")), argThat(m -> m.type() == NotificationType.POST_LIKED));
     }
 
+    // ── 푸시 탭 읽음 처리용 키 ────────────────────────────────────────────
+
+    @Test
+    void 저장한_알림과_푸시가_같은_키를_쓴다() {
+        given(userRepository.findById(1L)).willReturn(Optional.of(user(1L)));
+        given(preferenceService.getOrCreate(1L)).willReturn(enabledPreference());
+        TokenLanguageProjection koToken = token("ko-tok", "ko");
+        given(deviceTokenRepository.findTokensWithLanguageByUserIds(List.of(1L))).willReturn(List.of(koToken));
+
+        service.onPostLiked(new PostLikedEvent(1L, "좋아요러", "제목", 5L, 99L));
+
+        ArgumentCaptor<Notification> saved = ArgumentCaptor.forClass(Notification.class);
+        ArgumentCaptor<PushMessage> sent = ArgumentCaptor.forClass(PushMessage.class);
+        then(notificationRepository).should().save(saved.capture());
+        then(fcmPushService).should().sendMulticast(any(), sent.capture());
+        assertThat(sent.getValue().pushKey()).isNotBlank().isEqualTo(saved.getValue().getPushKey());
+    }
+
+    @Test
+    void 대기열에_넣었다_보내는_푸시도_저장한_알림과_같은_키를_쓴다() {
+        given(userRepository.findById(1L)).willReturn(Optional.of(user(1L)));
+        given(festivalRepository.findById(10L)).willReturn(Optional.of(Festival.builder().id(10L).title("펜타포트").build()));
+        given(preferenceService.getOrCreate(1L)).willReturn(enabledPreference());
+        lenient().when(koreaClock.now()).thenReturn(LocalTime.of(3, 0));
+        TokenLanguageProjection koToken = token("ko-tok", "ko");
+        given(deviceTokenRepository.findTokensWithLanguageByUserIds(List.of(1L))).willReturn(List.of(koToken));
+
+        service.onCertificationApproved(new CertificationApprovedEvent(1L, "펜타포트", "Pentaport", 10L));
+
+        ArgumentCaptor<Notification> saved = ArgumentCaptor.forClass(Notification.class);
+        ArgumentCaptor<PendingPush> queued = ArgumentCaptor.forClass(PendingPush.class);
+        then(notificationRepository).should().save(saved.capture());
+        then(pendingPushRepository).should().save(queued.capture());
+        given(pendingPushRepository.findAllWithRecipients()).willReturn(List.of(queued.getValue()));
+
+        service.flushPendingPushes();
+
+        ArgumentCaptor<PushMessage> sent = ArgumentCaptor.forClass(PushMessage.class);
+        then(fcmPushService).should().sendMulticast(any(), sent.capture());
+        assertThat(sent.getValue().pushKey()).isNotBlank().isEqualTo(saved.getValue().getPushKey());
+    }
+
     // ── saveAdminBroadcastNotification / saveAdminBroadcastNotifications ───
 
     @Test
     void 관리자_개별_테스트발송_저장() {
         given(userRepository.findById(1L)).willReturn(Optional.of(user(1L)));
 
-        service.saveAdminBroadcastNotification(1L, "제목", "내용");
+        service.saveAdminBroadcastNotification(1L, PushMessage.adminBroadcast("제목", "내용"));
 
         then(notificationRepository).should().save(any());
     }
@@ -594,7 +639,7 @@ class NotificationServiceTest {
         given(userRepository.findById(99L)).willReturn(Optional.empty());
 
         org.assertj.core.api.Assertions.assertThatThrownBy(
-                        () -> service.saveAdminBroadcastNotification(99L, "제목", "내용"))
+                        () -> service.saveAdminBroadcastNotification(99L, PushMessage.adminBroadcast("제목", "내용")))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining("사용자");
     }
@@ -603,7 +648,7 @@ class NotificationServiceTest {
     void 관리자_타겟발송_일괄_저장() {
         given(userRepository.findAllById(List.of(1L, 2L))).willReturn(List.of(user(1L), user(2L)));
 
-        service.saveAdminBroadcastNotifications(List.of(1L, 2L), "제목", "내용");
+        service.saveAdminBroadcastNotifications(List.of(1L, 2L), PushMessage.adminBroadcast("제목", "내용"));
 
         then(notificationRepository).should().saveAll(anyList());
     }
