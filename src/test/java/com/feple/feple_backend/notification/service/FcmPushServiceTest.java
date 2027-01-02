@@ -21,6 +21,7 @@ import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.SendResponse;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -251,8 +252,8 @@ class FcmPushServiceTest {
 
     // Message는 값을 읽는 공개 메서드가 없다
     private static Object badgeOf(Message message) {
-        Object apnsConfig = ReflectionTestUtils.getField(message, "apnsConfig");
-        Map<?, ?> payload = (Map<?, ?>) ReflectionTestUtils.getField(apnsConfig, "payload");
+        Object apnsConfig = Objects.requireNonNull(ReflectionTestUtils.getField(message, "apnsConfig"));
+        Map<?, ?> payload = (Map<?, ?>) Objects.requireNonNull(ReflectionTestUtils.getField(apnsConfig, "payload"));
         return ((Map<?, ?>) payload.get("aps")).get("badge");
     }
 }
