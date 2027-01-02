@@ -7,14 +7,8 @@ import com.feple.feple_backend.post.entity.Post;
 import com.feple.feple_backend.user.entity.User;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -199,47 +193,8 @@ public interface PostRepository extends JpaRepository<Post, Long> {
            countQuery = "SELECT COUNT(p) FROM Post p WHERE p.boardType = :boardType" + VISIBLE)
     Page<Post> findByBoardTypeOrderByLikeCountDescCreatedAtDescIdDesc(@Param("boardType") BoardType boardType, Pageable pageable);
 
-    // ── 검색 (사용자 통합 검색 — FULLTEXT ngram) ────────────────────────────
-    @Query(value = "SELECT id FROM post WHERE MATCH(title) AGAINST (CONCAT('\"', REPLACE(:kw, '\"', ''), '\"') IN BOOLEAN MODE) "
-            + "AND deleted_at IS NULL AND blinded = false ORDER BY created_at DESC",
-           countQuery = "SELECT COUNT(*) FROM post WHERE MATCH(title) AGAINST (CONCAT('\"', REPLACE(:kw, '\"', ''), '\"') IN BOOLEAN MODE) "
-            + "AND deleted_at IS NULL AND blinded = false",
-           nativeQuery = true)
-    Page<Long> searchTitleIds(@Param("kw") String kw, Pageable pageable);
-
-    @Query(value = "SELECT id FROM post WHERE board_type = :boardType AND MATCH(title) AGAINST (CONCAT('\"', REPLACE(:kw, '\"', ''), '\"') IN BOOLEAN MODE) "
-            + "AND deleted_at IS NULL AND blinded = false ORDER BY created_at DESC",
-           countQuery = "SELECT COUNT(*) FROM post WHERE board_type = :boardType AND MATCH(title) AGAINST (CONCAT('\"', REPLACE(:kw, '\"', ''), '\"') IN BOOLEAN MODE) "
-            + "AND deleted_at IS NULL AND blinded = false",
-           nativeQuery = true)
-    Page<Long> searchTitleIdsByBoardType(@Param("boardType") String boardType, @Param("kw") String kw, Pageable pageable);
-
-    @EntityGraph(attributePaths = {"user", "artist", "festival"})
-    @Query("SELECT p FROM Post p WHERE p.id IN :ids" + VISIBLE)
-    List<Post> findAllWithAssociationsByIdIn(@Param("ids") List<Long> ids);
-
-    default Page<Post> searchPostsByTitleFullText(String kw, Pageable pageable) {
-        return reorderByFullTextMatch(searchTitleIds(kw, stripSort(pageable)), pageable);
-    }
-
-    default Page<Post> searchPostsByBoardTypeAndTitleFullText(BoardType boardType, String kw, Pageable pageable) {
-        return reorderByFullTextMatch(searchTitleIdsByBoardType(boardType.name(), kw, stripSort(pageable)), pageable);
-    }
-
-    // native 쿼리는 ORDER BY가 이미 SQL에 고정돼 있어, Pageable의 property Sort가 컬럼명으로
-    // 오인돼 "Unknown column" 에러를 낼 수 있다 — 페이지 번호/크기만 남기고 Sort는 제거한다.
-    private static Pageable stripSort(Pageable pageable) {
-        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
-    }
-
-    private Page<Post> reorderByFullTextMatch(Page<Long> idsPage, Pageable pageable) {
-        Map<Long, Post> byId = findAllWithAssociationsByIdIn(idsPage.getContent()).stream()
-                .collect(Collectors.toMap(Post::getId, Function.identity()));
-        List<Post> ordered = idsPage.getContent().stream().map(byId::get).filter(Objects::nonNull).toList();
-        return new PageImpl<>(ordered, pageable, idsPage.getTotalElements());
-    }
-
-    // ── 검색 (관리자 필터) — 삭제·블라인드 제외 (현재 가시성 유지) ───────────
+    // ── 검색 (사용자 통합 검색·관리자 필터) — 삭제·블라인드 제외 (현재 가시성 유지) ───────────
+    // FULLTEXT(ngram)를 쓰지 않는 이유는 FestivalRepository.findByTitleKeywordPaged 참고.
     @EntityGraph(attributePaths = {"user", "artist", "festival"})
     @Query("SELECT p FROM Post p WHERE LOWER(p.title) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '!'" + VISIBLE + " ORDER BY p.createdAt DESC")
     Page<Post> findByTitleContainingIgnoreCaseOrderByCreatedAtDesc(@Param("kw") String kw, Pageable pageable);

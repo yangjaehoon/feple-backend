@@ -71,14 +71,10 @@ public interface FestivalRepository extends JpaRepository<Festival, Long> {
     @Query("SELECT f FROM Festival f WHERE f.deletedAt IS NULL AND f.startDate <= :before AND (f.endDate IS NULL OR f.endDate >= :today)")
     List<Festival> findOngoingOrStartingBefore(@Param("today") LocalDate today, @Param("before") LocalDate before);
 
-    // FULLTEXT ngram 매치 — LIKE '%keyword%'는 B-tree 인덱스를 못 타 풀스캔이었음.
-    // REPLACE로 큰따옴표를 제거해 boolean 모드 phrase 구문이 깨지지 않게 방어한다.
-    @Query(value = "SELECT * FROM festival WHERE deleted_at IS NULL AND MATCH(title) AGAINST (CONCAT('\"', REPLACE(:keyword, '\"', ''), '\"') IN BOOLEAN MODE) LIMIT :limit",
-           nativeQuery = true)
-    List<Festival> findByTitleKeyword(@Param("keyword") String keyword, @Param("limit") int limit);
-
+    // 제목 부분 일치 검색(사용자·관리자 공용). FULLTEXT(ngram)는 쓰지 않는다 — MySQL 기본 불용어("i", "a" 등)가
+    // 든 두 글자 조각이 버려져 "zico"가 "co"로 검색되고 "radio"는 아예 못 찾는다.
     @Query("SELECT f FROM Festival f WHERE f.deletedAt IS NULL AND LOWER(f.title) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '!' ORDER BY f.startDate DESC")
-    org.springframework.data.domain.Page<Festival> findByTitleKeywordPaged(
+    Page<Festival> findByTitleKeywordPaged(
             @Param("keyword") String keyword, Pageable pageable);
 
     // activeFrom: null이면 종료된 축제 포함, non-null이면 endDate >= activeFrom인 것만 반환.

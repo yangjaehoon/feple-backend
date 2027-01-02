@@ -221,23 +221,12 @@ class FestivalServiceImplTest {
     // ── searchFestivals ───────────────────────────────────────────────
 
     @Test
-    void 짧은_키워드는_LIKE_폴백_검색() {
-        Festival f = festival(1L, "IU", null);
-        given(festivalRepository.findByTitleKeywordPaged(anyString(), any(PageRequest.class)))
+    void 검색어는_공백을_떼고_LIKE_특수문자를_이스케이프() {
+        Festival f = festival(1L, "100% 락페스티벌", null);
+        given(festivalRepository.findByTitleKeywordPaged(eq("100!%"), any(PageRequest.class)))
                 .willReturn(new PageImpl<>(List.of(f)));
 
-        List<FestivalResponseDto> result = festivalService.searchFestivals("IU");
-
-        assertThat(result).hasSize(1);
-    }
-
-    @Test
-    void 충분히_긴_키워드는_풀텍스트_검색() {
-        Festival f = festival(1L, "락페스티벌", null);
-        given(festivalRepository.findByTitleKeyword(eq("락페스티벌"), any(Integer.class)))
-                .willReturn(List.of(f));
-
-        List<FestivalResponseDto> result = festivalService.searchFestivals("락페스티벌");
+        List<FestivalResponseDto> result = festivalService.searchFestivals(" 100% ");
 
         assertThat(result).hasSize(1);
     }

@@ -21,8 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * 프론트의 DioClient가 "세션 만료"로 오인해 강제 로그아웃 정리(캐시 삭제 등)를
  * 태우므로, SecurityConfig permitAll 목록에서 빠지지 않도록 회귀를 고정한다.
  *
- * SearchService.search/getSuggestions는 MySQL 전용 FULLTEXT native query라 H2에서
- * 실행되지 않으므로 mock으로 대체하고, 필터 체인의 인가 판정만 확인한다.
+ * SearchService는 mock으로 대체하고, 필터 체인의 인가 판정만 확인한다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
