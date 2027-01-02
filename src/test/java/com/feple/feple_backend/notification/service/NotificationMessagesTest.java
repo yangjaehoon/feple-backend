@@ -104,4 +104,16 @@ class NotificationMessagesTest {
         assertThat(NotificationMessages.festivalReminderBody("서울재즈페스티벌", 3))
                 .isEqualTo("'서울재즈페스티벌' 페스티벌이 3일 후 시작해요!");
     }
+
+    // ── 영어 이름이 없을 때 ───────────────────────────────────────
+    @Test
+    void 영어_이름이_있으면_영어_이름을_쓴다() {
+        assertThat(NotificationMessages.englishNameOr("Pentaport", "펜타포트")).isEqualTo("Pentaport");
+    }
+
+    @Test
+    void 영어_이름이_없거나_비어_있으면_원래_이름을_쓴다() {
+        assertThat(NotificationMessages.englishNameOr(null, "펜타포트")).isEqualTo("펜타포트");
+        assertThat(NotificationMessages.englishNameOr(" ", "펜타포트")).isEqualTo("펜타포트");
+    }
 }

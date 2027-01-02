@@ -623,6 +623,31 @@ class NotificationServiceTest {
         assertThat(sent.getValue().pushKey()).isNotBlank().isEqualTo(saved.getValue().getPushKey());
     }
 
+    // ── 영어 이름이 없는 페스티벌·아티스트 ─────────────────────────────────
+
+    @Test
+    void 영어_제목이_없으면_영어_알림에도_원래_페스티벌_이름이_나온다() {
+        given(userRepository.findById(1L)).willReturn(Optional.of(user(1L)));
+        given(preferenceService.getOrCreate(1L)).willReturn(enabledPreference());
+
+        service.onCertificationApproved(new CertificationApprovedEvent(1L, "펜타포트", null, 10L));
+
+        then(notificationRepository).should().save(argThat((Notification n) ->
+                n.getBodyEn().equals("Your certification for '펜타포트' has been approved.")));
+    }
+
+    // 곡 신청 이벤트의 영어 이름은 없을 때 null이 아니라 빈 문자열로 온다
+    @Test
+    void 영어_이름이_없으면_곡_승인_영어_알림에도_원래_아티스트_이름이_나온다() {
+        given(userRepository.findById(1L)).willReturn(Optional.of(user(1L)));
+        given(preferenceService.getOrCreate(1L)).willReturn(enabledPreference());
+
+        service.onSongRequestApproved(new SongRequestApprovedEvent(1L, 3L, "밤편지", "아이유", ""));
+
+        then(notificationRepository).should().save(argThat((Notification n) ->
+                n.getBodyEn().equals("'밤편지' has been added to 아이유's page.")));
+    }
+
     // ── saveAdminBroadcastNotification / saveAdminBroadcastNotifications ───
 
     @Test
