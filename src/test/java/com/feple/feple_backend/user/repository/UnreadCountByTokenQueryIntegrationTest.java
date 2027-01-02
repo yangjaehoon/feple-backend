@@ -35,17 +35,20 @@ class UnreadCountByTokenQueryIntegrationTest {
     @MockitoBean FileStorageService fileStorageService;
 
     @Test
-    void iOS_기기_주인의_안_읽은_알림만_센다() {
-        User busy = userWithToken("busy-user", "busy-ios", DevicePlatform.IOS);
-        User allRead = userWithToken("read-user", "read-ios", DevicePlatform.IOS);
-        User android = userWithToken("android-user", "android-token", DevicePlatform.ANDROID);
+    void 배지를_지원하는_iOS_기기_주인의_안_읽은_알림만_센다() {
+        User busy = userWithToken("busy-user", "busy-ios", DevicePlatform.IOS, true);
+        User allRead = userWithToken("read-user", "read-ios", DevicePlatform.IOS, true);
+        User android = userWithToken("android-user", "android-token", DevicePlatform.ANDROID, true);
+        // 숫자를 스스로 지우지 못하는 옛 앱 — 보내면 숫자가 계속 남는다
+        User oldApp = userWithToken("old-user", "old-ios", DevicePlatform.IOS, false);
+        saveNotification(oldApp, false);
         saveNotification(busy, false);
         saveNotification(busy, false);
         saveNotification(busy, true);
         saveNotification(allRead, true);
         saveNotification(android, false);
 
-        assertThat(deviceTokenService.getIosUnreadCounts(List.of("busy-ios", "read-ios", "android-token")))
+        assertThat(deviceTokenService.getIosUnreadCounts(List.of("busy-ios", "read-ios", "android-token", "old-ios")))
                 .isEqualTo(Map.of("busy-ios", 2, "read-ios", 0));
     }
 
@@ -56,10 +59,10 @@ class UnreadCountByTokenQueryIntegrationTest {
         notificationRepository.save(notification);
     }
 
-    private User userWithToken(String oauthId, String token, DevicePlatform platform) {
+    private User userWithToken(String oauthId, String token, DevicePlatform platform, boolean supportsBadge) {
         User user = userRepository.save(User.builder().oauthId(oauthId).nickname(oauthId).build());
         deviceTokenRepository.save(
-                UserDeviceToken.of(user, new DeviceTokenRegistration(token, platform.name(), "ko"), platform));
+                UserDeviceToken.of(user, new DeviceTokenRegistration(token, platform.name(), "ko", supportsBadge), platform));
         return user;
     }
 }

@@ -128,7 +128,7 @@ class UserControllerTest {
                 .andExpect(status().isNoContent());
 
         org.mockito.Mockito.verify(deviceTokenService)
-                .register(1L, new DeviceTokenRegistration("abc123", "android", null));
+                .register(1L, new DeviceTokenRegistration("abc123", "android", null, false));
     }
 
     @Test
@@ -136,11 +136,11 @@ class UserControllerTest {
         mockMvc.perform(post("/users/device-token")
                         .with(AuthTestHelper.userAuth(1L))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"token\":\"abc123\",\"platform\":\"ios\",\"language\":\"en\"}"))
+                        .content("{\"token\":\"abc123\",\"platform\":\"ios\",\"language\":\"en\",\"supportsBadge\":true}"))
                 .andExpect(status().isNoContent());
 
         org.mockito.Mockito.verify(deviceTokenService)
-                .register(1L, new DeviceTokenRegistration("abc123", "ios", "en"));
+                .register(1L, new DeviceTokenRegistration("abc123", "ios", "en", true));
     }
 
     @Test

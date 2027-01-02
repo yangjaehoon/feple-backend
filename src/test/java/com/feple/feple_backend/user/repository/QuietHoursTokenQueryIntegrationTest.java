@@ -48,7 +48,7 @@ class QuietHoursTokenQueryIntegrationTest {
 
     private User userWithToken(String oauthId, String token) {
         User user = userRepository.save(User.builder().oauthId(oauthId).nickname(oauthId).build());
-        deviceTokenRepository.save(UserDeviceToken.of(user, new DeviceTokenRegistration(token, "ANDROID", "ko"),
+        deviceTokenRepository.save(UserDeviceToken.of(user, new DeviceTokenRegistration(token, "ANDROID", "ko", false),
                 DevicePlatform.ANDROID));
         return user;
     }

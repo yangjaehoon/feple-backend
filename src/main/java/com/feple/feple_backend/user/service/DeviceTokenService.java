@@ -32,7 +32,7 @@ public class DeviceTokenService {
         tokenRepository.deleteByUserIdAndPlatformExceptToken(userId, platform, token);
 
         tokenRepository.findByUserIdAndToken(userId, token).ifPresentOrElse(
-            existing -> existing.updateLanguage(registration.language()),
+            existing -> existing.updateFrom(registration),
             () -> {
                 User user = EntityLoader.getOrThrow(userRepository::findById, userId, "사용자");
                 tokenRepository.save(UserDeviceToken.of(user, registration, platform));
@@ -45,10 +45,10 @@ public class DeviceTokenService {
         tokenRepository.deleteByUserIdAndToken(userId, token);
     }
 
-    /** iOS 기기 토큰별 안 읽은 알림 수. 다른 플랫폼의 토큰은 결과에 없다. */
+    /** 앱 아이콘 숫자를 보낼 수 있는 iOS 기기의 토큰별 안 읽은 알림 수. 나머지 기기는 결과에 없다. */
     @Transactional(readOnly = true)
     public Map<String, Integer> getIosUnreadCounts(List<String> tokens) {
-        return tokenRepository.countUnreadByTokens(tokens, DevicePlatform.IOS).stream()
+        return tokenRepository.countUnreadForBadge(tokens, DevicePlatform.IOS).stream()
                 .collect(Collectors.toMap(TokenUnreadCountProjection::getToken, p -> (int) p.getUnreadCount()));
     }
 
