@@ -29,6 +29,9 @@ import org.hibernate.annotations.CreationTimestamp;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Notification {
 
+    public static final int MAX_TITLE_LENGTH = 100;
+    public static final int MAX_BODY_LENGTH = 255;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -41,16 +44,16 @@ public class Notification {
     @Column(nullable = false, length = 30)
     private NotificationType type;
 
-    @Column(nullable = false, length = 100)
+    @Column(nullable = false, length = MAX_TITLE_LENGTH)
     private String title;
 
-    @Column(nullable = false, length = 255)
+    @Column(nullable = false, length = MAX_BODY_LENGTH)
     private String body;
 
-    @Column(length = 100)
+    @Column(length = MAX_TITLE_LENGTH)
     private String titleEn;
 
-    @Column(length = 255)
+    @Column(length = MAX_BODY_LENGTH)
     private String bodyEn;
 
     @ManyToOne(fetch = FetchType.LAZY)

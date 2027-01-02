@@ -16,6 +16,17 @@ public final class NotificationMessages {
         return base + separator + reasonMap.getOrDefault(reason.trim(), reason);
     }
 
+    /** 영어 이름이 등록되지 않았으면 원래 이름을 쓴다 — 어느 페스티벌·아티스트인지 알 수 있어야 한다. */
+    public static String englishNameOr(String nameEn, String name) {
+        return (nameEn != null && !nameEn.isBlank()) ? nameEn : name;
+    }
+
+    /** 저장할 수 있는 길이를 넘으면 말줄임표로 자른다 — 이름이나 사유가 길다고 알림 저장이 실패하면 안 된다. */
+    static String truncate(String text, int maxLength) {
+        if (text == null || text.length() <= maxLength) return text;
+        return text.substring(0, maxLength - 1) + "…";
+    }
+
     public static String newFestivalTitle(String artistName) {
         return artistName + "의 새 페스티벌";
     }
@@ -24,14 +35,12 @@ public final class NotificationMessages {
         return "'" + festivalTitle + "' 일정이 등록됐어요!";
     }
 
-    public static String newFestivalTitleEn(String artistNameEn) {
-        String name = (artistNameEn != null && !artistNameEn.isBlank()) ? artistNameEn : "An artist";
-        return name + "'s New Festival";
+    public static String newFestivalTitleEn(String artistName) {
+        return artistName + "'s New Festival";
     }
 
-    public static String newFestivalBodyEn(String festivalTitleEn) {
-        String title = (festivalTitleEn != null && !festivalTitleEn.isBlank()) ? festivalTitleEn : "A new festival";
-        return "'" + title + "' has been added!";
+    public static String newFestivalBodyEn(String festivalTitle) {
+        return "'" + festivalTitle + "' has been added!";
     }
 
     public static final String CERT_APPROVED_TITLE = "인증이 승인됐어요!";
@@ -42,11 +51,8 @@ public final class NotificationMessages {
 
     public static final String CERT_APPROVED_TITLE_EN = "Certification Approved!";
 
-    public static String certApprovedBodyEn(String festivalTitleEn) {
-        String title = (festivalTitleEn != null && !festivalTitleEn.isBlank()) ? festivalTitleEn : "";
-        return title.isEmpty()
-                ? "Your festival certification has been approved."
-                : "Your certification for '" + title + "' has been approved.";
+    public static String certApprovedBodyEn(String festivalTitle) {
+        return "Your certification for '" + festivalTitle + "' has been approved.";
     }
 
     public static final String CERT_REJECTED_TITLE = "인증이 거절됐어요.";
@@ -58,11 +64,8 @@ public final class NotificationMessages {
 
     public static final String CERT_REJECTED_TITLE_EN = "Certification Rejected";
 
-    public static String certRejectedBodyEn(String festivalTitleEn, String reason) {
-        String title = (festivalTitleEn != null && !festivalTitleEn.isBlank()) ? festivalTitleEn : "";
-        String base = title.isEmpty()
-                ? "Your festival certification was rejected."
-                : "Your certification for '" + title + "' was rejected.";
+    public static String certRejectedBodyEn(String festivalTitle, String reason) {
+        String base = "Your certification for '" + festivalTitle + "' was rejected.";
         return appendReason(base, " Reason: ", NotificationRejectReasons.CERT, reason);
     }
 
@@ -98,9 +101,8 @@ public final class NotificationMessages {
         return dDay == 1 ? "Festival is tomorrow!" : "D-" + dDay + " Festival Reminder";
     }
 
-    public static String festivalReminderBodyEn(String festivalTitleEn, int dDay) {
-        String title = (festivalTitleEn != null && !festivalTitleEn.isBlank()) ? festivalTitleEn : "The festival";
-        return "'" + title + "' starts in " + dDay + (dDay == 1 ? " day!" : " days!");
+    public static String festivalReminderBodyEn(String festivalTitle, int dDay) {
+        return "'" + festivalTitle + "' starts in " + dDay + (dDay == 1 ? " day!" : " days!");
     }
 
     public static final String SONG_REQUEST_APPROVED_TITLE = "노래 요청이 등록됐어요!";

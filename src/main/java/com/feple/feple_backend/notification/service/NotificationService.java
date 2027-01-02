@@ -82,6 +82,13 @@ public class NotificationService {
     private record NotificationMessage(NotificationType type, String title, String body,
                                         String titleEn, String bodyEn, String resourceId, String imageUrl,
                                         String pushKey) {
+        NotificationMessage {
+            title = NotificationMessages.truncate(title, Notification.MAX_TITLE_LENGTH);
+            body = NotificationMessages.truncate(body, Notification.MAX_BODY_LENGTH);
+            titleEn = NotificationMessages.truncate(titleEn, Notification.MAX_TITLE_LENGTH);
+            bodyEn = NotificationMessages.truncate(bodyEn, Notification.MAX_BODY_LENGTH);
+        }
+
         // 기존 호출부(이미지 없음)와의 호환용 — imageUrl은 notifySingle/saveAndPush/sendFestivalReminders에서
         // 엔티티의 포스터/프로필 이미지 키를 resolveImageUrl()로 채워 넣는다.
         // pushKey는 여기서 한 번 만들어 저장되는 알림과 나가는 푸시가 같은 값을 갖게 한다.
@@ -130,8 +137,10 @@ public class NotificationService {
 
         String title = NotificationMessages.newFestivalTitle(event.artistName());
         String body = NotificationMessages.newFestivalBody(event.festivalTitle());
-        String titleEn = NotificationMessages.newFestivalTitleEn(event.artistNameEn());
-        String bodyEn = NotificationMessages.newFestivalBodyEn(event.festivalTitleEn());
+        String titleEn = NotificationMessages.newFestivalTitleEn(
+                NotificationMessages.englishNameOr(event.artistNameEn(), event.artistName()));
+        String bodyEn = NotificationMessages.newFestivalBodyEn(
+                NotificationMessages.englishNameOr(event.festivalTitleEn(), event.festivalTitle()));
 
         List<Long> userIds = follows.stream().map(ArtistFollow::getUserId).toList();
 
@@ -151,7 +160,8 @@ public class NotificationService {
                         NotificationMessages.CERT_APPROVED_TITLE,
                         NotificationMessages.certApprovedBody(event.festivalTitle()),
                         NotificationMessages.CERT_APPROVED_TITLE_EN,
-                        NotificationMessages.certApprovedBodyEn(event.festivalTitleEn()),
+                        NotificationMessages.certApprovedBodyEn(
+                                NotificationMessages.englishNameOr(event.festivalTitleEn(), event.festivalTitle())),
                         String.valueOf(event.festivalId())),
                 (user, content) -> Notification.of(user, content, festival));
     }
@@ -166,7 +176,8 @@ public class NotificationService {
                         NotificationMessages.CERT_REJECTED_TITLE,
                         NotificationMessages.certRejectedBody(event.festivalTitle(), event.reason()),
                         NotificationMessages.CERT_REJECTED_TITLE_EN,
-                        NotificationMessages.certRejectedBodyEn(event.festivalTitleEn(), event.reason()),
+                        NotificationMessages.certRejectedBodyEn(
+                                NotificationMessages.englishNameOr(event.festivalTitleEn(), event.festivalTitle()), event.reason()),
                         String.valueOf(event.festivalId())),
                 (user, content) -> Notification.of(user, content, festival));
     }
@@ -180,7 +191,8 @@ public class NotificationService {
                         NotificationMessages.SONG_REQUEST_APPROVED_TITLE,
                         NotificationMessages.songRequestApprovedBody(event.songTitle(), event.artistName()),
                         NotificationMessages.SONG_REQUEST_APPROVED_TITLE_EN,
-                        NotificationMessages.songRequestApprovedBodyEn(event.songTitle(), event.artistNameEn()),
+                        NotificationMessages.songRequestApprovedBodyEn(event.songTitle(),
+                                NotificationMessages.englishNameOr(event.artistNameEn(), event.artistName())),
                         String.valueOf(event.artistId())),
                 (user, content) -> Notification.of(user, content, artist));
     }
@@ -205,8 +217,8 @@ public class NotificationService {
     public void onArtistSuggestionProcessed(ArtistSuggestionProcessedEvent event) {
         String resourceId = event.artistId() != null ? String.valueOf(event.artistId()) : null;
         Artist artist = event.artistId() != null ? artistRepository.findById(event.artistId()).orElse(null) : null;
-        String artistNameEn = (artist != null && artist.getNameEn() != null && !artist.getNameEn().isBlank())
-                ? artist.getNameEn() : event.artistName();
+        String artistNameEn = NotificationMessages.englishNameOr(
+                artist != null ? artist.getNameEn() : null, event.artistName());
         notifyUser(event.userId(), new NotificationMessage(NotificationType.ARTIST_SUGGESTION_PROCESSED,
                         NotificationMessages.ARTIST_SUGGESTION_PROCESSED_TITLE,
                         NotificationMessages.artistSuggestionProcessedBody(event.artistName(), event.note()),
@@ -222,8 +234,8 @@ public class NotificationService {
     public void onFestivalSuggestionProcessed(FestivalSuggestionProcessedEvent event) {
         String resourceId = event.festivalId() != null ? String.valueOf(event.festivalId()) : null;
         Festival festival = event.festivalId() != null ? festivalRepository.findById(event.festivalId()).orElse(null) : null;
-        String festivalNameEn = (festival != null && festival.getTitleEn() != null && !festival.getTitleEn().isBlank())
-                ? festival.getTitleEn() : event.festivalName();
+        String festivalNameEn = NotificationMessages.englishNameOr(
+                festival != null ? festival.getTitleEn() : null, event.festivalName());
         notifyUser(event.userId(), new NotificationMessage(NotificationType.FESTIVAL_SUGGESTION_PROCESSED,
                         NotificationMessages.FESTIVAL_SUGGESTION_PROCESSED_TITLE,
                         NotificationMessages.festivalSuggestionProcessedBody(event.festivalName(), event.note()),
@@ -358,7 +370,8 @@ public class NotificationService {
         String title = NotificationMessages.festivalReminderTitle(dDay);
         String body = NotificationMessages.festivalReminderBody(target.title(), dDay);
         String titleEn = NotificationMessages.festivalReminderTitleEn(dDay);
-        String bodyEn = NotificationMessages.festivalReminderBodyEn(target.titleEn(), dDay);
+        String bodyEn = NotificationMessages.festivalReminderBodyEn(
+                NotificationMessages.englishNameOr(target.titleEn(), target.title()), dDay);
 
         Festival festival = festivalRepository.findById(target.festivalId()).orElse(null);
         NotificationMessage message = new NotificationMessage(NotificationType.FESTIVAL_REMINDER,
