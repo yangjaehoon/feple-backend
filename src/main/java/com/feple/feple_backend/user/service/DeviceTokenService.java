@@ -6,8 +6,11 @@ import com.feple.feple_backend.user.entity.DeviceTokenRegistration;
 import com.feple.feple_backend.user.entity.User;
 import com.feple.feple_backend.user.entity.UserDeviceToken;
 import com.feple.feple_backend.user.repository.UserDeviceTokenRepository;
+import com.feple.feple_backend.user.repository.UserDeviceTokenRepository.TokenUnreadCountProjection;
 import com.feple.feple_backend.user.repository.UserRepository;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +43,13 @@ public class DeviceTokenService {
     @Transactional
     public void unregister(Long userId, String token) {
         tokenRepository.deleteByUserIdAndToken(userId, token);
+    }
+
+    /** iOS 기기 토큰별 안 읽은 알림 수. 다른 플랫폼의 토큰은 결과에 없다. */
+    @Transactional(readOnly = true)
+    public Map<String, Integer> getIosUnreadCounts(List<String> tokens) {
+        return tokenRepository.countUnreadByTokens(tokens, DevicePlatform.IOS).stream()
+                .collect(Collectors.toMap(TokenUnreadCountProjection::getToken, p -> (int) p.getUnreadCount()));
     }
 
     @Transactional

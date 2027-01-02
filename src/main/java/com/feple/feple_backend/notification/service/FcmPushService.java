@@ -8,8 +8,8 @@ import com.google.firebase.messaging.Aps;
 import com.google.firebase.messaging.BatchResponse;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
+import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.MessagingErrorCode;
-import com.google.firebase.messaging.MulticastMessage;
 import com.google.firebase.messaging.Notification;
 import com.google.firebase.messaging.SendResponse;
 import java.util.ArrayList;
@@ -28,7 +28,7 @@ public class FcmPushService implements PushNotificationClient {
 
     private final DeviceTokenService deviceTokenService;
 
-    private static final int BATCH_SIZE = 500; // FCM multicast 최대 500개
+    private static final int BATCH_SIZE = 500; // FCM이 한 번에 받는 메시지 상한
 
     // 트랜잭션 커밋 직후(afterCommit) 콜백에서 호출되는 경우가 있어 @Async로 새 스레드에서 실행한다.
     // afterCommit 콜백은 원본 트랜잭션의 리소스가 아직 완전히 언바인드되지 않은 상태라,
@@ -51,7 +51,7 @@ public class FcmPushService implements PushNotificationClient {
         for (int batchStart = 0; batchStart < tokens.size(); batchStart += BATCH_SIZE) {
             List<String> batch = tokens.subList(batchStart, Math.min(batchStart + BATCH_SIZE, tokens.size()));
             try {
-                BatchResponse response = messaging.sendEachForMulticast(buildMulticastMessage(batch, message));
+                BatchResponse response = messaging.sendEach(buildMessages(batch, message));
                 log.info("[FCM] 발송 완료 — 성공: {}, 실패: {}",
                         response.getSuccessCount(), response.getFailureCount());
 
@@ -66,20 +66,38 @@ public class FcmPushService implements PushNotificationClient {
         }
     }
 
-    private MulticastMessage buildMulticastMessage(List<String> batch, PushMessage message) {
+    /** 안 읽은 알림 수가 받는 사람마다 달라 기기별로 메시지를 만든다. */
+    private List<Message> buildMessages(List<String> batch, PushMessage message) {
+        Map<String, Integer> badges = findIosBadges(batch);
+        return batch.stream().map(token -> buildMessage(token, message, badges.get(token))).toList();
+    }
+
+    /** 배지는 부가 정보라 조회에 실패해도 푸시는 배지 없이 보낸다. */
+    private Map<String, Integer> findIosBadges(List<String> tokens) {
+        try {
+            return deviceTokenService.getIosUnreadCounts(tokens);
+        } catch (RuntimeException e) {
+            log.warn("[FCM] 안 읽은 알림 수 조회 실패 — 배지 없이 발송", e);
+            return Map.of();
+        }
+    }
+
+    private Message buildMessage(String token, PushMessage message, Integer badge) {
         Notification.Builder notificationBuilder = Notification.builder()
                 .setTitle(message.title())
                 .setBody(message.body());
         if (message.imageUrl() != null) notificationBuilder.setImage(message.imageUrl());
-        return MulticastMessage.builder()
-                .addAllTokens(batch)
+        Aps.Builder apsBuilder = Aps.builder().setSound("default");
+        if (badge != null) apsBuilder.setBadge(badge);
+        return Message.builder()
+                .setToken(token)
                 .setNotification(notificationBuilder.build())
                 .putAllData(buildData(message))
                 .setAndroidConfig(AndroidConfig.builder()
                         .setPriority(AndroidConfig.Priority.HIGH)
                         .build())
                 .setApnsConfig(ApnsConfig.builder()
-                        .setAps(Aps.builder().setSound("default").build())
+                        .setAps(apsBuilder.build())
                         .build())
                 .build();
     }
